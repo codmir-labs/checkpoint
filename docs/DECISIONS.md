@@ -111,7 +111,11 @@ What could have gone another way, and why it went this way, one line each.
 - What a resolver writes anew carries the name of the one who merges.
 - When both sides closed the same item, or both brought it with the same words, only the moment differs: that is no conflict, ours is taken.
 - Two common ancestors are merged with each other first; an item on which they disagree counts as changed on both sides.
-- Without `--state` the picture is that of the side that changed; when both did, ours comes first and theirs follows as far as 600 words allow.
+- Without `--state` the picture is that of the side that changed; when both did, ours comes first and theirs follows.
+- When the pictures of a merge do not all fit into 600 words, each branch gets the same part, also one that an earlier merge brought in, and what one does not need goes to the others. "Next", "Waits for" and "Watch out" are kept before the rest, and a text is cut behind a whole sentence. The last line names the branches that were cut, each with the checkpoint that has it whole.
+- A newer picture of a branch takes the place of the one that an earlier merge brought from it.
+- `--take ours:<id>` goes before `--take` for the rest. An id that is in no conflict stops the merge, because it is a slip of the pen or the conflict is another one than somebody thought.
+- One matter under two ids is no conflict: to see that two texts mean the same needs a reader or a model, and a merge has neither.
 - With `--both` the second copy gets the id `<id>~<branch>`.
 
 ## Reading out

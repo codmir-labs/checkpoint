@@ -6,6 +6,7 @@ What a fresh reader found on the first day. The form `checkpoint/0.1` stays as i
 
 - A new quote, or a new text without one, gets the date of the checkpoint that brought it.
 - `brief` chooses by the last change and gives each group a share of the words, so that no group falls away as a whole. It names what it left out, and says of an open task, a fact or a lesson when nobody touched it for more than a week.
+- `merge` gives each picture its part of the words, keeps what is next and what waits, and says what it cut. `--take ours:<id>` settles a single item.
 
 ## 0.1.0 (not on npm yet)
 

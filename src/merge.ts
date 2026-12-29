@@ -2,7 +2,7 @@ import { commitOnTip, type Written } from './commit.ts';
 import { CheckpointError } from './errors.ts';
 import { clip, NO_LINE } from './events.ts';
 import { openFilter, NO_TITLE, NO_NAME } from './filter/filter.ts';
-import { countWords, itemFault, STATE_WORDS } from './form/check.ts';
+import { itemFault } from './form/check.ts';
 import { FORMAT, type Agent, type Checkpoint, type Item, type LeftOut } from './form/types.ts';
 import { orderItem, writeState } from './form/write.ts';
 import { loadCheckpoint, loadItems, readMany } from './git/objects.ts';
@@ -11,6 +11,7 @@ import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { byId, isClosed } from './items/compare.ts';
 import { dropShown, mergeItems, type Base, type Choice, type Conflict, type Resolver } from './items/merge.ts';
+import { joinPictures, takeApart, type Picture } from './items/pictures.ts';
 import { otherThan, rewords } from './items/words.ts';
 import { readItems } from './form/read.ts';
 import { utc } from './times.ts';
@@ -20,6 +21,8 @@ export interface MergeOptions {
   into?: string;
   /** Settles every conflict the same way. */
   take?: 'ours' | 'theirs' | 'both';
+  /** Settles single conflicts by their id, before all else. An id that is in no conflict is an error. */
+  takeItems?: Record<string, 'ours' | 'theirs'>;
   /** Settles one conflict at a time. Without an answer the conflict stays, and nothing is written. */
   resolve?: Resolver;
   title?: string;
@@ -54,7 +57,10 @@ export async function merge(store: Store, other: string, options: MergeOptions =
     const ourItems = await withClosed(store, ours, theirId, base, theirs.items);
     const theirItems = await withClosed(store, theirs, tip, base, ours.items);
     const agent: Agent = { name: filter.line(options.agent?.name ?? 'checkpoint', NO_NAME), model: filter.line(options.agent?.model ?? '', null) || null };
-    const resolver: Resolver | undefined = options.resolve ?? (options.take && (() => options.take));
+    const single = new Map(Object.entries(options.takeItems ?? {}));
+    if (single.size > 0) refuseStrange(single, mergeItems(base, ourItems, theirItems, theirs.envelope.branch).conflicts);
+    const rest: Resolver | undefined = options.resolve ?? (options.take && (() => options.take));
+    const resolver: Resolver | undefined = single.size > 0 ? (conflict) => single.get(conflict.id) ?? rest?.(conflict) : rest;
     const settled: Settled = [];
     const watched = resolver && watch(checked(resolver, filter.hit, agent.name), settled);
     const merged = mergeItems(base, ourItems, theirItems, theirs.envelope.branch, watched);
@@ -85,6 +91,12 @@ export async function merge(store: Store, other: string, options: MergeOptions =
   });
   if (written) return { result: 'merged', ...written, left_out: { ...leftOut } };
   return conflicts.length > 0 ? { result: 'conflicts', conflicts } : { result: 'nothing to merge' };
+}
+
+function refuseStrange(single: Map<string, unknown>, conflicts: Conflict[]): void {
+  const known = new Set(conflicts.map(({ id }) => id));
+  const strange = [...single.keys()].filter((id) => !known.has(id));
+  if (strange.length > 0) throw new CheckpointError('NOT_FOUND', `Nothing was written. In no conflict of this merge: ${strange.join(', ')}.`);
 }
 
 type Settled = { id: string; side: 'ours' | 'theirs' }[];
@@ -174,15 +186,10 @@ async function withClosed(store: Store, side: Checkpoint, otherTip: string, base
   return [...side.items, ...found];
 }
 
-/** Takes the side that changed. When both did, ours stands first and theirs follows as far as it fits. */
+/** Takes the side that changed. When both did, the pictures of all branches stand one below the other. */
 async function joinStates(store: Store, bases: string[], ours: Checkpoint, theirs: Checkpoint): Promise<string> {
   const base = bases.length === 1 ? (await loadCheckpoint(store, bases[0]!)).state : null;
   if (ours.state === theirs.state || theirs.state === base) return ours.state;
   if (ours.state === base) return theirs.state;
-  const parts = [ours.state.trim(), `From the branch ${theirs.envelope.branch}:`];
-  for (const paragraph of theirs.state.trim().split(/\n\s*\n/u)) {
-    if (countWords([...parts, paragraph].join('\n\n')) > STATE_WORDS) break;
-    parts.push(paragraph);
-  }
-  return (parts.length > 2 ? parts : parts.slice(0, 1)).join('\n\n');
+  return joinPictures(...([ours, theirs].map(({ state, envelope, id }) => takeApart(state, envelope.branch, id)) as [Picture[], Picture[]]));
 }

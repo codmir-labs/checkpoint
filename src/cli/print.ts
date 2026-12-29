@@ -149,6 +149,6 @@ export function writeConflicts(conflicts: Conflict[]): string {
   return (
     `Nothing was written. ${count} changed on both sides:\n\n` +
     conflicts.map(({ id, ours, theirs }) => `${id}\n    ours:   ${side(ours)}\n    theirs: ${side(theirs)}\n`).join('') +
-    '\nSettle them with --take ours, --take theirs or --both.\n'
+    '\nSettle them with --take ours, --take theirs or --both, or a single one with --take ours:<id>, as often as needed.\n'
   );
 }

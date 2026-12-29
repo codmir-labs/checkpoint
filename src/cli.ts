@@ -19,7 +19,7 @@ const options = {
   words: { type: 'string' },
   for: { type: 'string' },
   into: { type: 'string' },
-  take: { type: 'string' },
+  take: { type: 'string', multiple: true },
   both: { type: 'boolean' },
   title: { type: 'string' },
   state: { type: 'string' },
@@ -181,12 +181,12 @@ const commands: Record<string, Command> = {
     words: [1, 1],
     flags: ['into', 'take', 'both', 'title', 'state', 'agent'],
     async run([other], flags) {
-      if (flags.take !== undefined && (flags.both || !['ours', 'theirs'].includes(flags.take))) throw new UsageError('Use one of --take ours, --take theirs and --both.');
-      const take = flags.both ? 'both' : (flags.take as 'ours' | 'theirs' | undefined);
+      const { take, takeItems } = readTake(flags);
       const merged = await checkpoint.merge(store(flags), other!, {
         ...agent(flags),
         ...given('into', flags.into),
-        ...(take ? { take } : {}),
+        ...given('take', take),
+        ...given('takeItems', takeItems),
         ...given('title', flags.title),
         ...given('state', flags.state === undefined ? undefined : readInput(flags.state)),
       });
@@ -288,6 +288,21 @@ const commands: Record<string, Command> = {
     },
   },
 };
+
+/** `--take ours:<id>` is for one item, `--take ours` for all others. */
+function readTake({ take = [], both }: Values): Pick<checkpoint.MergeOptions, 'take' | 'takeItems'> {
+  const takeItems: Record<string, 'ours' | 'theirs'> = {};
+  const rest = new Set<'ours' | 'theirs' | 'both'>(both ? ['both'] : []);
+  for (const text of take) {
+    const [, side, id] = /^(ours|theirs)(?::(.+))?$/.exec(text) ?? [];
+    if (side === undefined) throw new UsageError('Use --take ours or --take theirs, and :<id> behind it for a single item.');
+    if (id === undefined) rest.add(side as 'ours' | 'theirs');
+    else if ((takeItems[id] ??= side as 'ours' | 'theirs') !== side) throw new UsageError('One item is taken from both sides.');
+  }
+  if (rest.size > 1) throw new UsageError('Use one of --take ours, --take theirs and --both.');
+  const [all] = rest;
+  return { ...given('take', all), ...given('takeItems', Object.keys(takeItems).length > 0 ? takeItems : undefined) };
+}
 
 /** The bookmark itself, or a file that holds it, also as a part of what `read` gave. */
 function readBookmark(from: string): checkpoint.Bookmark {

@@ -98,7 +98,7 @@ The first limit counts what is there as read, so look at `checkpoint unread` bef
 | `blame` | Which checkpoint brought an item, which changed it, and who said it. |
 | `unread`, `seen`, `bitrate` | What you have not read yet, that you have read it, and whether the agent has to wait for you. |
 | `take-back` | Says that an item was wrong. It is gone from then on, the history keeps it. |
-| `branch`, `merge` | Memory on several lines, merged item by item. A real contradiction stops the merge until you settle it. |
+| `branch`, `merge` | Memory on several lines, merged item by item. When both sides changed the same item in different ways, nothing is merged until you settle it: `--take ours:<id>` for one, `--take theirs` for the rest. One matter under two names is not noticed. Both items stand after the merge, until somebody ends one of them. |
 | `events` | One JSON line (CloudEvents) for each thing that happens. Checkpoint sends nothing anywhere: whoever wants a message in a chat reads this stream. |
 | `verify` | Looks whether the store is whole, and names what a program that was killed left behind. |
 | `read claude-code` | Reads a chat file of Claude Code: turns of a person, notes that came in by themselves, tokens, working and waiting time, and its own reports. Stores nothing. |

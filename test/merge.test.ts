@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { countWords } from '../src/form/check.ts';
 import { mergeBases } from '../src/git/refs.ts';
 import { blame, log, merge, save, show, startBranch, verify, type DraftItem, type Item, type Store } from '../src/index.ts';
 import { cli, draft, newStore, refusal, task } from './help.ts';
@@ -192,15 +193,69 @@ test('the state after a merge: the side that changed, or both, or a new one', as
   assert.equal((await show(own)).state, 'Written anew.\n');
 });
 
-test('two long states still keep the limit of words', async () => {
+const sentences = (name: string, count: number): string => Array.from({ length: count }, (_, n) => `The part ${n} of ${name} stands and was looked at.`).join(' ');
+/** A picture of about 430 words, as the prompt allows it. */
+const picture = (name: string): string =>
+  `## Where it stands\n\n${sentences(name, 30)}\n\n## Next\n\nNext of ${name} is the sending.\n\n## Waits for\n\nIngrid says what ${name} costs.\n\n## Watch out\n\nThe prices of ${name} are in cents.`;
+
+test('three long pictures: each branch keeps its part and what waits, and the last line says what was cut', async () => {
   const store = await newStore();
-  await save(store, draft('First'));
+  await save(store, draft('First', [], {}, 'The beginning.'));
+  await startBranch(store, 'mail');
+  await startBranch(store, 'cards');
+  const ids: Record<string, string> = {};
+  for (const branch of ['main', 'mail', 'cards']) ids[branch] = (await save(store, draft(`On ${branch}`, [task(branch)], { branch }, picture(branch)), { changes: true })).id;
+  for (const branch of ['mail', 'cards']) assert.equal((await merge(store, branch)).result, 'merged');
+  const { state } = await show(store);
+  assert.ok(countWords(state) <= 600 && countWords(state) > 540, `${countWords(state)} words`);
+  for (const branch of ['main', 'mail', 'cards']) {
+    for (const kept of [`Next of ${branch} is the sending.`, `Ingrid says what ${branch} costs.`, `The prices of ${branch} are in cents.`, `The part 9 of ${branch} stands and was looked at.`]) assert.ok(state.includes(kept), kept);
+    assert.ok(!state.includes(`The part 29 of ${branch}`));
+  }
+  assert.deepEqual(state.match(/^From the branch .*$/gm), ['From the branch mail:', 'From the branch cards:']);
+  // The whole one stands where it was written, also when it was cut twice.
+  const at = (branch: string, id: string): string => `${branch} (\`checkpoint show ${id.slice(0, 10)}\`)`;
+  assert.ok(state.endsWith(`\nShortened to fit, whole in the history: ${at('main', ids['main']!)}, ${at('mail', ids['mail']!)}, ${at('cards', ids['cards']!)}.\n`), state.slice(-300));
+  assert.equal((await verify(store)).ok, true);
+
+  // A newer picture of a branch takes the place of the old one, and what fits is not cut.
+  await save(store, draft('Mail again', [], { branch: 'mail' }, 'The mail is sent.'), { changes: true });
+  await merge(store, 'mail');
+  const again = (await show(store)).state;
+  assert.ok(again.includes('From the branch mail:\n\nThe mail is sent.') && !again.includes('The part 0 of mail'));
+  assert.match(again, /whole in the history: main \([^)]+\), cards \([^)]+\)\.\n$/);
+});
+
+test('a short picture leaves its words to the long one, and one without sentences goes as a whole', async () => {
+  const store = await newStore();
+  await save(store, draft('First', [], {}, 'The beginning.'));
   await startBranch(store, 'side');
-  const long = `${'word '.repeat(300)}\n\n${'more '.repeat(250)}`;
-  await save(store, draft('Ours', [], {}, long));
-  await save(store, draft('Theirs', [], {}, `Short.\n\n${long}`), { branch: 'side' });
-  assert.equal((await merge(store, 'side')).result, 'merged');
-  assert.match((await show(store)).state, /Short\.\n$/);
+  await save(store, draft('Ours', [], {}, sentences('main', 58)), { changes: true });
+  await save(store, draft('Theirs', [], { branch: 'side' }, `Short and whole.\n\n${'word '.repeat(300)}`), { changes: true });
+  await merge(store, 'side');
+  const { state } = await show(store);
+  assert.ok(state.includes('The part 28 of main') && state.includes('From the branch side:\n\nShort and whole.\n\nShortened to fit'), state);
+  assert.ok(!state.includes('word word') && countWords(state) <= 600);
+});
+
+test('--take with an id settles one item, and the rest goes another way', async () => {
+  const names = ['a', 'b', 'c'];
+  const make = (): Promise<Store> => split(names.map((name) => task(name)), names.map((name) => task(name, 'Ours.')), names.map((name) => task(name, 'Theirs.')));
+  const store = await make();
+  const { code, err } = await cli(['merge', 'side', '--take', 'theirs:task:b', '--store', store.dir]);
+  assert.equal(code, 1);
+  assert.match(err, /2 items were changed on both sides/);
+  assert.doesNotMatch(err, /task:b/);
+  const strange = await cli(['merge', 'side', '--take', 'theirs:task:x', '--take', 'ours', '--store', store.dir]);
+  assert.deepEqual([strange.code, strange.err], [1, 'Nothing was written. In no conflict of this merge: task:x.\n']);
+  for (const wrong of [['ours', 'theirs'], ['ours:task:a', 'theirs:task:a'], ['ours:'], ['all']]) assert.equal((await cli(['merge', 'side', ...wrong.flatMap((one) => ['--take', one]), '--store', store.dir])).code, 2, wrong.join());
+  assert.equal((await log(store)).length, 2);
+  assert.equal((await cli(['merge', 'side', '--take', 'theirs:task:b', '--take', 'ours', '--store', store.dir])).code, 0);
+  assert.deepEqual(await texts(store), { 'task:a': 'open: Ours.', 'task:b': 'open: Theirs.', 'task:c': 'open: Ours.' });
+  assert.deepEqual((await show(store)).envelope.lines, ['Settled as main has it: task:a, task:c.', 'Settled as side has it: task:b.']);
+  const both = await make();
+  await merge(both, 'side', { take: 'both', takeItems: { 'task:a': 'ours', 'task:c': 'theirs' } });
+  assert.deepEqual(Object.keys(await texts(both)), ['task:a', 'task:b', 'task:b~side', 'task:c']);
 });
 
 test('nothing to merge, and nothing to merge into', async () => {

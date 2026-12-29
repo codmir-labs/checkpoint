@@ -37,7 +37,7 @@ Each rate leads down to the one below it:
 Where the two are against each other, Checkpoint takes the slower way:
 
 - **Nothing is rewritten.** What was wrong is taken back and stays in the history. The store only grows.
-- **A contradiction stops a merge.** The work stands still until somebody settles it, and the checkpoint of the merge says which side was taken.
+- **A contradiction about the same item stops a merge.** The work stands still until somebody settles it, and the checkpoint of the merge says which side was taken.
 - **Words that somebody else changed are marked.** This makes the text longer.
 - **A save is refused rather than guessed.** The agent has to write its draft again.
 

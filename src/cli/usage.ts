@@ -17,7 +17,8 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
   checkpoint branch [name] [from]         start a branch, or list them
   checkpoint merge <other>                take a branch into another one
       --into <branch>                     default: main
-      --take ours|theirs  --both          settle conflicts
+      --take ours|theirs  --both          settle all conflicts
+      --take ours:<id>|theirs:<id>        settle one, as often as needed, before the rest
       --title <text>  --state <file>      your own title and state
   checkpoint blame <item> [ref]           who brought it and who changed it
   checkpoint unread                       what you have not read yet
