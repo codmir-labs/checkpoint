@@ -106,6 +106,8 @@ export function toDraft({ title, state, items }, record, envelope) {
 
 `envelope` is what your code knows better than the model: at least `agent`, and `happened` with the time of the first and the last row.
 
+The prompt does not ask since when an item holds, and nothing is lost by it: `save` gives a new item, a new quote and a new text without a quote the time at which `happened` ends, and a new text beside the old quote keeps the date of the quote.
+
 ## What your code checks before it saves
 
 A model makes mistakes that code finds without another model:

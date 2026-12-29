@@ -209,3 +209,26 @@ test('a list that was copied before an item was taken back does not bring it bac
   await save(other, draft('Second', [rule({ text: 'Ask first, really.', status: 'holds' })]));
   assert.deepEqual([(await find(other, 'rule:ask')).status, (await find(other, 'rule:ask')).reason], ['holds', null]);
 });
+
+test('new words get the date of the new checkpoint, and a rewording beside the same quote keeps that of the quote', async () => {
+  const store = await newStore();
+  const quoted = rule({ id: 'decision:payment', text: 'Linden does the payment.', quote: 'Use Linden.' });
+  await save(store, draft('First', [quoted, task('a'), { id: 'fact:size', text: 'The page has 40 lines.', who: 'builder' }], { recorded: at(0) }));
+  let minute = 0;
+  const since = async (item: DraftItem): Promise<string> => {
+    await save(store, draft('Next', [item], { recorded: at(++minute) }), { changes: true });
+    return (await find(store, item.id)).valid_from;
+  };
+  const id = 'decision:payment';
+  assert.equal(await since({ id, text: 'Linden takes the money.' }), at(0));
+  assert.equal(await since({ id, text: 'Linden takes all the money.', quote: 'Use Linden.' }), at(0));
+  assert.equal(await since({ id, reason: 'It is cheap.', sure: 'inferred' }), at(0));
+  assert.equal(await since({ id, text: 'Rowan does the payment, before it was Linden.', who: 'Osman', quote: 'We leave Linden, let Rowan do it.' }), at(4));
+  assert.match((await brief(store)).text, new RegExp(`Osman, ${at(4).slice(0, 10)}: "We leave Linden`));
+  assert.equal(await since({ id, quote: 'Use Rowan, please.', valid_from: at(2) }), at(2));
+  assert.equal(await since({ id, text: 'Rowan it is.', quote: null }), at(6));
+  assert.equal(await since({ id: 'fact:size', text: 'The page has 50 lines.' }), at(7));
+  assert.equal(await since({ id: 'fact:size', text: 'The page has 50 lines.', source: ['turn-3'] }), at(7));
+  assert.equal(await since({ id: 'task:a', status: 'done', text: 'It was done early.', valid_to: at(3) }), at(0));
+  assert.equal((await verify(store)).ok, true);
+});

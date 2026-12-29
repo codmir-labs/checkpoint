@@ -29,6 +29,8 @@ What could have gone another way, and why it went this way, one line each.
 - An item that a whole list forgot is kept and counted, not removed: models forget, and the form says that such items stay.
 - A part that a draft leaves out of a known item comes from the parent, so `{"id": "task:x", "status": "done"}` is enough.
 - When two writers change the same item at the same time, the later one stands and the history has both.
+- A new quote, or a new text of an item without a quote, gets the date of the new checkpoint. A new text beside the old quote keeps the date, because the brief prints the two side by side, and nobody said the old words again.
+- A `valid_from` in a draft always counts, also when a whole list copied it. An item that a draft lets end before the new checkpoint keeps its beginning, because nothing begins after its own end.
 - `recorded` can be given in a draft, so that old work can be brought in with its real time.
 - There is no current branch in the store: each command takes a branch, default `main`, because several agents share one store.
 - An item whose new form the filter drops stays as it was in the parent, because that form was clean.
@@ -105,7 +107,7 @@ What could have gone another way, and why it went this way, one line each.
 - A merge always makes a checkpoint, also when git could just move the branch, so that the graph shows it.
 - An item that one side closed some checkpoints ago stands closed once more in the merge, so it never vanishes without a word.
 - When both sides brought an item and one closed it since, that is a conflict, because only a person or a resolver can say which holds.
-- When both sides gave an item the same new words, it does not matter that two names stand in `changed_by`: ours is taken.
+- When both sides gave an item the same new words, it does not matter that two names stand in `changed_by` and two times in `valid_from`: ours is taken. When neither gave new words, another `valid_from` is a statement and counts.
 - What a resolver writes anew carries the name of the one who merges.
 - When both sides closed the same item, or both brought it with the same words, only the moment differs: that is no conflict, ours is taken.
 - Two common ancestors are merged with each other first; an item on which they disagree counts as changed on both sides.
@@ -118,6 +120,9 @@ What could have gone another way, and why it went this way, one line each.
 - `brief` also shows facts, because the next model needs them.
 - In a brief the parts fall away in this order: finished, lessons, facts, decisions, questions, open work, rules, and the state last; within a part the oldest goes first.
 - A brief has 8,000 words when nobody says otherwise: in a small trial on our own work, which we cannot show, more words gave more right answers, and cutting whole groups was as good as giving each group a share.
+- For the choice in the brief it counts when the line of an item changed last along the first parents, and not its date: a decision with a new reason is fresh, whenever it was made. What came in through a merge counts from the merge on.
+- The brief looks for that in the last 50 checkpoints, like for what ended. Older changes count as equally old, and then the date of the item decides. When 50 checkpoints are less than eight days, nothing is marked as unchanged.
+- An open task, a fact or a lesson that nobody touched for more than seven days is marked with the day of the checkpoint since which its line is the same. The days are counted up to the end of the work and not up to today, so the same checkpoint gives the same marks; how old the checkpoint itself is stands at the top.
 - Every reason stands in the brief, because a decision without its reason cannot be weighed anew.
 - What ended is looked for in the last 50 checkpoints, the last one first, and is the first to go when the space runs out.
 - What was superseded is named among what ended, with the id of the item that took its place: the next model should know that it was once otherwise.

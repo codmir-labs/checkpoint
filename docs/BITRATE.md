@@ -50,8 +50,8 @@ $ checkpoint bitrate --ahead 5
 The limit counts from now on. 12 checkpoints that you had not read count as read.
 main: nothing is unread.
 The agent may be 5 minutes ahead of you. It can go on.
-$ checkpoint seen cbecb225f6 --back
-You have read main up to cbecb225f6. 6 checkpoints are still unread.
+$ checkpoint seen e2195c3164 --back
+You have read main up to e2195c3164. 6 checkpoints are still unread.
 $ checkpoint bitrate
 main: 6 checkpoints are unread, 638 words, 3 minutes to read.
 The record behind them has 57 rows and 785 words, 4 minutes to read.
@@ -81,11 +81,11 @@ There are two other dials. How much work goes into one checkpoint: [`WRITING.md`
 | Command | The question it answers | One line of it |
 | --- | --- | --- |
 | `events --follow` | What happens right now? | `"branch":"main","title":"The basket works, shipping has a price"` |
-| `log --graph` | Who works on what, and where did it come together? | `* 767f584932  2026-03-02 16:10  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)` |
+| `log --graph` | Who works on what, and where did it come together? | `* e33c00e5a2  2026-03-02 16:10  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)` |
 | `unread` | What do I not know yet? | `  done  task:basket  Build the basket.` |
 | `show 5643a9ac00` | How did everything stand then? | `record     24 rows, only on this computer` |
-| `blame decision:no-account` | Who said this, and who changed it? | `23420d3bc6  2026-03-02 13:11  payment  changed by payer  (Card payment goes through a provider)` |
-| `find "card numbers"` | What was said about it? | `2026-03-02 11:58  asked  23420d3bc6  95  Ingrid: I do not want to see card numbers. Not in the shop, not in a mail, nowhere.` |
+| `blame decision:no-account` | Who said this, and who changed it? | `29de88f4d7  2026-03-02 13:11  payment  changed by payer  (Card payment goes through a provider)` |
+| `find "card numbers"` | What was said about it? | `2026-03-02 11:58  asked  29de88f4d7  95  Ingrid: I do not want to see card numbers. Not in the shop, not in a mail, nowhere.` |
 
 `find` goes down to the record, which has five kinds of rows: `asked`, `said`, `did`, `told` and `thought`. The last is what the model gave out of its own thinking. Many models give out none, or only a summary, and nobody can write down what a model does not give out. The record stays on your computer.
 

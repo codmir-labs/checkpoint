@@ -61,6 +61,20 @@ test('both sides finished the same task or brought the same one at another time:
   assert.deepEqual(conflictIds(await merge(store, 'side')), ['rule:r']);
 });
 
+test('the same new words at another time are no conflict, and another date for the old words is one', async () => {
+  const on = (day: number): object => ({ recorded: `2026-01-0${day}T09:00:00Z` });
+  const store = await newStore();
+  await save(store, draft('First', [task('a'), task('b')], on(1)));
+  await startBranch(store, 'side');
+  await save(store, draft('Ours', [task('a', 'Do a well.')], on(2)), { changes: true });
+  await save(store, draft('Theirs', [task('a', 'Do a well.')], on(3)), { changes: true, branch: 'side' });
+  assert.equal((await merge(store, 'side', { now: new Date('2026-01-04T09:00:00Z') })).result, 'merged');
+  assert.equal((await show(store)).items[0]!.valid_from, '2026-01-02T09:00:00Z');
+  await save(store, draft('Ours', [{ id: 'task:b', valid_from: '2026-05-01' }], on(5)), { changes: true });
+  await save(store, draft('Theirs', [{ id: 'task:b', valid_from: '2026-06-01' }], on(5)), { changes: true, branch: 'side' });
+  assert.deepEqual(conflictIds(await merge(store, 'side')), ['task:b']);
+});
+
 test('changed differently: nothing is written and both texts are named', async () => {
   const store = await split([task('a')], [task('a', 'Ours.')], [task('a', 'Theirs.')]);
   const before = await log(store);

@@ -91,7 +91,7 @@ test('diff says for each item what happened', async () => {
   ]));
   const found = await diff(store, 'main~1', 'main');
   assert.deepEqual([ids(found.new), ids(found.closed), ids(found.taken_back), ids(found.gone)], [['task:f'], ['task:b'], ['task:c'], ['task:e']]);
-  assert.deepEqual(found.changed.map(({ id, fields, old, now }) => [id, fields, old.text, now.text]), [['task:a', ['text'], 'Do a.', 'Do a now.']]);
+  assert.deepEqual(found.changed.map(({ id, fields, old, now }) => [id, fields, old.text, now.text]), [['task:a', ['text', 'valid_from'], 'Do a.', 'Do a now.']]);
   assert.notEqual(found.state, null);
   assert.deepEqual(await diff(store, 'main'), found);
   const { out } = await cli(['diff', 'main', '--store', store.dir]);

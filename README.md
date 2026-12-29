@@ -7,19 +7,19 @@ Real git lies underneath. A checkpoint is a commit in a small repository of its 
 This is a made-up working day of three agents that build a web shop, as `checkpoint log --graph` shows it, the newest on top:
 
 ```
-* 767f584932  2026-03-02 16:10  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)
-* 1e4125d960  2026-03-02 15:00  main  Card payment comes into main, one matter is disputed  (2 new, 2 closed)
+* e33c00e5a2  2026-03-02 16:10  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)
+* 68d079f525  2026-03-02 15:00  main  Card payment comes into main, one matter is disputed  (2 new, 2 closed)
 |\
-| * 85ae7dc0db  2026-03-02 14:30  payment  A refused card gets a clear sentence  (2 closed)
-* | e5ed7e1365  2026-03-02 14:45  main  Orders are kept and can be looked up  (2 new, 1 changed)
-* | 70d0e71a72  2026-03-02 13:20  main  Take back fact:mail-limit  (1 taken back)
-| * 23420d3bc6  2026-03-02 13:10  payment  Card payment goes through a provider  (2 new, 1 changed)
+| * 934dce9f20  2026-03-02 14:30  payment  A refused card gets a clear sentence  (2 closed)
+* | ef524e3b6e  2026-03-02 14:45  main  Orders are kept and can be looked up  (2 new, 1 changed)
+* | 3fbd6888ac  2026-03-02 13:20  main  Take back fact:mail-limit  (1 taken back)
+| * 29de88f4d7  2026-03-02 13:10  payment  Card payment goes through a provider  (2 new, 1 changed)
 |/
-* cbecb225f6  2026-03-02 11:30  main  The order mail comes into main  (3 new, 1 closed)
+* e2195c3164  2026-03-02 11:30  main  The order mail comes into main  (3 new, 1 closed)
 |\
-| * b6404140e9  2026-03-02 11:20  mail  The mail is tried again when the server is silent  (1 new, 1 closed)
+| * c51c99ab4b  2026-03-02 11:20  mail  The mail is tried again when the server is silent  (1 new, 1 closed)
 * | 5643a9ac00  2026-03-02 11:05  main  The basket works, shipping has a price  (2 new, 2 closed)
-| * dc5fe149b3  2026-03-02 10:20  mail  The order mail is written as plain text  (2 new, 1 changed)
+| * e696332209  2026-03-02 10:20  mail  The order mail is written as plain text  (2 new, 1 changed)
 |/
 * 22854bad66  2026-03-02 09:40  main  The page with the teas stands  (2 new, 1 closed)
 * bc7a196b10  2026-03-02 08:35  main  The shop and its first tasks are known  (6 new)
@@ -75,7 +75,7 @@ The day at the top is in [`examples/`](examples): `node examples/load.mjs` puts 
 - [lesson:mail-retry] Three tries need a longer pause each time: without one the mail server blocks us for ten minutes. Why: The server takes quick tries for an attack.
 ```
 
-It says when the words are not those of the person they come from. The text has room for 8,000 words, `--words` changes that, and whole items fall away when it gets too long.
+It says when the words are not those of the person they come from, and marks an open task, a fact or a lesson that nobody touched for more than a week: "(unchanged since 2026-03-02)". The text has room for 8,000 words, `--words` changes that, and whole items fall away when it gets too long.
 
 ## How far an agent may be ahead of you
 

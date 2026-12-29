@@ -59,6 +59,26 @@ test('every item with a reason says why, also when it is not closed', async () =
   assert.doesNotMatch((await brief(store)).text, /\[fact:5\].*Why/);
 });
 
+test('what counts in the brief is when a line changed last, and what nobody touched for a week says so', async () => {
+  const store = await newStore();
+  const day = (n: number): object => ({ recorded: at(n * 24 * 60) });
+  const first = ['goal', 'task', 'question', 'decision', 'rule', 'fact', 'lesson'].flatMap((kind) => [1, 2].map((n) => lasting(kind, n)));
+  await save(store, draft('First', first, day(0)));
+  await save(store, draft('Second', [{ id: 'fact:2', source: ['turn-9'] }], day(1)), { changes: true });
+  await save(store, draft('Third', [{ id: 'decision:1', reason: 'It is cheaper.' }, lasting('decision', 3)], day(7)), { changes: true });
+  const sevenDays = await brief(store);
+  // The date of number 1 is the oldest one, and its line is one of the two that changed last.
+  assert.deepEqual(sevenDays.decisions.map(({ id }) => id), ['decision:3', 'decision:1', 'decision:2']);
+  assert.deepEqual([sevenDays.unchanged, sevenDays.facts.map(({ id }) => id)], [[], ['fact:2', 'fact:1']]);
+  await save(store, draft('Fourth', [], day(8)), { changes: true });
+  const { text, unchanged } = await brief(store);
+  assert.deepEqual(unchanged.map(({ id }) => id).toSorted(), ['fact:1', 'lesson:1', 'lesson:2', 'task:1', 'task:2']);
+  assert.equal(text.match(/\(unchanged since 2026-01-05\)\n/g)?.length, 5);
+  assert.match(text, /- \[fact:1\] .* \(unchanged since 2026-01-05\)\n/);
+  // The same checkpoint says the same in a year.
+  assert.deepEqual((await brief(store, { now: new Date(at(400 * 24 * 60)) })).unchanged, unchanged);
+});
+
 test('without a number the brief has room for 8,000 words', async () => {
   const store = await newStore();
   await save(store, draft('Much', Array.from({ length: 200 }, (_, n) => lasting('fact', n, { text: 'word '.repeat(50).trim() }))));

@@ -41,6 +41,8 @@ export interface Brief {
   facts: Item[];
   lessons: Item[];
   finished: Item[];
+  /** Open tasks, facts and lessons that nobody touched for more than `UNTOUCHED_DAYS`, with the day since when. */
+  unchanged: { id: string; since: string }[];
   /** What fell away because of the length, by kind. */
   omitted: { items: number; state: boolean; by_group: Partial<Record<Group, number>> };
 }
@@ -68,6 +70,9 @@ const titles: [Group, string][] = [
 ];
 /** How many checkpoints are searched for what ended. */
 export const LOOK_BACK = 50;
+/** After so many days without a change the brief says of a task, a fact or a lesson since when nobody touched it. */
+export const UNTOUCHED_DAYS = 7;
+const DAY = 86_400_000;
 
 /** Puts together the text for another model, without a model. Whole items fall away when it gets too long. */
 export async function brief(store: Store, options: BriefOptions = {}): Promise<Brief & { text: string }> {
@@ -76,10 +81,14 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
   const { envelope, state, items } = await loadCheckpoint(store, id);
   const groups: Record<Group, Item[]> = { open: [], questions: [], decisions: [], rules: [], facts: [], lessons: [], finished: [] };
   for (const item of items) if (!isClosed(item)) groups[groupOf[item.kind]].push(item);
-  for (const group of Object.values(groups)) group.sort(newestFirst);
+  const { finished, changed } = await lookBack(store, id);
+  const lastChangedFirst = (a: Item, b: Item): number => changed.get(a.id)!.step - changed.get(b.id)!.step || newestFirst(a, b);
+  for (const group of Object.values(groups)) group.sort(lastChangedFirst);
   // Goals say what the tasks are for.
   groups.open.sort((a, b) => Number(b.kind === 'goal') - Number(a.kind === 'goal'));
-  groups.finished = await finishedLast(store, id, items);
+  groups.finished = finished;
+  // Counted up to the end of the work and not up to today, so that the same checkpoint always gives the same text.
+  const untouched = (item: Item): boolean => ['task', 'fact', 'lesson'].includes(item.kind) && !isClosed(item) && Date.parse(envelope.happened.to) - changed.get(item.id)!.time > UNTOUCHED_DAYS * DAY;
 
   const all = importance.flatMap((group) => groups[group].map((item) => ({ group, item })));
   const build = (count: number, withState: boolean): Brief & { text: string } => {
@@ -89,9 +98,10 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
       if (index < count) kept[group].push(item);
       else omitted.by_group[group] = (omitted.by_group[group] ?? 0) + 1;
     });
+    const unchanged = Object.values(kept).flat().filter(untouched).map(({ id }) => ({ id, since: utc(changed.get(id)!.time).slice(0, 10) }));
     const { branch, title, agent, happened, recorded } = envelope;
     const ageMs = Math.max(0, now.getTime() - Date.parse(recorded));
-    const result: Brief = { note: NOTE, checkpoint: id, branch, title, agent, happened, recorded, age_ms: ageMs, state: withState ? state : null, ...kept, omitted };
+    const result: Brief = { note: NOTE, checkpoint: id, branch, title, agent, happened, recorded, age_ms: ageMs, state: withState ? state : null, ...kept, unchanged, omitted };
     return { ...result, text: writeBrief(result) };
   };
   const fits = (made: { text: string }): boolean => countWords(made.text) <= words;
@@ -114,19 +124,43 @@ const newestFirst = (a: Item, b: Item): number => (a.valid_from < b.valid_from ?
 
 const lastEndedFirst = (a: Item, b: Item): number => ((a.valid_to ?? '') < (b.valid_to ?? '') ? 1 : (a.valid_to ?? '') > (b.valid_to ?? '') ? -1 : a.id < b.id ? -1 : 1);
 
-/** Items that were closed in this checkpoint or before it and did not come back, the last one first. */
-async function finishedLast(store: Store, id: string, items: Item[]): Promise<Item[]> {
-  const holds = new Set(items.filter((item) => !isClosed(item)).map((item) => item.id));
-  const line = await gitText(store.dir, ['rev-list', '--first-parent', `--max-count=${LOOK_BACK}`, id, '--']);
+/** How many checkpoints ago the line of an item changed last, and when that was. An older change counts as the oldest one that is looked at. */
+interface LastChange {
+  step: number;
+  time: number;
+}
+
+/**
+ * Goes back along the first parents. `finished` are the items that were closed in this checkpoint or before it and did
+ * not come back, the last one first. `changed` says of each item that stands when it was changed last.
+ */
+async function lookBack(store: Store, id: string): Promise<{ finished: Item[]; changed: Map<string, LastChange> }> {
+  const log = await gitText(store.dir, ['log', '--first-parent', `--max-count=${LOOK_BACK}`, '--format=tformat:%H %at', id, '--']);
+  const commits = log.split('\n').map((line) => line.split(' ') as [string, string]);
   // Most lines stand in many of these checkpoints. Each different one is read once.
   const readLine = remember((text) => readItems(`${text}\n`)[0]!, 50_000);
   const found = new Map<string, Item>();
-  for (const blob of await readObjects(store, line.split('\n').map((commit) => `${commit}:items.jsonl`))) {
+  const changed = new Map<string, LastChange>();
+  const holds = new Set<string>();
+  // The lines that stand now, as long as no older checkpoint is found that does not have them.
+  let same = new Map<string, string>();
+  for (const [step, blob] of (await readObjects(store, commits.map(([commit]) => `${commit}:items.jsonl`))).entries()) {
     if (!blob) throw new CheckpointError('FORM', 'The history holds a commit that is not a checkpoint; `checkpoint verify` names it.');
-    const ended = readItems(blob.text, readLine).filter((item) => isClosed(item) && !holds.has(item.id) && !found.has(item.id));
+    const items = readItems(blob.text, readLine);
+    const lines = blob.text.split('\n');
+    if (step === 0) {
+      same = new Map(items.map((item, index) => [item.id, lines[index]!]));
+      for (const item of items) if (!isClosed(item)) holds.add(item.id);
+    }
+    const here = new Set(lines);
+    for (const [item, line] of same) {
+      if (here.has(line)) changed.set(item, { step, time: Number(commits[step]![1]) * 1000 });
+      else same.delete(item);
+    }
+    const ended = items.filter((item) => isClosed(item) && !holds.has(item.id) && !found.has(item.id));
     for (const item of ended.sort(lastEndedFirst)) found.set(item.id, shownItem(item));
   }
-  return [...found.values()];
+  return { finished: [...found.values()], changed };
 }
 
 function announce(store: Store, made: Brief, to: string, now: Date): void {
@@ -158,8 +192,9 @@ export function writeBrief(b: Brief): string {
       `The work was from ${b.happened.from} to ${b.happened.to}. It was written down at ${b.recorded}, ${writeAge(b.age_ms)} ago.`,
   ];
   if (b.state) parts.push(`## Where it stands\n\n${lowerHeadings(b.state)}`);
+  const since = new Map(b.unchanged.map((item) => [item.id, item.since]));
   for (const [group, title] of titles) {
-    if (b[group].length > 0) parts.push(`## ${title}\n\n${b[group].map(writeLine).join('\n')}`);
+    if (b[group].length > 0) parts.push(`## ${title}\n\n${b[group].map((item) => writeLine(item, since.get(item.id))).join('\n')}`);
   }
   if (b.omitted.items > 0 || b.omitted.state) parts.push(writeOmitted(b));
   return `${parts.join('\n\n')}\n`;
@@ -167,7 +202,7 @@ export function writeBrief(b: Brief): string {
 
 const ended: Partial<Record<Status, string>> = { done: 'Done.', dropped: 'Dropped.', superseded: 'Superseded.', taken_back: 'Taken back.' };
 
-function writeLine(item: Item): string {
+function writeLine(item: Item, since?: string): string {
   const more: string[] = [];
   if (isClosed(item)) more.push(ended[item.status] ?? '');
   if (item.reason !== null) more.push(`Why: ${item.reason}`);
@@ -179,6 +214,7 @@ function writeLine(item: Item): string {
   if (item.sure === 'inferred' && !isClosed(item) && !['open', 'questions'].includes(groupOf[item.kind])) more.push('Not confirmed, the agent concluded it.');
   if (item.valid_to !== null && !isClosed(item)) more.push(`Until ${item.valid_to}.`);
   if (item.contradicts.length > 0) more.push(`Disputed, see ${item.contradicts.join(', ')}.`);
+  if (since !== undefined) more.push(`(unchanged since ${since})`);
   return `- [${item.id}] ${[item.text, ...more].join(' ')}`;
 }
 

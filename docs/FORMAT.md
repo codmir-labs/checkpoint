@@ -76,7 +76,7 @@ One JSON object per line, no white space between the parts, sorted by the bytes 
 | `who` | Who said or did it. |
 | `changed_by` | The name of the agent or person who last gave the item other words (`text`, `reason`, `quote`), when that is somebody else than `who`. Otherwise `null`. |
 | `quote` | Their own words, at most 1000 letters, or `null`. |
-| `valid_from` | Since when it holds. A time, or only a day (`2026-01-31`). |
+| `valid_from` | Since when it holds, and beside a quote when that was said. A time, or only a day (`2026-01-31`). |
 | `valid_to` | Until when it held, or `null`. |
 | `supersedes` | Ids of items that this one takes the place of. |
 | `contradicts` | Ids of items that say something else about the same matter. A merge writes it. |
@@ -151,6 +151,8 @@ In the envelope only `title` and `agent.name` are a must, and `lines` are wanted
 
 An item must have an `id`. A part that is left out comes from the parent's item with the same id. For a new item `text` and `who` are a must, and the defaults are: `kind` from the id, `status` `open` or `holds`, whichever fits the kind, `sure` `inferred`, `valid_from` the end of `happened`, lists empty, the rest `null`. An item that is closed without a `valid_to` gets the end of `happened`. Line breaks inside `lines`, `text`, `quote` and `reason` become spaces.
 
+When a draft gives a known item another `quote`, or an item without a quote another `text`, and no `valid_from`, the item holds from the end of `happened` on. Another `text` beside the same quote keeps the date, because that is the date of the quote.
+
 The status in a draft:
 
 - `open` or `done` for a decision, fact, rule or lesson is saved as `holds`.
@@ -214,7 +216,7 @@ A checkpoint without a record is no fault. A file in `records/` that belongs to 
 `reader.json` says what a person has read, and how far an agent may be ahead of them. `checkpoint seen` and `checkpoint bitrate` write it, readable for the owner only (0600): first into `reader.json.lock`, which only one program can make, and then it is renamed. A program that was killed can leave the lock behind, and `verify` names it.
 
 ```json
-{"format": "checkpoint-reader/0.1", "ahead": 15, "speed": 200, "seen": ["767f58493284dd3caa22943fa70f392939a7944c"]}
+{"format": "checkpoint-reader/0.1", "ahead": 15, "speed": 200, "seen": ["e33c00e5a2bbfc99ae21ceaf16eaba33146cba5d"]}
 ```
 
 | Key | Value |

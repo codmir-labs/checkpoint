@@ -57,11 +57,13 @@ export function mergeItems(base: Base, ours: Item[], theirs: Item[], theirName: 
 
 /**
  * Whether both sides say the same. When both closed an item, or both brought it, the moment differs by itself and is
- * no contradiction. Nor is it one when two agents gave it the same new words. For what still holds, `valid_to` is a statement and counts.
+ * no contradiction. Nor is it one when two agents gave it the same new words, each at their own time. For what still holds,
+ * `valid_to` is a statement and counts, and so does `valid_from` when nobody gave new words.
  */
 function alike(base: Item | undefined, ours: Item | undefined, theirs: Item | undefined): boolean {
   if (!ours || !theirs) return ours === theirs;
-  const bare = (item: Item): Item => ({ ...item, changed_by: null, valid_from: base ? item.valid_from : '', valid_to: isClosed(item) ? null : item.valid_to });
+  const isNew = !base || [ours, theirs].every(({ text, quote }) => text !== base.text || quote !== base.quote);
+  const bare = (item: Item): Item => ({ ...item, changed_by: null, valid_from: isNew ? '' : item.valid_from, valid_to: isClosed(item) ? null : item.valid_to });
   return same(bare(ours), bare(theirs));
 }
 

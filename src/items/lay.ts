@@ -66,6 +66,9 @@ export function layAndTell(parent: Item[], draft: DraftItem[], at: string, agent
 const repeats = ({ status, text }: DraftItem, item: Item, old: Item): boolean =>
   (status === undefined ? text !== undefined : status !== old.status) && item.text === old.text && item.quote === old.quote;
 
+/** Whether somebody said something else now: another quote, or without a quote another text. */
+const saysAnew = (item: Item, old: Item): boolean => (item.quote === null ? item.text !== old.text : item.quote !== old.quote);
+
 function complete(part: DraftItem, old: Item | undefined, at: string, agent: string, index: number): Item {
   if (!old && (part.text === undefined || part.who === undefined)) {
     throw new CheckpointError('FORM', `draft.items[${index}] is not in the parent, so it needs a "text" and a "who".`);
@@ -93,6 +96,8 @@ function complete(part: DraftItem, old: Item | undefined, at: string, agent: str
   // A draft may carry `changed_by`, because lists are copied. What it says there does not count.
   item.changed_by = otherThan(item.who, old && rewords(part, old) ? agent : base.changed_by);
   if (isClosed(item) && item.valid_to === null) item.valid_to = at;
+  // The day stands beside the quote, so it is the day of the quote. Without one it is that of the text. Nothing begins after its own end.
+  if (old && part.valid_from === undefined && saysAnew(item, old) && !(item.valid_to !== null && item.valid_to < at)) item.valid_from = at;
   // An item that is opened again does not keep the end of its first life.
   if (old && isClosed(old) && !isClosed(item)) {
     if (part.valid_to === undefined) item.valid_to = null;
