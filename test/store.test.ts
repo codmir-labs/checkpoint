@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
-import { blame, branches, diff, drawnLog, graph, initStore, log, merge, openStore, save, show, startBranch, takeBack, verify } from '../src/index.ts';
+import { blame, branches, diff, drawnLog, graph, initStore, log, merge, openStore, save, show, startBranch, takeBack, verify, type Store } from '../src/index.ts';
 import { at, cli, draft, folder, newStore, refusal, run, task } from './help.ts';
 
 const ids = (items: { id: string }[]): string[] => items.map((item) => item.id);
@@ -288,6 +288,38 @@ test('the lock of an init that is gone is taken over by one, and that of a runni
     assert.equal((await refusal(initStore(dir))).code, 'BUSY');
     assert.equal(readFileSync(join(dir, 'init.lock'), 'utf8'), text);
   }));
+});
+
+const loose = async (store: Store): Promise<number> => Number(/^count: (\d+)$/m.exec((await tryGit(store.dir, ['count-objects', '-v'])).out.toString())![1]);
+
+test('a store with many loose objects is packed by save, also when many save at once, and nothing is lost', async () => {
+  const store = await newStore();
+  for (let n = 0; n < 59; n++) await save(store, draft(`Step ${n}`, [task(`t${n}`)], { recorded: at(n) }), { changes: true });
+  assert.equal(await loose(store), 59 * 5);
+  // An object that no branch reaches yet, as a save has it for a moment.
+  const waiting = (await tryGit(store.dir, ['hash-object', '-w', '--stdin'], 'not reached yet')).out.toString().trim();
+  const all = await Promise.all(Array.from({ length: 20 }, (_, n) => cli(['save', '--changes', '--store', store.dir], { input: JSON.stringify(draft(`Saver ${n}`, [task(`from-${n}`)])) })));
+  assert.deepEqual(new Set(all.map(({ code, err }) => `${code}${err}`)), new Set(['0']));
+  assert.ok((await loose(store)) < 200, String(await loose(store)));
+  assert.equal((await tryGit(store.dir, ['cat-file', '-p', waiting])).out.toString(), 'not reached yet');
+  assert.deepEqual([(await log(store)).length, (await show(store)).items.length], [79, 79]);
+  assert.deepEqual(await verify(store), { ok: true, checkpoints: 79, problems: [], without_event: 0 });
+  assert.equal(existsSync(join(store.dir, 'packing')), false);
+});
+
+test('when the packing fails, the save has still worked', { skip: process.getuid?.() === 0 }, async () => {
+  const store = await newStore();
+  for (let n = 0; n < 310; n += 50) await Promise.all(Array.from({ length: 50 }, (_, at) => tryGit(store.dir, ['hash-object', '-w', '--stdin'], `piece ${n + at}`)));
+  const packs = join(store.dir, 'objects/pack');
+  chmodSync(packs, 0o500);
+  try {
+    assert.equal((await cli(['save', '--store', store.dir], { input: JSON.stringify(draft('First', [task('a')])) })).err, '');
+  } finally {
+    chmodSync(packs, 0o700);
+  }
+  assert.ok((await loose(store)) > 300);
+  await save(store, draft('Second'), { changes: true });
+  assert.deepEqual([await loose(store), (await log(store)).length, (await verify(store)).ok], [0, 2, true]);
 });
 
 test('a folder without the right to write and a store.json that cannot be read are named', { skip: process.getuid?.() === 0 }, async () => {

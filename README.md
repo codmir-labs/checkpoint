@@ -148,7 +148,14 @@ You are told how many pieces were left out, never which. The filter cannot know 
 - [`bench/`](bench/README.md): how to measure whether your checkpoint lets another model go on.
 - [`docs/NEIGHBOURS.md`](docs/NEIGHBOURS.md): what Entire, Letta Code, Contexa and mnem do. Checkpoint does less: one form for a handover, in plain git, for any agent.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): what was decided while building it, and why.
-- A store grows by loose files. `git --git-dir .checkpoint gc` packs them when you like; 10,000 made-up checkpoints went from 200 MB to 9 MB.
-- `save` waits until the checkpoint is really on the disk. One `save` took about 25 ms with that and 14 ms without, on a computer with an NVMe disk. A slower disk takes longer.
+- Every checkpoint holds the whole list, so a memory that grows takes more room with each one. `save` packs the store by itself when more than 300 loose objects lie in it, which is after about 60 checkpoints. Measured with a made-up memory that grows by about 30 items a day, at five checkpoints a day:
+
+  | | Items that stand | All loose | As `save` leaves it | All packed |
+  | --- | --- | --- | --- | --- |
+  | 21 days, 105 checkpoints | 617 | 5.6 MB | 3.4 MB | 0.5 MB |
+  | 35 days, 175 checkpoints | 1,021 | 11.3 MB | 5.7 MB | 0.8 MB |
+
+  Longer texts take more. Records are not in these numbers.
+- `save` waits until the checkpoint is really on the disk. On a computer with an NVMe disk one `save` took about 25 ms with a small memory and 130 ms with 1,000 items, and the one in about 60 that packs took 45 to 70 ms more. A slower disk takes longer.
 
 To work on it, read [`CONTRIBUTING.md`](CONTRIBUTING.md). For a weakness, read [`SECURITY.md`](SECURITY.md). License: Apache-2.0.

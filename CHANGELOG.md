@@ -10,6 +10,7 @@ What a fresh reader found on the first day. The form `checkpoint/0.1` stays as i
 - `save --written` takes the answer to the prompt as a model gives it. The code for it on the page is gone, and `readWritten` does the same in a program.
 - `brief` on a store without a checkpoint says so and ends with 0. `checkpoint --version` is new.
 - `diff` says how an item ended that is gone, and names two items of two memories that come from the same place. `unread` leaves out merges that brought nothing.
+- `save` packs the store by itself. The README had promised 200 MB for 10,000 checkpoints, which is wrong for a memory that grows, and has measured numbers now.
 - `init` takes over what a killed `init` left behind.
 
 ## 0.1.0 (not on npm yet)

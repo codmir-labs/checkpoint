@@ -4,6 +4,7 @@ import { appendEvents, commitEvents } from './events.ts';
 import { checkContent } from './form/check.ts';
 import type { Content, Counts, Item } from './form/types.ts';
 import { loadItems, writeCommit } from './git/objects.ts';
+import { packWhenMany } from './git/pack.ts';
 import { branchTip, isReached, moveBranch, notMoved, type NotMoved } from './git/refs.ts';
 import type { Store } from './git/store.ts';
 import { compareItems, countChanges } from './items/compare.ts';
@@ -62,6 +63,7 @@ export async function commitOnTip(
       } catch {
         throw new CheckpointError('STORE', `The checkpoint ${id} is saved, but its event could not be written. \`checkpoint events --rebuild\` adds it.`);
       }
+      await packWhenMany(store);
       return { id, branch, title: content.envelope.title, counts };
     }
     if (beside && !(await isReached(store, id))) beside.missed(id);

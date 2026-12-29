@@ -103,6 +103,7 @@ const rules = [
   { rule: 'Only what a killed init left is deleted.', file: 'src/git/store.ts', old: 'if (empty) for', now: 'if (empty || true) for', tests: ['store'] },
   { rule: 'diff says how an item ended.', file: 'src/show.ts', old: 'ended.get(item.id) ?? item', now: 'item', tests: ['store'] },
   { rule: 'A merge that brought nothing is not read.', file: 'src/unread.ts', old: 'parents.length > 1 && [...lines', now: 'parents.length > 9 && [...lines', tests: ['reader'] },
+  { rule: 'A store with many loose objects is packed.', file: 'src/git/pack.ts', old: 'LOOSE = 300', now: 'LOOSE = 30_000', tests: ['store'] },
   { rule: 'The brief looks back over 50 checkpoints.', file: 'src/brief.ts', old: 'LOOK_BACK = 50', now: 'LOOK_BACK = 20', tests: ['brief'] },
   { rule: 'The brief names what was superseded.', file: 'src/brief.ts', old: 'isClosed(item) && !holds.has', now: "isClosed(item) && item.status !== 'superseded' && !holds.has", tests: ['items'] },
   { rule: 'The brief has room for 8,000 words.', file: 'src/brief.ts', old: 'WORDS = 8000', now: 'WORDS = 1500', tests: ['brief'] },
