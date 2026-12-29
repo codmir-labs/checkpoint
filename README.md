@@ -92,7 +92,7 @@ The first limit counts what is there as read, so look at `checkpoint unread` bef
 | | |
 | --- | --- |
 | `save` | Saves a draft, and with `--record` the full record beside it. Several agents can save at the same time, and each save is kept. On one branch they use `--changes`: a whole list says how everything stands, also what others have changed since it was read. |
-| `log`, `show`, `diff` | The history, one checkpoint, and what changed between two, item by item. `graph` gives all as JSON, for a page that draws them. |
+| `log`, `show`, `diff` | The history, one checkpoint, and what changed between two, item by item, with how things ended. `graph` gives all as JSON, for a page that draws them. |
 | `find` | Searches the items and the records by their words, also in scripts without spaces, like Japanese or Thai. Without a model and without an index. |
 | `brief` | The text for the next model, with a limit of words. Code puts it together, no model. |
 | `blame` | Which checkpoint brought an item, which changed it, and who said it. |

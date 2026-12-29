@@ -90,6 +90,30 @@ test('a merge that took one side says which, because no item tells it', async ()
   assert.match(found.text, /main {2}Merged\n {2}Settled as main has it: task:a\.\n {2}Settled as side has it: task:b\.\n/);
 });
 
+test('a merge that brought nothing is left out and counted, and one with a title of its own is told', async () => {
+  const store = await newStore();
+  await save(store, draft('First', [task('a')], { recorded: at(0) }));
+  await startBranch(store, 'side');
+  for (const n of [1, 2, 3]) {
+    await save(store, draft(`There ${n}`, [task(`side-${n}`)], { recorded: at(2 * n) }), { changes: true, branch: 'side' });
+    await merge(store, 'side', { now: new Date(at(2 * n + 1)), ...(n === 3 && { title: 'The third part comes in' }) });
+  }
+  const { checkpoints, empty_merges, text, words } = await unread(store);
+  assert.deepEqual([checkpoints.map(({ title }) => title), empty_merges, words], [['First', 'There 1', 'There 2', 'There 3', 'The third part comes in'], 2, countWords(text)]);
+  assert.match(text, /\n\n2 merges that brought nothing of their own are left out\.\n\nHow things stand at /);
+  assert.doesNotMatch(text, /Merge side into main/);
+  // For `seen` and `bitrate` they are checkpoints like all others.
+  assert.equal((await bitrate(store)).checkpoints, 7);
+  await seen(store, 'main~1');
+  assert.equal((await bitrate(store)).checkpoints, 2);
+  // When only such a merge is unread, it is not said that nothing is.
+  await save(store, draft('There 4', [], { recorded: at(9) }), { changes: true, branch: 'side' });
+  await merge(store, 'side', { now: new Date(at(10)) });
+  await seen(store, 'main^2');
+  await seen(store, 'main~1');
+  assert.match((await unread(store)).text, new RegExp(`^1 merge that brought nothing of its own is left out\\.\\n\\nHow things stand at ${(await log(store))[0]!.id.slice(0, 10)}:`));
+});
+
 test('after a merge the other branch is unread, unless it was read there', async () => {
   const make = async (): Promise<Store> => {
     const store = await newStore();

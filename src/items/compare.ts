@@ -48,3 +48,30 @@ export function compareItems(before: Item[], after: Item[]): Comparison {
 export function countChanges(c: Comparison): Counts {
   return { new: c.new.length, changed: c.changed.length, closed: c.closed.length, taken_back: c.taken_back.length };
 }
+
+export interface Pair {
+  old: Item;
+  now: Item;
+  /** The places that both name. */
+  source: string[];
+}
+
+/**
+ * Two memories can hold one matter under two ids. What is left over when the ids are paired is paired by its `source`:
+ * two items of one kind that name the same places, those with the most of them first. What ended needs no partner.
+ */
+export function pairBySource<T extends Pick<Comparison, 'new' | 'gone'>>(compared: T): T & { by_source: Pair[] } {
+  const open = compared.gone.filter((item) => !isClosed(item) && item.source.length > 0);
+  const pairs = open
+    .flatMap((old) => compared.new.filter((now) => now.kind === old.kind).map((now): Pair => ({ old, now, source: old.source.filter((place) => now.source.includes(place)) })))
+    .filter(({ source }) => source.length > 0)
+    .sort((a, b) => b.source.length - a.source.length);
+  const taken = new Set<Item>();
+  const by_source = pairs.filter(({ old, now }) => {
+    if (taken.has(old) || taken.has(now)) return false;
+    taken.add(old).add(now);
+    return true;
+  });
+  const alone = (item: Item): boolean => !taken.has(item);
+  return { ...compared, new: compared.new.filter(alone), gone: compared.gone.filter(alone), by_source };
+}

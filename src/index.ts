@@ -14,7 +14,7 @@ export { show, diff, type Difference, type Shown } from './show.ts';
 export { find, type Found, type FoundRow, type FindOptions } from './find.ts';
 export type { LastWords } from './find/items.ts';
 export { readRecord, type Row } from './record/rows.ts';
-export { compareItems, isClosed, type Changed, type Comparison } from './items/compare.ts';
+export { compareItems, isClosed, type Changed, type Comparison, type Pair } from './items/compare.ts';
 export { blame, type BlameEntry } from './blame.ts';
 export { unread, type Unread, type UnreadCheckpoint } from './unread.ts';
 export { seen, type Seen, type SeenOptions } from './seen.ts';

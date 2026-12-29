@@ -155,6 +155,8 @@ What could have gone another way, and why it went this way, one line each.
 - Only `brief --for <name>` writes the event `handover.made`: reading should leave no trace unless somebody asks for it.
 - `memory.taken_back` comes in addition to the event of its checkpoint.
 - Events of commits have ids made from the commit, so building the file anew gives the same ids; the times and ids of branches and handovers exist only in the file.
+- `diff` gives an item that is gone in its closed form, looked up between the two checkpoints. When the other checkpoint is an older one or on another branch, the item may not have ended at all: then it is only gone.
+- `diff` pairs by id first. What only one side has is paired by `source`, within one kind: two branches often write down one matter from one turn under two ids. It stays a hint beside the two texts. The counts of a checkpoint do not know it, because the form says what "new" and "gone" mean there.
 - `brief` on a store without a checkpoint is no fault for the command. In the library it stays an error, because there is no checkpoint that it could give.
 - `take-back` works on what stands in the newest checkpoint of a branch, and adds one sentence to the state, which may still speak of the matter.
 
@@ -170,6 +172,7 @@ What could have gone another way, and why it went this way, one line each.
 - A pipe that is closed too early changes no answer: `checkpoint bitrate | true` still ends with 3.
 - `seen` with `--back` makes unread all that the branch has beyond that checkpoint, also what came in through a merge: in doubt something is shown twice rather than never.
 - A merge tells an item only when no checkpoint of its sides has the same line. That goes further than `blame`, which looks at the parents only: what a side closed some checkpoints earlier would otherwise be told twice.
+- `unread` leaves out a merge without items, lines and a title of its own, and says how many there were. `bitrate` counts them as checkpoints, like `seen`, but they cost no words.
 - The words are those that `unread` prints, with ids and times, because that is what the person has in front of them.
 - A broken `reader.json` is an error with the code 1, and the code 3 only ever means "wait", so that a program can tell the two apart. Neither is a yes.
 - When a contradiction is settled by taking one side, the merge names the items in its `lines`: such an item stands in a parent word for word, so `unread` would otherwise not say that there was a contradiction.

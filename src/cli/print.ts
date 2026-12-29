@@ -3,7 +3,7 @@ import type { BlameEntry } from '../blame.ts';
 import type { Item, Kind, LeftOut } from '../form/types.ts';
 import type { Counts } from '../form/types.ts';
 import { isLate, type Entry } from '../history.ts';
-import { LASTING } from '../items/compare.ts';
+import { isClosed, LASTING } from '../items/compare.ts';
 import type { Conflict } from '../items/merge.ts';
 import type { Found } from '../find.ts';
 import type { Saved } from '../save.ts';
@@ -96,7 +96,8 @@ export function writeDiff(d: Difference): string {
     ]),
     ...d.closed.map((item) => `closed      ${item.id}  [${item.status}]  ${item.text}${item.reason ? ` (${item.reason})` : ''}`),
     ...d.taken_back.map((item) => `taken back  ${item.id}  ${item.text} (${item.reason})`),
-    ...d.gone.map((item) => `gone        ${item.id}  ${item.text}`),
+    ...d.by_source.flatMap(({ old, now, source }) => [`same source ${old.id} and ${now.id}  (${source.join(', ')})`, `    - text: ${old.text}`, `    + text: ${now.text}`]),
+    ...d.gone.map((item) => `gone        ${item.id}  ${isClosed(item) ? `[${item.status}]  ${item.text}${item.reason ? ` (${item.reason})` : ''}` : item.text}`),
     ...(d.state ? ['state.md was written anew'] : []),
   ];
   return lines.length > 0 ? `${lines.join('\n')}\n` : 'No difference.\n';

@@ -101,6 +101,8 @@ const rules = [
   { rule: 'Two answers in one text are refused.', file: 'src/written.ts', old: 'if (found.length > 1)', now: 'if (found.length > 9)', tests: ['writing'] },
   { rule: 'An init that is gone holds nobody up.', file: 'src/git/claim.ts', old: "=== 'ESRCH'", now: "=== 'EPERM'", tests: ['store'] },
   { rule: 'Only what a killed init left is deleted.', file: 'src/git/store.ts', old: 'if (empty) for', now: 'if (empty || true) for', tests: ['store'] },
+  { rule: 'diff says how an item ended.', file: 'src/show.ts', old: 'ended.get(item.id) ?? item', now: 'item', tests: ['store'] },
+  { rule: 'A merge that brought nothing is not read.', file: 'src/unread.ts', old: 'parents.length > 1 && [...lines', now: 'parents.length > 9 && [...lines', tests: ['reader'] },
   { rule: 'The brief looks back over 50 checkpoints.', file: 'src/brief.ts', old: 'LOOK_BACK = 50', now: 'LOOK_BACK = 20', tests: ['brief'] },
   { rule: 'The brief names what was superseded.', file: 'src/brief.ts', old: 'isClosed(item) && !holds.has', now: "isClosed(item) && item.status !== 'superseded' && !holds.has", tests: ['items'] },
   { rule: 'The brief has room for 8,000 words.', file: 'src/brief.ts', old: 'WORDS = 8000', now: 'WORDS = 1500', tests: ['brief'] },

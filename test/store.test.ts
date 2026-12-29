@@ -5,7 +5,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
-import { blame, branches, diff, drawnLog, graph, initStore, log, openStore, save, show, startBranch, takeBack, verify } from '../src/index.ts';
+import { blame, branches, diff, drawnLog, graph, initStore, log, merge, openStore, save, show, startBranch, takeBack, verify } from '../src/index.ts';
 import { at, cli, draft, folder, newStore, refusal, run, task } from './help.ts';
 
 const ids = (items: { id: string }[]): string[] => items.map((item) => item.id);
@@ -98,6 +98,30 @@ test('diff says for each item what happened', async () => {
   assert.deepEqual(await diff(store, 'main'), found);
   const { out } = await cli(['diff', 'main', '--store', store.dir]);
   assert.match(out, /- text: Do a\.\n {4}\+ text: Do a now\./);
+});
+
+test('diff over many checkpoints says how an item ended, and pairs two memories by id and then by source', async () => {
+  const store = await newStore();
+  await save(store, draft('First', ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => task(name, `Do ${name}.`, { source: [`turn-${name}`] }))));
+  await startBranch(store, 'side');
+  await save(store, draft('Second', [{ id: 'task:a', status: 'done' }, { id: 'task:b', status: 'dropped', reason: 'Nobody needs it.' }, { id: 'task:c', status: 'taken_back', reason: 'It was wrong.' }]), { changes: true });
+  await save(store, draft('Third', [task('new', 'Do it anew.', { supersedes: ['task:d'], source: ['turn-9'] })]), { changes: true });
+  await save(store, draft('There', [{ id: 'task:e', status: 'done' }, { id: 'fact:x', text: 'So.', who: 'builder', source: ['turn-9'] }, task('other', 'Do it otherwise.', { source: ['turn-9'] })]), { changes: true, branch: 'side' });
+  await save(store, draft('Later there'), { changes: true, branch: 'side' });
+  const there = await diff(store, 'main', 'side');
+  assert.deepEqual([ids(there.new), there.by_source.map(({ old, now, source }) => [old.id, now.id, source])], [['fact:x', 'task:a', 'task:b', 'task:c'], [['task:new', 'task:other', ['turn-9']]]]);
+  assert.deepEqual(there.gone.map(({ id, status }) => [id, status]), [['task:e', 'done']]);
+  assert.match((await cli(['diff', 'main', 'side', '--store', store.dir])).out, /same source task:new and task:other {2}\(turn-9\)\n {4}- text: Do it anew\.\n {4}\+ text: Do it otherwise\./);
+  await merge(store, 'side');
+  await save(store, draft('Last'), { changes: true });
+  const { gone, by_source } = await diff(store, 'main~4', 'main');
+  assert.deepEqual(gone.map(({ id, status, reason }) => [id, status, reason]), [
+    ['task:a', 'done', null], ['task:b', 'dropped', 'Nobody needs it.'], ['task:c', 'taken_back', 'It was wrong.'], ['task:d', 'superseded', 'By task:new.'], ['task:e', 'done', null],
+  ]);
+  assert.deepEqual(by_source, []);
+  assert.match((await cli(['diff', 'main~4', 'main', '--store', store.dir])).out, /gone {8}task:a {2}\[done\] {2}Do a\.\n.*\n.*\ngone {8}task:d {2}\[superseded\] {2}Do d\. \(By task:new\.\)\n/);
+  // Backwards nothing ended: it was not there yet.
+  assert.deepEqual((await diff(store, 'main', 'main~4')).gone.map(({ id, status }) => [id, status]), [['fact:x', 'holds'], ['task:new', 'open'], ['task:other', 'open']]);
 });
 
 test('20 savers at once on one branch: 20 checkpoints in a line, none lost', async () => {

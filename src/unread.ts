@@ -27,8 +27,10 @@ export interface UnreadCheckpoint {
 }
 export interface Unread {
   branch: string;
-  /** The oldest first. */
+  /** The oldest first. A merge that brought nothing of its own is not among them. */
   checkpoints: UnreadCheckpoint[];
+  /** How many merges are left out for that. */
+  empty_merges: number;
   /** The picture of the newest one, or null when nothing is unread. */
   state: string | null;
   /** The words of `text`, and 0 when nothing is unread. */
@@ -46,9 +48,10 @@ export async function unread(store: Store, options: { branch?: string } = {}): P
   const tip = await tipOf(store, branch);
   const list = tip === null ? '' : await gitText(store.dir, ['rev-list', '--date-order', '--reverse', '--parents', tip, ...seen.map((id) => `^${id}`), '--']);
   const commits = list.split('\n').filter(Boolean).map((line) => line.split(' ') as [string, ...string[]]);
-  if (tip === null || commits.length === 0) return { branch, checkpoints: [], state: null, words: 0, text: `Nothing is unread on ${branch}.\n` };
+  if (tip === null || commits.length === 0) return { branch, checkpoints: [], empty_merges: 0, state: null, words: 0, text: `Nothing is unread on ${branch}.\n` };
 
   const checkpoints: UnreadCheckpoint[] = [];
+  let emptyMerges = 0;
   const blobs = readMany(store, commits.flatMap(([id, ...parents]) => [`${id}:checkpoint.json`, `${id}:items.jsonl`, ...parents.map((parent) => `${parent}:items.jsonl`)]), 100);
   const next = async (): Promise<string> => {
     const { value } = await blobs.next();
@@ -63,11 +66,13 @@ export async function unread(store: Store, options: { branch?: string } = {}): P
     for (const _ of parents) before.push(await next());
     const { title, agent, happened, recorded, lines, left_out } = envelope;
     const told = await brought(store, items, before, parents);
-    checkpoints.push({ id, title, branch: envelope.branch, agent: agent.name, happened, recorded, lines, ...told, left_out });
+    // One that somebody gave a title of its own says something, also without an item.
+    if (parents.length > 1 && [...lines, ...Object.values(told).flat()].length + left_out.keys + left_out.rules === 0 && /^Merge \S+ into \S+$/.test(title)) emptyMerges++;
+    else checkpoints.push({ id, title, branch: envelope.branch, agent: agent.name, happened, recorded, lines, ...told, left_out });
   }
   const { state } = await loadCheckpoint(store, tip);
-  const text = write(checkpoints, state);
-  return { branch, checkpoints, state, words: countWords(text), text };
+  const text = write(checkpoints, emptyMerges, tip, state);
+  return { branch, checkpoints, empty_merges: emptyMerges, state, words: countWords(text), text };
 }
 
 /** The items whose line stands in no parent, as `blame` sees it. */
@@ -124,7 +129,7 @@ function writeCheckpoint(c: UnreadCheckpoint): string {
 }
 
 /** Each checkpoint, and the newest picture once at the end: the older ones it has taken the place of. */
-function write(checkpoints: UnreadCheckpoint[], state: string): string {
-  const { id } = checkpoints.at(-1)!;
-  return `${checkpoints.map(writeCheckpoint).join('\n\n')}\n\nHow things stand at ${id.slice(0, 10)}:\n\n${state || '(no state)\n'}`;
+function write(checkpoints: UnreadCheckpoint[], emptyMerges: number, tip: string, state: string): string {
+  const left = emptyMerges === 0 ? [] : [emptyMerges === 1 ? '1 merge that brought nothing of its own is left out.' : `${emptyMerges} merges that brought nothing of their own are left out.`];
+  return `${[...checkpoints.map(writeCheckpoint), ...left, `How things stand at ${tip.slice(0, 10)}:`].join('\n\n')}\n\n${state || '(no state)\n'}`;
 }

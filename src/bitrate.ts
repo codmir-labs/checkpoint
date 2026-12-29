@@ -37,13 +37,14 @@ export interface Bitrate {
 export async function bitrate(store: Store, options: BitrateOptions = {}): Promise<Bitrate> {
   const counted = await set(store, options);
   const { ahead = null, speed = SPEED } = await loadReader(store);
-  const { branch, checkpoints, words } = await unread(store, options);
+  const { branch, checkpoints, empty_merges: emptyMerges, words } = await unread(store, options);
   const minutes = Math.ceil(words / speed);
   const { rows, broken } = readRows(store, checkpoints.map(({ id }) => id));
   const recordWords = rows.reduce((sum, text) => sum + countWords(text), 0);
   return {
     branch,
-    checkpoints: checkpoints.length,
+    // `seen` counts the merges too, and the two should say the same.
+    checkpoints: checkpoints.length + emptyMerges,
     words,
     minutes,
     record: rows.length === 0 ? null : { rows: rows.length, words: recordWords, minutes: Math.ceil(recordWords / speed) },
