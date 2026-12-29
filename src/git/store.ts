@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, type Dirent } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
-import { CLAIM, claimFolder, giveBack, sayEmpty, takeOver } from './claim.ts';
+import { CLAIM, claimFolder, clearDead, giveBack, isOurs, sayEmpty, saysEmpty, takeOver } from './claim.ts';
 import { git } from './run.ts';
 
 export interface Store {
@@ -27,30 +27,35 @@ const FILES: Record<string, RegExp> = {
   'events.jsonl': /^$/,
 };
 const isThere = (): CheckpointError => new CheckpointError('EXISTS', 'There is a store already.');
+const isFull = (): CheckpointError => new CheckpointError('EXISTS', 'The folder for the store is not empty.');
+/** Another one who wants to take over puts files with a longer name beside the claim for a moment. They do not count. */
+const holdsMore = (dir: string): boolean => readdirSync(dir).some((name) => !name.startsWith(CLAIM));
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? '';
 
 /** Makes an empty store in a folder that is empty or not there yet. Of several at the same moment one makes it. */
 export async function initStore(path: string): Promise<Store> {
   const dir = resolve(path);
+  let first: boolean;
   try {
     if (existsSync(join(dir, 'store.json'))) throw isThere();
     mkdirSync(dir, { recursive: true });
     // Only one can make this file, and only the one who made it writes the others.
-    claimFolder(dir);
+    first = claimFolder(dir);
   } catch (error) {
-    // Not a look whether the claim is there: whoever made it may have finished and taken it away since.
-    if (codeOf(error) === 'EEXIST' && (error as NodeJS.ErrnoException).path === join(dir, CLAIM)) {
-      const { empty } = await waitForOther(dir);
-      if (empty && onlyLeftOvers(dir)) for (const name of [...Object.keys(FILES), ...FOLDERS]) rmSync(join(dir, name), { recursive: true, force: true });
-    } else if (['EACCES', 'EPERM', 'EROFS'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: there is no right to write in this folder.');
-    else if (['EEXIST', 'ENOTDIR'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: a file is in the way of the folder.');
-    else throw error;
+    if (['EACCES', 'EPERM', 'EROFS'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: there is no right to write in this folder.');
+    if (['EEXIST', 'ENOTDIR'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: a file is in the way of the folder.');
+    throw error;
+  }
+  if (!first) {
+    const { empty } = await waitForOther(dir);
+    if (empty && onlyLeftOvers(dir)) for (const name of [...Object.keys(FILES), ...FOLDERS]) rmSync(join(dir, name), { recursive: true, force: true });
   }
   try {
     // Somebody may have finished between our look and our claim.
     if (existsSync(join(dir, 'store.json'))) throw isThere();
-    // Another one who wants to take over puts a file with a longer name beside the claim for a moment.
-    if (readdirSync(dir).some((name) => !name.startsWith(CLAIM))) throw new CheckpointError('EXISTS', 'The folder for the store is not empty.');
+    // Before anything is cleared, so that a refusal leaves the folder as it was.
+    if (holdsMore(dir)) throw isFull();
+    clearDead(dir);
     sayEmpty(dir);
     return await fillStore(dir);
   } finally {
@@ -59,26 +64,42 @@ export async function initStore(path: string): Promise<Store> {
 }
 
 /** Whether everything in the folder is what a killed `init` leaves behind. Somebody may have used the folder since, also with the same names. */
-function onlyLeftOvers(dir: string): boolean {
-  return readdirSync(dir, { withFileTypes: true }).every((entry) => {
-    const { name } = entry;
-    if (name.startsWith(CLAIM)) return true;
-    if (entry.isDirectory()) return FOLDERS.includes(name) && readdirSync(join(dir, name), { recursive: true, withFileTypes: true }).every((inside) => inside.isDirectory());
-    if (!entry.isFile() || !Object.hasOwn(FILES, name)) return false;
-    const text = readFileSync(join(dir, name), 'utf8');
-    return text === '' || FILES[name]!.test(text);
-  });
+const onlyLeftOvers = (dir: string): boolean => readdirSync(dir, { withFileTypes: true }).every((entry) => entry.name.startsWith(CLAIM) || isLeftOver(dir, entry));
+
+function isLeftOver(dir: string, entry: Dirent): boolean {
+  const { name } = entry;
+  if (entry.isDirectory()) return FOLDERS.includes(name) && readdirSync(join(dir, name), { recursive: true, withFileTypes: true }).every((inside) => inside.isDirectory());
+  if (!entry.isFile() || !Object.hasOwn(FILES, name)) return false;
+  const text = readFileSync(join(dir, name), 'utf8');
+  return text === '' || FILES[name]!.test(text);
 }
 
 /** Whoever was second is told that there is a store when there really is one. When the first one is gone, its work is taken over. */
 async function waitForOther(dir: string): Promise<{ empty: boolean }> {
   for (let tries = 0; tries < 100; tries++) {
     if (existsSync(join(dir, 'store.json'))) throw isThere();
+    // A maker says that the folder was empty before it writes its first file. Without that word the files are somebody else's, and so may be the lock.
+    // In this order: a maker that says it and goes on between the three looks is not taken for that somebody.
+    if (holdsMore(dir) && !saysEmpty(dir)) throw existsSync(join(dir, 'store.json')) ? isThere() : isFull();
     const taken = takeOver(dir);
     if (taken) return taken;
     await wait(50);
   }
-  throw new CheckpointError('BUSY', 'Another `checkpoint init` began in this folder and did not finish. If none is running, delete what it left there: "init.lock", "HEAD", "config", "objects" and "refs".');
+  const names = [CLAIM, ...leftBeside(dir)].map((name) => `"${name}"`).join(', ').replace(/, (?="[^"]*"$)/, ' and ');
+  throw new CheckpointError('BUSY', `Another \`checkpoint init\` began in this folder and did not finish. If none is running, delete what it left there: ${names}.`);
+}
+
+/** Only what is there, and nothing that somebody else put there under such a name. */
+function leftBeside(dir: string): string[] {
+  const found = readdirSync(dir, { withFileTypes: true }).filter((entry) => {
+    try {
+      return entry.name !== CLAIM && (isOurs(entry.name) || isLeftOver(dir, entry));
+    } catch {
+      // It went just now, or it is not for us to read.
+      return false;
+    }
+  });
+  return found.map(({ name }) => name).toSorted();
 }
 
 async function fillStore(dir: string): Promise<Store> {

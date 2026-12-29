@@ -283,9 +283,10 @@ test('the lock of an init that is gone is taken over by one, and that of a runni
     const dir = left(text, files);
     assert.match((await refusal(initStore(dir))).message, /not empty/);
     for (const [name, words] of Object.entries(files)) assert.equal(readFileSync(join(dir, name), 'utf8'), words);
-    assert.equal(existsSync(join(dir, 'init.lock')), false);
+    // Beside other files a lock that does not say that the folder was empty is left alone too.
+    assert.equal(existsSync(join(dir, 'init.lock')), !(JSON.parse(text) as { empty: boolean }).empty);
   }
-  await Promise.all([lock(process.pid), lock(gone, { host: 'another' }), ''].map(async (text) => {
+  await Promise.all([lock(process.pid), lock(gone, { host: 'another' })].map(async (text) => {
     const dir = left(text);
     assert.equal((await refusal(initStore(dir))).code, 'BUSY');
     assert.equal(readFileSync(join(dir, 'init.lock'), 'utf8'), text);

@@ -157,6 +157,14 @@ test('the commit message can be read back', () => {
   assert.deepEqual(readMessage(writeMessage(envelope, counts)), { title, branch, happened, recorded, counts });
 });
 
+test('a title that begins with a word of the message is a title', async () => {
+  const counts = { new: 0, changed: 0, closed: 0, taken_back: 0 };
+  for (const title of ['Format: json', 'Format: checkpoint/0.2', 'Branch: main', 'Items: 1 new, 0 changed, 0 closed, 0 taken back']) {
+    assert.equal(readMessage(writeMessage({ ...good().envelope, title }, counts)).title, title);
+  }
+  assert.equal((await refusal(() => readMessage('Fix the fence\n\nFormat of the labels\n\nFormat: json\n'))).code, 'FORM');
+});
+
 test('a draft: only the title and the name are a must, times become UTC, texts one line', async () => {
   const store = await newStore();
   const happened = { from: '2026-01-05T10:00:00+01:00', to: '2026-01-05T10:30+01:00' };

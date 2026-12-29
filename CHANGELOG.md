@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3 (not on npm yet)
+
+The form `checkpoint/0.1` stays as it is.
+
+- `init` recognizes more often that an earlier `init` was killed, and goes on. It does so also when another program has the number of the killed one by now (on Linux and macOS), when the lock was only half written (then it waits up to three seconds), and when a second `init` was killed while it cleared up after the first. If it still refuses, the message names exactly the files that you can delete.
+- Beside other files `init` leaves an `init.lock` that is not its own alone, and says at once that the folder is not empty. Until now it waited five seconds and spoke of an `init` that did not finish.
+- One checkpoint with a title like "Format: json" stopped `log`, `graph`, `find` and `blame` for the whole store: they took the title for the version of the form. They read it now.
+
 ## 0.1.2 (not on npm yet)
 
 The form `checkpoint/0.1` stays as it is. Version 0.1.1 reads what this one writes, and the other way round.

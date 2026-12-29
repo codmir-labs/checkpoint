@@ -34,7 +34,8 @@ export function readMessage(message: string): Summary {
   if (/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/u.test(message)) {
     throw new CheckpointError('FORM', 'The store holds a commit with control characters in its message; `checkpoint verify` names it.');
   }
-  const format = /^Format: (\S+)$/m.exec(message)?.[1];
+  // Only the line behind the title and the blank one: the title itself can begin with this word.
+  const format = /^[^\n]*\n\nFormat: (\S+)(?:\n|$)/.exec(message)?.[1];
   if (format === undefined) throw new CheckpointError('FORM', 'The store holds a commit that is not a checkpoint; `checkpoint verify` names it.');
   checkFormat(format);
   const m = shape.exec(message);
