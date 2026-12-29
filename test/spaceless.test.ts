@@ -61,7 +61,8 @@ test('a state without spaces has a limit, and the brief keeps its own', async ()
   assert.deepEqual([code, /^The state has \d+ words, 600 are allowed\.$/.test(message)], ['FORM', true]);
   await save(store, draft('First', Array.from({ length: 200 }, (_, n) => fact(`j${n}`, text.repeat(18))), {}, text.repeat(40)));
   const made = await brief(store, { words: 3000 });
-  assert.ok(countWords(made.text) <= 3000 && made.text.length < 7500, String(made.text.length));
+  const items = made.text.split('\nLeft out because')[0]!;
+  assert.ok(countWords(made.text) <= 3000 && items.length < 7500, String(items.length));
   assert.ok(made.omitted.items > 150);
   assert.equal((await verify(store)).ok, true);
 });

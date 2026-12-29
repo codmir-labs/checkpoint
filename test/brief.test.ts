@@ -4,6 +4,7 @@ import { countWords } from '../src/form/check.ts';
 import { brief, readEvents, save, takeBack, type DraftItem, type Store } from '../src/index.ts';
 import { at, cli, draft, newStore, refusal, task } from './help.ts';
 import { writeMany } from './many.ts';
+import { PER_DAY, timeOf, weeks } from './weeks.ts';
 
 const lasting = (kind: string, n: number, more: Partial<DraftItem> = {}): DraftItem => ({
   id: `${kind}:${n}`,
@@ -103,24 +104,71 @@ test('what ended in the last 50 checkpoints is named, as much as fits, the last 
   assert.deepEqual(short.finished, finished.slice(0, short.finished.length));
 });
 
-test('the brief keeps its limit and never cuts an item in two', async () => {
+test('the brief keeps its limit, never cuts an item in two and leaves no group without anything', async () => {
   const store = await filled(12);
   const full = await brief(store, { words: 100_000 });
   let before = -1;
   for (const words of [100, 120, 150, 200, 300, 500, 900, 1500, 3000]) {
     const { text, omitted, ...data } = await brief(store, { words });
     assert.ok(countWords(text) <= words, `${countWords(text)} words of ${words}`);
-    const lines = text.split('\n').filter((line) => line.startsWith('- '));
+    const lines = text.split('\n').filter((line) => line.startsWith('- ['));
     for (const line of lines) assert.ok(full.text.includes(`${line}\n`), line);
     assert.equal(lines.length + omitted.items, 7 * 12);
-    if (omitted.items > 0) assert.match(text, new RegExp(`Left out because of the length: ${omitted.items} items`));
-    assert.ok(lines.length > before || omitted.items === 0);
+    if (omitted.items > 0) assert.match(text, new RegExp(`Left out because of the length: ${omitted.items} items .* \`checkpoint blame <id> ${data.checkpoint.slice(0, 10)}\` shows one, \`checkpoint find <words>\` searches them\\.`));
+    assert.ok(lines.length >= before || omitted.items === 0, String(words));
     before = lines.length;
-    // Rules stay the longest, lessons and facts go first.
-    if (data.lessons.length > 0) assert.equal(data.facts.length, 12);
-    if (data.decisions.length > 0) assert.deepEqual([data.rules.length, data.open.length, data.questions.length], [12, 24, 12]);
+    const groups = [data.open, data.questions, data.decisions, data.rules, data.facts, data.lessons];
+    if (words >= 300) assert.ok(groups.every((group) => group.length > 0), String(words));
+    // Goals stand before the tasks, and what fell away is named in turn, as far as four words of a hundred go.
+    assert.deepEqual(data.open.map(({ kind }) => kind), data.open.map(({ kind }) => kind).toSorted());
+    const names = Object.values(omitted.ids).flat();
+    assert.ok(names.every((id) => !lines.some((line) => line.startsWith(`- [${id}]`))));
+    assert.ok(names.length + 2 * Object.keys(omitted.ids).length <= words * 0.04);
     assert.match(text, /end-state/);
   }
+  // Each group gives one id in turn, so none is without a name.
+  const { ids } = (await brief(store, { words: 900 })).omitted;
+  assert.deepEqual([ids.rules, ids.facts], [['rule:3', 'rule:2', 'rule:1', 'rule:0'], ['fact:7', 'fact:6', 'fact:5', 'fact:4']]);
+});
+
+test('a long item does not push its group or another one out', async () => {
+  const store = await newStore();
+  const long = { text: 'word '.repeat(90).trim(), reason: 'why '.repeat(90).trim(), valid_from: at(90) };
+  const kinds = ['task', 'question', 'decision', 'rule', 'fact', 'lesson'];
+  await save(store, draft('First', kinds.flatMap((kind) => [lasting(kind, 1), lasting(kind, 2, long)])));
+  const { text, ...data } = await brief(store, { words: 500 });
+  assert.deepEqual([data.open, data.questions, data.decisions, data.rules, data.facts, data.lessons].map((group) => group.length > 0), kinds.map(() => true), text);
+});
+
+/** How many of each group a brief has. */
+const counted = (made: Awaited<ReturnType<typeof brief>>): number[] =>
+  [made.open, made.questions, made.decisions, made.rules, made.facts, made.lessons, made.finished].map((group) => group.length);
+
+test('after three weeks every group is in the brief, with the own words of people and what changed last', async (t) => {
+  const store = await newStore();
+  const drafts = weeks(21);
+  const old = drafts[5]!.items.find(({ id }) => id.startsWith('decision:'))!.id;
+  for (const [n, one] of drafts.entries()) {
+    // The day before the last one somebody takes another way than on the second day.
+    if (n === 19 * PER_DAY + 2) one.items.push({ id: old, text: 'Rowan does the payment, before it was Linden.', who: 'Osman', quote: 'We leave Linden, let Rowan do it.' });
+    await save(store, one, { changes: true });
+    if ([1, 4, 7, 14, 21].includes((n + 1) / PER_DAY)) t.diagnostic(`day ${(n + 1) / PER_DAY}: ${counted(await brief(store)).join(', ')} of open, questions, decisions, rules, facts, lessons, ended`);
+  }
+  const made = await brief(store);
+  const everything = await brief(store, { words: 1_000_000 });
+  assert.ok(counted(everything).reduce((all, one) => all + one) - everything.finished.length > 500);
+  assert.ok(countWords(made.text) <= 8000 && countWords(made.text) > 7700, `${countWords(made.text)} words`);
+  assert.ok(counted(made).every((count) => count >= 5), String(counted(made)));
+  assert.match(made.text, new RegExp(`\\[${old}\\] Rowan does .* Osman, ${timeOf(19 * PER_DAY).slice(0, 10)}: "We leave Linden, let Rowan do it\\."`));
+  const own = everything.rules.filter(({ quote }) => quote !== null).map(({ id }) => id);
+  assert.ok(own.length > 10);
+  assert.deepEqual(made.rules.slice(0, own.length).map(({ id }) => id), own);
+  // Behind the words of people stands what changed last.
+  for (const group of ['decisions', 'facts', 'lessons', 'questions'] as const) assert.deepEqual(made[group], everything[group].slice(0, made[group].length), group);
+  assert.ok(made.unchanged.length > 0 && everything.unchanged.length > made.unchanged.length);
+  assert.ok(Object.values(made.omitted.ids).flat().length > 250);
+  assert.ok(countWords(made.text.slice(made.text.indexOf('\n- open: '))) <= 0.04 * 8000);
+  assert.equal((await brief(store, { now: new Date('2030-01-01T00:00:00Z') })).text.split('\n## ')[2], made.text.split('\n## ')[2]);
 });
 
 test('when even the state does not fit it goes as a whole, and below that the brief says what it needs', async () => {

@@ -1,3 +1,4 @@
+import { choose, costOfNames, nameSome } from './brief/choose.ts';
 import { CheckpointError } from './errors.ts';
 import { appendEvents, otherEvent } from './events.ts';
 import { openFilter, refuseHit } from './filter/filter.ts';
@@ -43,8 +44,8 @@ export interface Brief {
   finished: Item[];
   /** Open tasks, facts and lessons that nobody touched for more than `UNTOUCHED_DAYS`, with the day since when. */
   unchanged: { id: string; since: string }[];
-  /** What fell away because of the length, by kind. */
-  omitted: { items: number; state: boolean; by_group: Partial<Record<Group, number>> };
+  /** What fell away because of the length, by kind. `ids` are those that the text names, the last changed first. */
+  omitted: { items: number; state: boolean; by_group: Partial<Record<Group, number>>; ids: Partial<Record<Group, string[]>> };
 }
 type Group = 'open' | 'questions' | 'decisions' | 'rules' | 'facts' | 'lessons' | 'finished';
 
@@ -57,17 +58,22 @@ const groupOf: Record<Kind, Group> = {
   fact: 'facts',
   lesson: 'lessons',
 };
-// What stands first here stays longest when the space runs out.
+// What one group does not need of its share goes to the others in this order.
 const importance: Group[] = ['rules', 'open', 'questions', 'decisions', 'facts', 'lessons', 'finished'];
-const titles: [Group, string][] = [
-  ['open', 'Open work'],
-  ['questions', 'Questions without an answer'],
-  ['decisions', 'Decisions'],
-  ['rules', 'Rules'],
-  ['facts', 'Facts'],
-  ['lessons', 'Lessons'],
-  ['finished', 'Finished or ended last'],
-];
+/** How the words behind the picture are given out, in parts of a hundred. */
+const SHARES: Record<Group, number> = { open: 28, decisions: 24, rules: 14, questions: 10, facts: 10, lessons: 10, finished: 4 };
+/** How many of a hundred words may name what was left out. */
+const NAMES_SHARE = 4;
+const titles: Record<Group, string> = {
+  open: 'Open work',
+  questions: 'Questions without an answer',
+  decisions: 'Decisions',
+  rules: 'Rules',
+  facts: 'Facts',
+  lessons: 'Lessons',
+  finished: 'Finished or ended last',
+};
+const headingOf = (group: Group): string => `## ${titles[group]}`;
 /** How many checkpoints are searched for what ended. */
 export const LOOK_BACK = 50;
 /** After so many days without a change the brief says of a task, a fact or a lesson since when nobody touched it. */
@@ -79,46 +85,60 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
   const { words = WORDS, now = new Date() } = options;
   const id = await resolveRef(store, options.ref ?? 'main');
   const { envelope, state, items } = await loadCheckpoint(store, id);
-  const groups: Record<Group, Item[]> = { open: [], questions: [], decisions: [], rules: [], facts: [], lessons: [], finished: [] };
+  const groups = noItems();
   for (const item of items) if (!isClosed(item)) groups[groupOf[item.kind]].push(item);
   const { finished, changed } = await lookBack(store, id);
   const lastChangedFirst = (a: Item, b: Item): number => changed.get(a.id)!.step - changed.get(b.id)!.step || newestFirst(a, b);
-  for (const group of Object.values(groups)) group.sort(lastChangedFirst);
-  // Goals say what the tasks are for.
-  groups.open.sort((a, b) => Number(b.kind === 'goal') - Number(a.kind === 'goal'));
+  // Goals say what the tasks are for. Then come the own words of people, which nobody can work out again.
+  const wanted = (a: Item, b: Item): number =>
+    Number(b.kind === 'goal') - Number(a.kind === 'goal') || Number(b.quote !== null) - Number(a.quote !== null) || lastChangedFirst(a, b);
+  for (const group of Object.values(groups)) group.sort(wanted);
   groups.finished = finished;
   // Counted up to the end of the work and not up to today, so that the same checkpoint always gives the same text.
   const untouched = (item: Item): boolean => ['task', 'fact', 'lesson'].includes(item.kind) && !isClosed(item) && Date.parse(envelope.happened.to) - changed.get(item.id)!.time > UNTOUCHED_DAYS * DAY;
+  const since = (item: Item): string | undefined => (untouched(item) ? utc(changed.get(item.id)!.time).slice(0, 10) : undefined);
 
-  const all = importance.flatMap((group) => groups[group].map((item) => ({ group, item })));
-  const build = (count: number, withState: boolean): Brief & { text: string } => {
-    const kept: Record<Group, Item[]> = { open: [], questions: [], decisions: [], rules: [], facts: [], lessons: [], finished: [] };
-    const omitted: Brief['omitted'] = { items: all.length - count, state: !withState, by_group: {} };
-    all.forEach(({ group, item }, index) => {
-      if (index < count) kept[group].push(item);
-      else omitted.by_group[group] = (omitted.by_group[group] ?? 0) + 1;
-    });
-    const unchanged = Object.values(kept).flat().filter(untouched).map(({ id }) => ({ id, since: utc(changed.get(id)!.time).slice(0, 10) }));
-    const { branch, title, agent, happened, recorded } = envelope;
-    const ageMs = Math.max(0, now.getTime() - Date.parse(recorded));
+  const { branch, title, agent, happened, recorded } = envelope;
+  const build = (kept: Record<Group, Item[]>, withState: boolean, ids: Brief['omitted']['ids'] = {}, ageMs = Math.max(0, now.getTime() - Date.parse(recorded))): Brief & { text: string } => {
+    const left = importance.map((group) => [group, groups[group].length - kept[group].length] as const).filter(([, count]) => count > 0);
+    const omitted = { items: left.reduce((all, [, count]) => all + count, 0), state: !withState, by_group: Object.fromEntries(left), ids };
+    const unchanged = Object.values(kept).flat().filter(untouched).map((item) => ({ id: item.id, since: since(item)! }));
     const result: Brief = { note: NOTE, checkpoint: id, branch, title, agent, happened, recorded, age_ms: ageMs, state: withState ? state : null, ...kept, unchanged, omitted };
     return { ...result, text: writeBrief(result) };
   };
-  const fits = (made: { text: string }): boolean => countWords(made.text) <= words;
+  const roomIn = (made: { text: string }): number => words - countWords(made.text);
 
-  // The state is the last to go. Below that, the largest number of items that still fits.
-  const withState = fits(build(0, true));
-  let [low, high] = [0, all.length];
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (fits(build(middle, withState))) low = middle;
-    else high = middle - 1;
+  let made = build(groups, true);
+  if (roomIn(made) < 0) {
+    // The state is the last to go.
+    const withState = roomIn(build(noItems(), true)) >= 0;
+    // How old the notes are must not change what stands in them, so here the age has always the same length.
+    const room = roomIn(build(noItems(), withState, {}, 0));
+    const offers = importance.map((group) => ({
+      share: SHARES[group],
+      heading: countWords(headingOf(group)),
+      costs: groups[group].map((item) => countWords(writeLine(item, since(item)))),
+    }));
+    const split = (forNames: number): { kept: Record<Group, Item[]>; gone: [Group, string[]][] } => {
+      const chosen = choose(offers, room - forNames);
+      const pick = (group: Group, stays: boolean): Item[] => groups[group].filter((_, index) => chosen[importance.indexOf(group)]![index] === stays);
+      const kept = Object.fromEntries(Object.keys(groups).map((group) => [group, pick(group as Group, true)])) as Record<Group, Item[]>;
+      const names = (group: Group): string[] => (group === 'finished' ? pick(group, false) : pick(group, false).sort(lastChangedFirst)).map(({ id: name }) => name);
+      return { kept, gone: importance.map((group) => [group, names(group)]) };
+    };
+    const most = Math.floor((words * NAMES_SHARE) / 100);
+    // When fewer names are needed than there is room for, the items get the rest.
+    const forNames = Math.min(most, costOfNames(split(most).gone));
+    const { kept, gone } = split(forNames);
+    made = build(kept, withState);
+    if (roomIn(made) < 0) throw new CheckpointError('TOO_SMALL', `A brief of this checkpoint needs at least ${countWords(made.text)} words.`);
+    made = build(kept, withState, nameSome(gone, Math.min(forNames, roomIn(made))));
   }
-  const made = build(low, withState);
-  if (!fits(made)) throw new CheckpointError('TOO_SMALL', `A brief of this checkpoint needs at least ${countWords(made.text)} words.`);
   if (options.for !== undefined) announce(store, made, options.for, now);
   return made;
 }
+
+const noItems = (): Record<Group, Item[]> => ({ open: [], questions: [], decisions: [], rules: [], facts: [], lessons: [], finished: [] });
 
 const newestFirst = (a: Item, b: Item): number => (a.valid_from < b.valid_from ? 1 : a.valid_from > b.valid_from ? -1 : a.id < b.id ? -1 : 1);
 
@@ -193,8 +213,8 @@ export function writeBrief(b: Brief): string {
   ];
   if (b.state) parts.push(`## Where it stands\n\n${lowerHeadings(b.state)}`);
   const since = new Map(b.unchanged.map((item) => [item.id, item.since]));
-  for (const [group, title] of titles) {
-    if (b[group].length > 0) parts.push(`## ${title}\n\n${b[group].map((item) => writeLine(item, since.get(item.id))).join('\n')}`);
+  for (const group of Object.keys(titles) as Group[]) {
+    if (b[group].length > 0) parts.push(`${headingOf(group)}\n\n${b[group].map((item) => writeLine(item, since.get(item.id))).join('\n')}`);
   }
   if (b.omitted.items > 0 || b.omitted.state) parts.push(writeOmitted(b));
   return `${parts.join('\n\n')}\n`;
@@ -218,8 +238,14 @@ function writeLine(item: Item, since?: string): string {
   return `- [${item.id}] ${[item.text, ...more].join(' ')}`;
 }
 
+/** This stands also in the shortest brief, so it is short itself. */
 function writeOmitted({ checkpoint, omitted }: Brief): string {
   const groups = Object.entries(omitted.by_group).map(([group, count]) => `${group} ${count}`).join(', ');
   const what = [omitted.state ? 'the state' : '', omitted.items > 0 ? `${omitted.items} items (${groups})` : ''].filter(Boolean).join(' and ');
-  return `Left out because of the length: ${what}. \`checkpoint show ${checkpoint.slice(0, 10)}\` has what holds, \`checkpoint log\` what came before.`;
+  const at = checkpoint.slice(0, 10);
+  const how = !omitted.state
+    ? `\`checkpoint blame <id> ${at}\` shows one, \`checkpoint find <words>\` searches them.`
+    : omitted.items === 0 ? `\`checkpoint show ${at}\` has it.` : `\`checkpoint show ${at}\` has all, \`checkpoint blame <id> ${at}\` one item.`;
+  const named = Object.entries(omitted.ids).map(([group, ids]) => `- ${group}: ${ids.join(', ')}`);
+  return [`Left out because of the length: ${what}. ${how}`, ...(named.length > 0 ? [named.join('\n')] : [])].join('\n\n');
 }

@@ -118,8 +118,26 @@ What could have gone another way, and why it went this way, one line each.
 
 - `log` shows when the work was, because that is what a reader looks for; when it was written down stands behind it only if that was more than an hour apart. The order stays that of the parents, so the times need not fall from line to line.
 - `brief` also shows facts, because the next model needs them.
-- In a brief the parts fall away in this order: finished, lessons, facts, decisions, questions, open work, rules, and the state last; within a part the oldest goes first.
-- A brief has 8,000 words when nobody says otherwise: in a small trial on our own work, which we cannot show, more words gave more right answers, and cutting whole groups was as good as giving each group a share.
+- A brief has 8,000 words when nobody says otherwise: in a small trial on our own work, which we cannot show, more words gave more right answers.
+- In a brief the picture is whole, and each group has a share of the words behind it: open work 28 of a hundred, decisions 24, rules 14, questions 10, facts 10, lessons 10, what ended 4. What a group does not need goes to the others in the order rules, open work, questions, decisions, facts, lessons, ended. Version 0.1.0 cut whole groups, and the trial had found that as good. That trial had a small memory only. This is what stands in the brief of a made-up memory that grows by about 30 items a day (`test/weeks.ts`), out of how many there are:
+
+  | Day | Version | Open work | Decisions | Rules | Questions | Facts | Lessons | Ended | With a person's own words |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 1 | 0.1.0 | 9 of 9 | 10 of 10 | 2 of 2 | 3 of 3 | 10 of 10 | 5 of 5 | 3 of 3 | 3 of 3 |
+  | | 0.1.1 | 9 | 10 | 2 | 3 | 10 | 5 | 3 | 3 |
+  | 4 | 0.1.0 | 16 of 16 | 40 of 40 | 5 of 5 | 8 of 8 | 38 of 38 | 20 of 20 | 28 of 33 | 8 of 8 |
+  | | 0.1.1 | 16 | 40 | 5 | 8 | 38 | 20 | 27 | 8 |
+  | 7 | 0.1.0 | 21 of 21 | 70 of 70 | 9 of 9 | 12 of 12 | 37 of 67 | 0 of 35 | 0 of 66 | 13 of 13 |
+  | | 0.1.1 | 21 | 70 | 9 | 12 | 15 | 14 | 6 | 13 |
+  | 14 | 0.1.0 | 34 of 34 | 76 of 140 | 18 of 18 | 20 of 20 | 0 of 133 | 0 of 70 | 0 of 111 | 18 of 25 |
+  | | 0.1.1 | 34 | 36 | 18 | 20 | 15 | 14 | 6 | 25 |
+  | 21 | 0.1.0 | 46 of 46 | 47 of 210 | 27 of 27 | 29 of 29 | 0 of 200 | 0 of 105 | 0 of 112 | 21 of 38 |
+  | | 0.1.1 | 40 | 30 | 21 | 15 | 14 | 14 | 6 | 38 |
+
+  A decision that Osman changed on day 20 stands in the brief of day 21 now, and did not before. Nobody has measured yet whether a model answers better with it.
+- Within a group the items with a quote come first, then what changed last; goals stay on top of the open work, and what ended goes by its end. When the quotes alone fill the share of a group, a fresh item without one is only named at the end.
+- A group stops at its first item that does not fit, and does not look for a shorter one behind it: otherwise it would prefer what is short. Only the first item of a group may be a shorter one, so that no group is left without any.
+- What fell away is named at the end by its id, with at most 4 words of a hundred. The groups take turns, because otherwise the first long one would use up all the room. `checkpoint blame <id>` is named beside it, because it is the command that shows a single item, with its words and its reason.
 - For the choice in the brief it counts when the line of an item changed last along the first parents, and not its date: a decision with a new reason is fresh, whenever it was made. What came in through a merge counts from the merge on.
 - The brief looks for that in the last 50 checkpoints, like for what ended. Older changes count as equally old, and then the date of the item decides. When 50 checkpoints are less than eight days, nothing is marked as unchanged.
 - An open task, a fact or a lesson that nobody touched for more than seven days is marked with the day of the checkpoint since which its line is the same. The days are counted up to the end of the work and not up to today, so the same checkpoint gives the same marks; how old the checkpoint itself is stands at the top.
