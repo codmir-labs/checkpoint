@@ -4,6 +4,7 @@ import { writeFiles } from '../form/write.ts';
 import { writeMessage } from '../form/message.ts';
 import { readCheckpoint, readItems } from '../form/read.ts';
 import type { Item } from '../form/types.ts';
+import { gitDate, offsetHere, offsetIn, type Offset } from '../times.ts';
 import { git, gitText } from './run.ts';
 import type { Store } from './store.ts';
 
@@ -41,10 +42,13 @@ export async function* readMany(store: Store, names: string[], portion = 500): A
   for (let at = 0; at < names.length; at += portion) yield* await readObjects(store, names.slice(at, at + portion));
 }
 
-export async function loadCheckpoint(store: Store, id: string): Promise<Checkpoint> {
-  const [envelope, state, items] = await readObjects(store, [`${id}:checkpoint.json`, `${id}:state.md`, `${id}:items.jsonl`]);
+/** The clock of a checkpoint, out of its commit as `readObjects` gives it. */
+export const offsetOfCommit = (commit: Blob | null | undefined): Offset => offsetIn(/^author .*$/m.exec(commit?.text ?? '')?.[0] ?? '');
+
+export async function loadCheckpoint(store: Store, id: string): Promise<Checkpoint & { offset: Offset }> {
+  const [envelope, state, items, commit] = await readObjects(store, [`${id}:checkpoint.json`, `${id}:state.md`, `${id}:items.jsonl`, id]);
   if (!envelope || !state || !items) throw new CheckpointError('FORM', 'This commit is not a checkpoint: one of its three files is missing.');
-  return readCheckpoint(id, { envelope: envelope.text, state: state.text, items: items.text });
+  return { ...readCheckpoint(id, { envelope: envelope.text, state: state.text, items: items.text }), offset: offsetOfCommit(commit) };
 }
 
 export async function loadItems(store: Store, id: string | null): Promise<Item[]> {
@@ -59,20 +63,23 @@ function gitName(name: string): string {
   return name.replace(/[<>]/g, '').replace(/^[\s.,:;"'\\]+|[\s.,:;"'\\]+$/g, '') || 'agent';
 }
 
-/** Writes the three files, the tree and the commit. No branch points at it yet. */
-export async function writeCommit(store: Store, content: Content, counts: Counts): Promise<string> {
+/**
+ * Writes the three files, the tree and the commit. No branch points at it yet. Both dates of the commit carry the
+ * given offset: without one it is that of this computer, as with `git commit`.
+ */
+export async function writeCommit(store: Store, content: Content, counts: Counts, offset?: Offset): Promise<string> {
   const { envelope } = content;
+  const clock = offset ?? offsetHere(envelope.recorded);
   const files = Object.entries(writeFiles(content));
   const blobs = await Promise.all(files.map(([, text]) => gitText(store.dir, ['hash-object', '-w', '--stdin'], text)));
   const tree = await gitText(store.dir, ['mktree'], files.map(([name], index) => `100644 blob ${blobs[index]}\t${name}\n`).join(''));
   const parents = envelope.parents.flatMap((parent) => ['-p', parent]);
-  const seconds = (time: string): string => `@${Math.floor(Date.parse(time) / 1000)} +0000`;
   return gitText(store.dir, ['commit-tree', tree, ...parents], writeMessage(envelope, counts), {
     GIT_AUTHOR_NAME: gitName(envelope.agent.name),
     GIT_AUTHOR_EMAIL: 'agent@checkpoint.invalid',
-    GIT_AUTHOR_DATE: seconds(envelope.happened.to),
+    GIT_AUTHOR_DATE: gitDate(envelope.happened.to, clock),
     GIT_COMMITTER_NAME: 'checkpoint',
     GIT_COMMITTER_EMAIL: 'checkpoint@checkpoint.invalid',
-    GIT_COMMITTER_DATE: seconds(envelope.recorded),
+    GIT_COMMITTER_DATE: gitDate(envelope.recorded, clock),
   });
 }

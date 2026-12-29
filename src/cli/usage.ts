@@ -45,5 +45,6 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
   --version          the version of this program
 
 A ref is a branch, an id, the beginning of an id, or one of these with ~1 behind it.
-All times are UTC.
+A time stands by the clock of its checkpoint, with the offset from UTC.
+In --json, graph and events all times are UTC.
 `;

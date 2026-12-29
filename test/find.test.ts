@@ -44,10 +44,10 @@ test('a thought is found like every other row, and goes through the filter like 
     { n: 2, time: at(1), kind: 'thought', text: 'I am not sure about the thermostat, so I look first.', source: 'turn-1' },
     { n: 3, time: at(2), kind: 'thought', text: `The token is ${randomBytes(20).toString('hex')}.` },
   ];
-  const { record } = await save(store, draft('First', [task('a')]), { record: rows });
+  const { record } = await save(store, draft('First', [task('a')], { recorded: at(3) }), { record: rows });
   assert.deepEqual(record, { rows: 2, left_out: { keys: 1, rules: 0 } });
   assert.ok((await find(store, 'thermostat')).rows.some(({ kind, n }) => kind === 'thought' && n === 2));
-  assert.match((await cli(['find', 'thermostat', '--store', store.dir])).out, /2026-01-05 09:01 {2}thought {2}[0-9a-f]{10} {2}2 {2}I am not sure about the thermostat/);
+  assert.match((await cli(['find', 'thermostat', '--store', store.dir])).out, /2026-01-05 09:01 UTC {2}thought {2}[0-9a-f]{10} {2}2 {2}I am not sure about the thermostat/);
 });
 
 test('a rare word counts more than a common one, and a short text more than a long one', () => {
@@ -136,7 +136,7 @@ test('the command prints items, then rows, with time, kind and checkpoint', asyn
   const { out, err, code } = await cli(['find', 'which', 'kettle', '--store', store.dir]);
   const short = id.slice(0, 10);
   assert.deepEqual([code, err], [0, '']);
-  assert.equal(out, `2026-01-05 09:03  decision  ${short}  decision:kettle [holds] The kettle is red. Why: It is seen from afar. Ingrid: "Red, please."\n\n2026-01-05 09:02  asked  ${short}  7  Red, please, the kettle.\n`);
+  assert.equal(out, `2026-01-05 09:03 UTC  decision  ${short}  decision:kettle [holds] The kettle is red. Why: It is seen from afar. Ingrid: "Red, please."\n\n2026-01-05 09:02 UTC  asked  ${short}  7  Red, please, the kettle.\n`);
   assert.equal((await cli(['find', 'walrus', '--store', store.dir])).out, 'Nothing was found.\n');
   assert.equal((await cli(['find', 'kettle', '--store', (await newStore()).dir])).out, 'Nothing was found.\n');
   const empty = await cli(['find', 'What did you do?', '--store', store.dir]);

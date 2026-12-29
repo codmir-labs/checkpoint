@@ -26,14 +26,14 @@ test('unread tells each checkpoint since the last one that was read, the oldest 
   const [second, third] = found.checkpoints.map(({ id }) => id.slice(0, 10));
   assert.equal(
     found.text,
-    `${second}  2026-01-05 09:05  main  Second
+    `${second}  2026-01-05 09:05 UTC  main  Second
   The mails are planned.
 
   new  decision:plain  Mails are plain text.
       Why: Pictures land in the spam folder.
       Ingrid: "No pictures please."
 
-${third}  2026-01-05 09:09  main  Third
+${third}  2026-01-05 09:09 UTC  main  Third
 
   changed  decision:plain  Mails are plain text, always.
       Why: Pictures land in the spam folder.

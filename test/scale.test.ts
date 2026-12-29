@@ -21,7 +21,7 @@ test('10,000 checkpoints: graph in under two seconds, log in under one, brief in
   const entries = JSON.parse(graph.out) as Entry[];
   assert.equal(entries.length, COUNT);
   assert.ok(graph.ms < 2000, `graph took ${graph.ms} ms`);
-  assert.deepEqual(Object.keys(entries[0]!).toSorted(), ['branch', 'counts', 'happened', 'id', 'parents', 'recorded', 'title']);
+  assert.deepEqual(Object.keys(entries[0]!).toSorted(), ['branch', 'counts', 'happened', 'id', 'offset', 'parents', 'recorded', 'title']);
   assert.ok(entries.every((entry, index) => index === 0 || entry.recorded <= entries[index - 1]!.recorded));
   assert.ok(entries.some((entry) => entry.parents.length === 2));
 

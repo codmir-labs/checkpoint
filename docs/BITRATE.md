@@ -17,11 +17,11 @@ In music, a lower bitrate leaves something out, and you choose how much. The sam
 | Rate | Words | Minutes | Which command | What it leaves out |
 | --- | --- | --- | --- | --- |
 | The full record | 2,020 | 9 | `bitrate`, second line | What commands printed, and what the model did not give out. |
-| What is unread | 1,229 | 6 | `unread`, counted by `bitrate` | The steps, and the older pictures. |
+| What is unread | 1,241 | 6 | `unread`, counted by `bitrate` | The steps, and the older pictures. |
 | The titles and lines | 419 | 2 | `events`: `title` and `lines` | Each item with its reason and its quote. |
-| The brief for the next model | 739 | 4 | `brief` | The way there: it says how things stand, not what happened. |
+| The brief for the next model | 744 | 4 | `brief` | The way there: it says how things stand, not what happened. |
 
-![Three bars, as wide as their words: the full record with 2,020 words and 9 minutes to read, what is unread with 1,229 words and 6 minutes, the titles and lines with 419 words and 2 minutes.](bitrate.svg)
+![Three bars, as wide as their words: the full record with 2,020 words and 9 minutes to read, what is unread with 1,241 words and 6 minutes, the titles and lines with 419 words and 2 minutes.](bitrate.svg)
 
 The day is short because it is made up, and the record of a real one is longer.
 
@@ -53,11 +53,11 @@ The agent may be 5 minutes ahead of you. It can go on.
 $ checkpoint seen e2195c3164 --back
 You have read main up to e2195c3164. 6 checkpoints are still unread.
 $ checkpoint bitrate
-main: 6 checkpoints are unread, 638 words, 3 minutes to read.
+main: 6 checkpoints are unread, 644 words, 3 minutes to read.
 The record behind them has 57 rows and 785 words, 4 minutes to read.
 The agent may be 5 minutes ahead of you. It can go on.
 $ checkpoint bitrate --ahead 2
-main: 6 checkpoints are unread, 638 words, 3 minutes to read.
+main: 6 checkpoints are unread, 644 words, 3 minutes to read.
 The record behind them has 57 rows and 785 words, 4 minutes to read.
 The agent has to wait: 3 minutes are unread, and 2 are allowed. `checkpoint unread` shows them, `checkpoint seen` says that you have read them.
 ```
@@ -81,11 +81,11 @@ There are two other dials. How much work goes into one checkpoint: [`WRITING.md`
 | Command | The question it answers | One line of it |
 | --- | --- | --- |
 | `events --follow` | What happens right now? | `"branch":"main","title":"The basket works, shipping has a price"` |
-| `log --graph` | Who works on what, and where did it come together? | `* e33c00e5a2  2026-03-02 16:10  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)` |
+| `log --graph` | Who works on what, and where did it come together? | `* e33c00e5a2  2026-03-02 16:10 UTC  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)` |
 | `unread` | What do I not know yet? | `  done  task:basket  Build the basket.` |
 | `show 5643a9ac00` | How did everything stand then? | `record     24 rows, only on this computer` |
-| `blame decision:no-account` | Who said this, and who changed it? | `29de88f4d7  2026-03-02 13:11  payment  changed by payer  (Card payment goes through a provider)` |
-| `find "card numbers"` | What was said about it? | `2026-03-02 11:58  asked  29de88f4d7  95  Ingrid: I do not want to see card numbers. Not in the shop, not in a mail, nowhere.` |
+| `blame decision:no-account` | Who said this, and who changed it? | `29de88f4d7  2026-03-02 13:11 UTC  payment  changed by payer  (Card payment goes through a provider)` |
+| `find "card numbers"` | What was said about it? | `2026-03-02 11:58 UTC  asked  29de88f4d7  95  Ingrid: I do not want to see card numbers. Not in the shop, not in a mail, nowhere.` |
 
 `find` goes down to the record, which has five kinds of rows: `asked`, `said`, `did`, `told` and `thought`. The last is what the model gave out of its own thinking. Many models give out none, or only a summary, and nobody can write down what a model does not give out. The record stays on your computer.
 

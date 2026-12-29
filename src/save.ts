@@ -1,8 +1,8 @@
-import { commitOnTip, type Written } from './commit.ts';
+import { commitOnTip, type Built, type Written } from './commit.ts';
 import { CheckpointError } from './errors.ts';
 import { openFilter, refuseHit } from './filter/filter.ts';
 import { checkDraft } from './form/check.ts';
-import { FORMAT, type Content, type Draft, type Item, type LeftOut } from './form/types.ts';
+import { FORMAT, type Draft, type Item, type LeftOut } from './form/types.ts';
 import { writeState } from './form/write.ts';
 import { checkBranch } from './git/refs.ts';
 import type { Store } from './git/store.ts';
@@ -10,7 +10,7 @@ import { countForgotten, layAndTell, type Laid } from './items/lay.ts';
 import { endedBefore } from './items/ended.ts';
 import { stageRecord } from './record/files.ts';
 import { cleanRows, readRecord, type Row } from './record/rows.ts';
-import { toUtc, utc } from './times.ts';
+import { offsetIn, toUtc, utc, type Offset } from './times.ts';
 
 export interface SaveOptions {
   /** The items are only what is new and changed, not the whole list. */
@@ -40,19 +40,21 @@ export async function save(store: Store, input: Draft | string, options: SaveOpt
   const raw: unknown = typeof input === 'string' ? parseDraft(input) : input;
   // Asked before the filter, because the filter may leave an empty state behind, and that is allowed.
   if (isPart(raw) && typeof raw['state'] === 'string' && raw['state'].trim() === '') throw new CheckpointError('FORM', 'draft.state is empty.');
-  const draft: unknown = tidy(filter.draft(raw));
+  const clean = filter.draft(raw);
+  const draft: unknown = tidy(clean);
   checkDraft(draft);
   const { envelope: given, items } = draft;
   const branch = options.branch ?? given.branch ?? 'main';
   checkBranch(branch);
   const recorded = given.recorded ?? utc();
   const happened = given.happened ?? { from: recorded, to: recorded };
+  const offset = clockOf(clean as Draft);
   let kept: number | null = null;
   let laid: Laid | undefined;
   const record = options.record === undefined ? null : cleanRows(filter, readRecord(options.record));
   const staged = record && stageRecord(store, record.rows);
 
-  const build = async (tip: string | null, parentItems: Item[]): Promise<Content> => {
+  const build = async (tip: string | null, parentItems: Item[]): Promise<Built> => {
     kept ??= options.changes ? 0 : countForgotten(parentItems, items);
     const present = new Set(parentItems.map(({ id }) => id));
     const ended = await endedBefore(store, tip, items.map(({ id }) => id).filter((id) => !present.has(id)));
@@ -75,6 +77,7 @@ export async function save(store: Store, input: Draft | string, options: SaveOpt
       },
       state: writeState(draft.state),
       items: laid.items,
+      offset,
     };
   };
   try {
@@ -103,6 +106,12 @@ function mapFields(value: unknown, change: Record<string, (value: unknown) => un
 }
 
 const oneLine = (value: unknown): unknown => (typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : value);
+
+/** The clock that a draft was written by. Without a time in its envelope there is none, and the commit gets that of this computer. */
+function clockOf({ envelope: { happened, recorded } }: Draft): Offset | undefined {
+  const time = happened?.to ?? recorded;
+  return time === undefined ? undefined : offsetIn(time);
+}
 
 /** Times to UTC, texts to one line. All else is left for the check of the form. */
 function tidy(draft: unknown): unknown {

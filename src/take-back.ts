@@ -34,7 +34,7 @@ export async function takeBack(store: Store, item: string, options: TakeBackOpti
     const old = parentItems.find((entry) => entry.id === item);
     if (tip === null || !old) throw new CheckpointError('NOT_FOUND', 'The newest checkpoint of this branch has no item with this id.');
     if (old.status === 'taken_back') throw new CheckpointError('EXISTS', 'This item is taken back already.');
-    const { state } = await loadCheckpoint(store, tip);
+    const parent = await loadCheckpoint(store, tip);
     return {
       envelope: {
         format: FORMAT,
@@ -51,8 +51,10 @@ export async function takeBack(store: Store, item: string, options: TakeBackOpti
         source: null,
         left_out: { ...filter.leftOut },
       },
-      state: writeState(filter.state(withNote(state, `Taken back since this was written: ${old.text}`))),
+      state: writeState(filter.state(withNote(parent.state, `Taken back since this was written: ${old.text}`))),
       items: layOver(parentItems, [{ id: item, status: 'taken_back', reason, valid_to: isClosed(old) ? old.valid_to : now }], now, agent.name),
+      // Not the clock of this computer, as in a merge.
+      offset: parent.offset,
     };
   });
   return { ...written!, left_out: { ...filter.leftOut } };

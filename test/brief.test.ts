@@ -108,7 +108,7 @@ test('the brief keeps its limit, never cuts an item in two and leaves no group w
   const store = await filled(12);
   const full = await brief(store, { words: 100_000 });
   let before = -1;
-  for (const words of [100, 120, 150, 200, 300, 500, 900, 1500, 3000]) {
+  for (const words of [110, 120, 150, 200, 300, 500, 900, 1500, 3000]) {
     const { text, omitted, ...data } = await brief(store, { words });
     assert.ok(countWords(text) <= words, `${countWords(text)} words of ${words}`);
     const lines = text.split('\n').filter((line) => line.startsWith('- ['));

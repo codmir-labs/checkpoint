@@ -91,7 +91,7 @@ Save the answer as it came, inside a code fence or not, also with words before o
 checkpoint save --written answer.txt --record record.jsonl --agent builder
 ```
 
-`-` in place of the file reads it from stdin. `rows` belongs to the writing and not to the form. The model names the rows that prove an item, `save` looks them up in the record, and what is saved is `source`, the places where the rows came from. The time of the work is that of the first and the last row. Without `--record` the numbers are dropped. `null` and `[]` mean that this stretch says nothing about it, so a known item keeps what it has. The items are always taken as with `--changes`.
+`-` in place of the file reads it from stdin. `rows` belongs to the writing and not to the form. The model names the rows that prove an item, `save` looks them up in the record, and what is saved is `source`, the places where the rows came from. The time of the work is that of the first and the last row, and the offset of the last one is that of the checkpoint. Without `--record` the numbers are dropped. `null` and `[]` mean that this stretch says nothing about it, so a known item keeps what it has. The items are always taken as with `--changes`.
 
 What cannot be read is refused, with the line and the letter where the JSON breaks, or with the field, like `answer.items[3].status`. In a program `readWritten(answer, { envelope, record })` gives the draft for `save`; `envelope` is what your code knows better than the model, at least `agent`.
 
@@ -106,6 +106,7 @@ A draft that you or a script write is a JSON object with an envelope, a picture 
 | What does a new item need? | `id`, `text` and `who`. All else has a default. Give a decision its `reason` too. |
 | How does a task end? | `{"id": "task:invite-mail", "status": "done"}` with `--changes`. When it ends without being done: `"status": "dropped"` and a `reason`. |
 | Is a list of changes enough? | No. `--changes` is only about the items. Every draft needs a `state`, the whole picture as it is now. |
+| Which clock do the times have? | Yours, with its offset: `2026-03-02T10:30:00-08:00`. The brief then names that clock, and tells the next model that "10:30" is of it in a note that this checkpoint wrote, and can be of another in an older or merged one. `Z` says that they are in UTC. |
 | Who may `who` be? | Any name of at most 100 letters: a person, an agent, a team. Nobody has to be made known before. |
 
 ## What your code checks before it saves

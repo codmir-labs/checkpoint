@@ -7,25 +7,25 @@ Real git lies underneath. A checkpoint is a commit in a small repository of its 
 This is a made-up working day of three agents that build a web shop, as `checkpoint log --graph` shows it, the newest on top:
 
 ```
-* e33c00e5a2  2026-03-02 16:10  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)
-* 68d079f525  2026-03-02 15:00  main  Card payment comes into main, one matter is disputed  (2 new, 2 closed)
+* e33c00e5a2  2026-03-02 16:10 UTC  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)
+* 68d079f525  2026-03-02 15:00 UTC  main  Card payment comes into main, one matter is disputed  (2 new, 2 closed)
 |\
-| * 934dce9f20  2026-03-02 14:30  payment  A refused card gets a clear sentence  (2 closed)
-* | ef524e3b6e  2026-03-02 14:45  main  Orders are kept and can be looked up  (2 new, 1 changed)
-* | 3fbd6888ac  2026-03-02 13:20  main  Take back fact:mail-limit  (1 taken back)
-| * 29de88f4d7  2026-03-02 13:10  payment  Card payment goes through a provider  (2 new, 1 changed)
+| * 934dce9f20  2026-03-02 14:30 UTC  payment  A refused card gets a clear sentence  (2 closed)
+* | ef524e3b6e  2026-03-02 14:45 UTC  main  Orders are kept and can be looked up  (2 new, 1 changed)
+* | 3fbd6888ac  2026-03-02 13:20 UTC  main  Take back fact:mail-limit  (1 taken back)
+| * 29de88f4d7  2026-03-02 13:10 UTC  payment  Card payment goes through a provider  (2 new, 1 changed)
 |/
-* e2195c3164  2026-03-02 11:30  main  The order mail comes into main  (3 new, 1 closed)
+* e2195c3164  2026-03-02 11:30 UTC  main  The order mail comes into main  (3 new, 1 closed)
 |\
-| * c51c99ab4b  2026-03-02 11:20  mail  The mail is tried again when the server is silent  (1 new, 1 closed)
-* | 5643a9ac00  2026-03-02 11:05  main  The basket works, shipping has a price  (2 new, 2 closed)
-| * e696332209  2026-03-02 10:20  mail  The order mail is written as plain text  (2 new, 1 changed)
+| * c51c99ab4b  2026-03-02 11:20 UTC  mail  The mail is tried again when the server is silent  (1 new, 1 closed)
+* | 5643a9ac00  2026-03-02 11:05 UTC  main  The basket works, shipping has a price  (2 new, 2 closed)
+| * e696332209  2026-03-02 10:20 UTC  mail  The order mail is written as plain text  (2 new, 1 changed)
 |/
-* 22854bad66  2026-03-02 09:40  main  The page with the teas stands  (2 new, 1 closed)
-* bc7a196b10  2026-03-02 08:35  main  The shop and its first tasks are known  (6 new)
+* 22854bad66  2026-03-02 09:40 UTC  main  The page with the teas stands  (2 new, 1 closed)
+* bc7a196b10  2026-03-02 08:35 UTC  main  The shop and its first tasks are known  (6 new)
 ```
 
-All times are in UTC, here and in everything that the commands print.
+Each time stands by the clock of the one who wrote the notes, with its offset from UTC: `UTC` here, `UTC-8` or `UTC+5:30` elsewhere. A merge and a `take-back` keep the clock of the checkpoint they build on. `--json`, `graph` and `events` give UTC.
 
 It is for people who let agents work for hours or days, and for programs that hand work from one agent to the next. This is version 0.1. The form can still change.
 
@@ -67,7 +67,13 @@ The day at the top is in [`examples/`](examples): `node examples/load.mjs` puts 
 
 ## What the next model reads
 
-`checkpoint brief` puts the text together: the picture first, then what is open, what was decided and why, and what ended. These are some of its lines for the day above:
+`checkpoint brief` puts the text together: the picture first, then what is open, what was decided and why, and what ended. At the top it says when that was, by the clock of the writer. For a writer whose clock is eight hours behind UTC it reads like this:
+
+```
+The work was from Monday, March 2, 2026, 09:10 to 10:30 (UTC-8). It was written down at 10:38, 3 minutes ago. A clock time in the notes below is of that clock if this checkpoint wrote the note; older and merged notes can have another.
+```
+
+`save` takes the offset from the times in the draft, or from your computer when the draft names none. These are some of the lines for the day above:
 
 ```
 - [task:test-order] Make one whole test order with a real card on Thursday. Why: It waits until Thursday, because the bank opens the account for real cards on that day.
@@ -92,7 +98,7 @@ The first limit counts what is there as read, so look at `checkpoint unread` bef
 | | |
 | --- | --- |
 | `save` | Saves a draft, and with `--record` the full record beside it. Several agents can save at the same time, and each save is kept. On one branch they use `--changes`: a whole list says how everything stands, also what others have changed since it was read. |
-| `log`, `show`, `diff` | The history, one checkpoint, and what changed between two, item by item, with how things ended. `graph` gives all as JSON, for a page that draws them. |
+| `log`, `show`, `diff` | The history, one checkpoint, and what changed between two, item by item, with how things ended. Two writers can give one matter two names, so `diff` pairs items by their id first, and what only one side has by the place it came from (`source`), within one kind. Such a pair is a hint: read both texts. `graph` gives all as JSON, for a page that draws them. |
 | `find` | Searches the items and the records by their words, also in scripts without spaces, like Japanese or Thai. Without a model and without an index. |
 | `brief` | The text for the next model, with a limit of words. Code puts it together, no model. |
 | `blame` | Which checkpoint brought an item, which changed it, and who said it. |
@@ -118,11 +124,13 @@ const { text } = await brief(store, { words: 5000 });
 A checkpoint says how things stand. The record says the rest: each question, answer and step, one row per line, [in this form](docs/FORMAT.md#the-record). `checkpoint save --record day.jsonl` keeps it beside the checkpoint, and `find` searches both. Some lines of `checkpoint find "Why is shipping free from 40 on?"` for the day above:
 
 ```
-2026-03-02 11:05  decision  5643a9ac00  decision:shipping [holds] Shipping costs 3.90, from an order of 40 on it is free. Why: A packet costs us 3.90, and most orders above 40 earn enough to carry it. Osman: "Take 3.90, and from 40 on we pay it."
-2026-03-02 09:54  asked  5643a9ac00  53  Osman: Most orders above 40 earn enough to carry it. Below that we would lose money on each parcel.
+2026-03-02 11:05 UTC  decision  5643a9ac00  decision:shipping [holds] Shipping costs 3.90, from an order of 40 on it is free. Why: A packet costs us 3.90, and most orders above 40 earn enough to carry it. Osman: "Take 3.90, and from 40 on we pay it."
+2026-03-02 09:54 UTC  asked  5643a9ac00  53  Osman: Most orders above 40 earn enough to carry it. Below that we would lose money on each parcel.
 ```
 
 The records, your rules, the events and how far you have read are files beside the git data. No `git push` and no clone takes them along.
+
+A checkpoint does travel with a push, and like every git commit it carries the offset of a clock from UTC, which says roughly where somebody lives. Times with a `Z` in the draft and in the record keep it out. For a draft without times `TZ=UTC` does. A merge and a `take-back` add nothing from your computer: they keep the offset of the checkpoint they build on.
 
 ## Keys and private matters
 

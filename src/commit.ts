@@ -8,6 +8,7 @@ import { packWhenMany } from './git/pack.ts';
 import { branchTip, isReached, moveBranch, notMoved, type NotMoved } from './git/refs.ts';
 import type { Store } from './git/store.ts';
 import { compareItems, countChanges } from './items/compare.ts';
+import type { Offset } from './times.ts';
 
 export interface Written {
   id: string;
@@ -15,6 +16,9 @@ export interface Written {
   title: string;
   counts: Counts;
 }
+
+/** What a checkpoint is made of, and the clock that its commit names. Without one it is that of this computer. */
+export type Built = Content & { offset?: Offset | undefined };
 
 /** Something that lies beside a checkpoint and has to be there when the branch stands on it. */
 export interface Beside {
@@ -33,7 +37,7 @@ const TRIES = 6;
 export async function commitOnTip(
   store: Store,
   branch: string,
-  build: (tip: string | null, parentItems: Item[]) => Promise<Content | null>,
+  build: (tip: string | null, parentItems: Item[]) => Promise<Built | null>,
   beside?: Beside,
 ): Promise<Written | null> {
   let seen: string | null = null;
@@ -50,7 +54,7 @@ export async function commitOnTip(
     checkContent(content);
     const comparison = compareItems(parentItems, content.items);
     const counts = countChanges(comparison);
-    const id = await writeCommit(store, content, counts);
+    const id = await writeCommit(store, content, counts, content.offset);
     beside?.before(id);
     const found = await moveBranch(store, branch, id, tip).catch((error: unknown) => {
       beside?.missed(id);

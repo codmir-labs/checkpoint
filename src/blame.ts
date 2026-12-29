@@ -8,6 +8,7 @@ import type { Store } from './git/store.ts';
 import { isClosed } from './items/compare.ts';
 import { listCommits } from './walk.ts';
 import { git } from './git/run.ts';
+import { offsetIn, type Offset } from './times.ts';
 
 export interface BlameEntry {
   id: string;
@@ -18,6 +19,7 @@ export interface BlameEntry {
   branch: string;
   happened: Span;
   recorded: string;
+  offset: Offset;
   /** The item as this checkpoint left it, with who said it. */
   item: Item;
 }
@@ -44,15 +46,15 @@ export async function blame(store: Store, item: string, ref = 'main'): Promise<B
     if (line !== null && !before.includes(line)) found.push({ id, line, before });
   }
   if (found.length === 0) throw new CheckpointError('NOT_FOUND', 'No checkpoint in this history has an item with this id.');
-  const shown = await git(store.dir, ['log', '-z', '--no-walk=unsorted', '--format=tformat:%an%x01%B', ...found.map(({ id }) => id), '--']);
+  const shown = await git(store.dir, ['log', '-z', '--no-walk=unsorted', '--date=raw', '--format=tformat:%ad%x01%an%x01%B', ...found.map(({ id }) => id), '--']);
   const messages = shown.toString('utf8').split('\0');
   const entries = found.map(({ id, line, before }, at): BlameEntry => {
-    const [agent, message] = messages[at]!.split('\x01');
+    const [date, agent, message] = messages[at]!.split('\x01');
     const now = shownItem(line);
     const old = before.filter((entry) => entry !== null).map(shownItem);
     if (/[\p{Cc}\p{Bidi_Control}]/u.test(agent!)) throw new CheckpointError('FORM', `The checkpoint ${id} has control characters in the name of its author.`);
     const { title, branch, happened, recorded } = readMessage(message!.trimEnd());
-    return { id, did: verb(old, now), agent: agent!, title, branch, happened, recorded, item: now };
+    return { id, did: verb(old, now), agent: agent!, title, branch, happened, recorded, offset: offsetIn(date!), item: now };
   });
   return entries.sort((a, b) => Date.parse(a.recorded) - Date.parse(b.recorded));
 }

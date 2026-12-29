@@ -7,8 +7,11 @@ import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { compareItems, isClosed, pairBySource, type Comparison, type Pair } from './items/compare.ts';
 import { countRows } from './record/files.ts';
+import type { Offset } from './times.ts';
 
 export interface Shown extends Checkpoint {
+  /** The clock of the checkpoint, like `-08:00`. */
+  offset: Offset;
   /** How many rows of record lie beside it on this computer, or null when there is no record. */
   record_rows: number | null;
 }
@@ -25,6 +28,8 @@ export interface Difference extends Comparison {
   by_source: Pair[];
   from: string | null;
   to: string;
+  /** The clock of the newer one. */
+  offset: Offset;
   /** The two pictures, or null when they are the same. */
   state: { old: string; now: string } | null;
 }
@@ -37,7 +42,7 @@ export async function diff(store: Store, a: string, b?: string): Promise<Differe
   const state = before.state === after.state ? null : { old: before.state, now: after.state };
   const compared = compareItems(before.items, after.items);
   const gone = from === null ? [] : await howTheyEnded(store, from, after.id, compared.gone);
-  return { from, to: after.id, state, ...pairBySource({ ...compared, gone }) };
+  return { from, to: after.id, offset: after.offset, state, ...pairBySource({ ...compared, gone }) };
 }
 
 /** An item that ended between the two stands closed in the checkpoint that ended it. The own line of the newer one counts first, as in `brief`. */

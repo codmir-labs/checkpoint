@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.2 (not on npm yet)
+
+The form `checkpoint/0.1` stays as it is. Version 0.1.1 reads what this one writes, and the other way round.
+
+- The times that a person or a model reads stand by the clock of the writer, with its offset: `UTC-8`. Notes often hold local times, and UTC beside them can be another day. `brief` names the day too. When the clock is not UTC, it says that a clock time in the notes is of that clock if this checkpoint wrote the note, and that older and merged notes can have another.
+- `save` keeps the offset of the times in a draft, or in the record with `--written`, in the dates of the commit. **A push gives it away**, and it says roughly where somebody lives. Times with a `Z` keep it out.
+- **Also when you change nothing:** a draft without a time now writes the offset of your computer into the commit, where 0.1.1 wrote `+0000`. `TZ=UTC` keeps it out.
+- A merge and a `take-back` keep the offset of the checkpoint they build on, and take nothing from the computer.
+- For a program that reads the text and not `--json`: `log` and `find` show the writer's hour, with `UTC` or `UTC-8` behind it, so a script that counts words finds the next column one place further. `unread` and `blame` do the same. `show` has no seconds any more; `--json` has them, with all times in UTC and `offset` beside them.
+- A brief needs more words for its first lines, so a very small `--words` can be refused now. The message names the number that is needed.
+- `unread` has one word more for each checkpoint, so `bitrate` can say "wait" a little sooner.
+- The README says how `diff` pairs the items of two memories.
+
 ## 0.1.1 (not on npm yet)
 
 What a fresh reader found on the first day. The form `checkpoint/0.1` stays as it is.

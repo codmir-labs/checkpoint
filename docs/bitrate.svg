@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" width="720" height="270" role="img" aria-labelledby="title about">
   <title id="title">The same made-up day at three rates</title>
-  <desc id="about">Three bars, as wide as their words. The full record: 2,020 words, 9 minutes to read. What is unread: 1,229 words, 6 minutes. The titles and lines: 419 words, 2 minutes.</desc>
+  <desc id="about">Three bars, as wide as their words. The full record: 2,020 words, 9 minutes to read. What is unread: 1,241 words, 6 minutes. The titles and lines: 419 words, 2 minutes.</desc>
   <style>
     .card { fill: #ffffff; stroke: #d9d9d9 }
     .bar { fill: #257de0 }
@@ -23,8 +23,8 @@
   <path class="bar" d="M40 88h636a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H40z"/>
 
   <text class="name" x="40" y="144">What is unread</text>
-  <text class="more" x="680" y="144" text-anchor="end">1,229 words, 6 minutes to read</text>
-  <path class="bar" d="M40 154h385a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H40z"/>
+  <text class="more" x="680" y="144" text-anchor="end">1,241 words, 6 minutes to read</text>
+  <path class="bar" d="M40 154h389a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H40z"/>
 
   <text class="name" x="40" y="210">The titles and lines</text>
   <text class="more" x="680" y="210" text-anchor="end">419 words, 2 minutes to read</text>

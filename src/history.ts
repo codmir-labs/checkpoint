@@ -3,10 +3,13 @@ import { readMessage, type Summary } from './form/message.ts';
 import { branches, resolveRef } from './git/refs.ts';
 import { git } from './git/run.ts';
 import type { Store } from './git/store.ts';
+import { offsetIn, type Offset } from './times.ts';
 
 export interface Entry extends Summary {
   id: string;
   parents: string[];
+  /** The clock of the checkpoint, like `-08:00`: how to show the times, which are in UTC. */
+  offset: Offset;
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -14,11 +17,11 @@ const HOUR = 60 * 60 * 1000;
 /** Whether work and writing lie so far apart that a reader should see both. */
 export const isLate = ({ happened, recorded }: Entry): boolean => Math.abs(Date.parse(recorded) - Date.parse(happened.to)) > HOUR;
 
-const FIELDS = '%H%x00%P%x00%B';
+const FIELDS = '%H%x00%P%x00%ad%x00%B';
 
 function readEntry(text: string): Entry {
-  const [id, parents, message] = text.split('\0');
-  return { id: id!, parents: parents!.split(' ').filter(Boolean), ...readMessage(message!) };
+  const [id, parents, date, message] = text.split('\0');
+  return { id: id!, parents: parents!.split(' ').filter(Boolean), ...readMessage(message!), offset: offsetIn(date!) };
 }
 
 async function tips(store: Store, ref: string | undefined): Promise<string[]> {
@@ -31,7 +34,7 @@ export async function graph(store: Store, options: { ref?: string; limit?: numbe
   const from = await tips(store, options.ref);
   if (from.length === 0) return [];
   const limit = options.limit === undefined ? [] : [`--max-count=${options.limit}`];
-  const out = await git(store.dir, ['log', '-z', '--date-order', '--encoding=UTF-8', `--format=tformat:${FIELDS}%x01`, ...limit, ...from, '--']);
+  const out = await git(store.dir, ['log', '-z', '--date-order', '--date=raw', '--encoding=UTF-8', `--format=tformat:${FIELDS}%x01`, ...limit, ...from, '--']);
   return out.toString('utf8').split('\x01').map((entry) => entry.replace(/^\0/, '')).filter(Boolean).map(readEntry);
 }
 

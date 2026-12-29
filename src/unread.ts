@@ -3,12 +3,13 @@ import { CheckpointError } from './errors.ts';
 import { countWords, envelopeFault } from './form/check.ts';
 import { readEnvelope, shownItem } from './form/read.ts';
 import type { Item, LeftOut, Span } from './form/types.ts';
-import { loadCheckpoint, readMany } from './git/objects.ts';
+import { loadCheckpoint, offsetOfCommit, readMany, type Blob } from './git/objects.ts';
 import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { isClosed } from './items/compare.ts';
 import { loadReader } from './reader.ts';
 import { tipOf } from './seen.ts';
+import { clock, type Offset } from './times.ts';
 
 export interface UnreadCheckpoint {
   id: string;
@@ -17,6 +18,7 @@ export interface UnreadCheckpoint {
   agent: string;
   happened: Span;
   recorded: string;
+  offset: Offset;
   lines: string[];
   /** What it brought itself, as it left it. A merge does not repeat what a parent says. */
   new: Item[];
@@ -52,13 +54,15 @@ export async function unread(store: Store, options: { branch?: string } = {}): P
 
   const checkpoints: UnreadCheckpoint[] = [];
   let emptyMerges = 0;
-  const blobs = readMany(store, commits.flatMap(([id, ...parents]) => [`${id}:checkpoint.json`, `${id}:items.jsonl`, ...parents.map((parent) => `${parent}:items.jsonl`)]), 100);
-  const next = async (): Promise<string> => {
+  const blobs = readMany(store, commits.flatMap(([id, ...parents]) => [id, `${id}:checkpoint.json`, `${id}:items.jsonl`, ...parents.map((parent) => `${parent}:items.jsonl`)]), 100);
+  const nextBlob = async (): Promise<Blob> => {
     const { value } = await blobs.next();
     if (!value) throw new CheckpointError('FORM', 'The history holds a commit that is not a checkpoint; `checkpoint verify` names it.');
-    return value.text;
+    return value;
   };
+  const next = async (): Promise<string> => (await nextBlob()).text;
   for (const [id, ...parents] of commits) {
+    const offset = offsetOfCommit(await nextBlob());
     const envelope = readEnvelope(await next());
     if (envelopeFault(envelope)) throw new CheckpointError('FORM', 'The history holds a checkpoint that does not keep the form; `checkpoint verify` names it.');
     const items = await next();
@@ -68,7 +72,7 @@ export async function unread(store: Store, options: { branch?: string } = {}): P
     const told = await brought(store, items, before, parents);
     // One that somebody gave a title of its own says something, also without an item.
     if (parents.length > 1 && [...lines, ...Object.values(told).flat()].length + left_out.keys + left_out.rules === 0 && /^Merge \S+ into \S+$/.test(title)) emptyMerges++;
-    else checkpoints.push({ id, title, branch: envelope.branch, agent: agent.name, happened, recorded, lines, ...told, left_out });
+    else checkpoints.push({ id, title, branch: envelope.branch, agent: agent.name, happened, recorded, offset, lines, ...told, left_out });
   }
   const { state } = await loadCheckpoint(store, tip);
   const text = write(checkpoints, emptyMerges, tip, state);
@@ -121,7 +125,7 @@ function writeCheckpoint(c: UnreadCheckpoint): string {
     ...[...c.closed, ...c.taken_back].map((item) => writeItem(item.status.replace('_', ' '), item)),
   ];
   return [
-    `${c.id.slice(0, 10)}  ${c.happened.to.slice(0, 16).replace('T', ' ')}  ${c.branch}  ${c.title}`,
+    `${c.id.slice(0, 10)}  ${clock(c.happened.to, c.offset)}  ${c.branch}  ${c.title}`,
     ...c.lines.map((line) => `  ${line}`),
     ...(pieces > 0 ? [`  The filter left out ${pieces === 1 ? '1 piece' : `${pieces} pieces`}.`] : []),
     ...(items.length > 0 ? ['', ...items] : []),

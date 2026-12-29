@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { blame, graph, openStore, show, verify } from '../src/index.ts';
-import { cli, draft, folder, run, task } from './help.ts';
+import { blame, brief, graph, openStore, save, show, verify } from '../src/index.ts';
+import { cli, draft, folder, newStore, run, task } from './help.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -66,7 +66,7 @@ test('all JSON that is stored or printed names its fields in snake_case', async 
   const steps: [string[], string?][] = [
     [['init', '--json']], [['save', '--json'], input], [['branch', 'side', '--json']], [['save', '--json'], change('Ours.')], [['save', '--branch', 'side', '--json'], change('Theirs.')],
     [['merge', 'side', '--json']], [['merge', 'side', '--both', '--json']], [['take-back', 'task:a', '--reason', 'Wrong.', '--json']],
-    [['log', '--json']], [['show', 'main~3', '--json']], [['diff', 'main', '--json']], [['brief', '--json', '--words', '90']], [['blame', 'task:a', '--json']], [['graph']], [['verify', '--json']],
+    [['log', '--json']], [['show', 'main~3', '--json']], [['diff', 'main', '--json']], [['brief', '--json', '--words', '130']], [['blame', 'task:a', '--json']], [['graph']], [['verify', '--json']],
     [['unread', '--json']], [['bitrate', '--ahead', '5', '--json']], [['seen', '--json']],
     [['read', 'claude-code', chat]],
   ];
@@ -126,9 +126,13 @@ test('what the README shows of the example day is what the commands print', asyn
   const shown = readme.split('\n').filter((line) => /^- \[\w+:/.test(line));
   assert.ok(shown.length >= 3);
   for (const line of shown) assert.ok(out.includes(`${line}\n`), line);
+  const other = await newStore();
+  await save(other, draft('First', [], { happened: { from: '2026-03-02T09:10:00-08:00', to: '2026-03-02T10:30:00-08:00' }, recorded: '2026-03-02T10:38:00-08:00' }));
+  const { text } = await brief(other, { now: new Date('2026-03-02T18:41:00Z') });
+  assert.ok(readme.includes(`\n${/The work was .*/.exec(text)![0]}\n`), 'the line about the time');
   const [, question] = /`checkpoint find "([^"]+)"`/.exec(readme)!;
   const found = (await cli(['find', question!, '--store', store])).out;
-  const lines = readme.split('\n').filter((line) => /^2026-\S+ \S+ {2}[a-z]+ {2}[0-9a-f]{10} /.test(line));
+  const lines = readme.split('\n').filter((line) => /^2026-\S+ \S+ UTC {2}[a-z]+ {2}[0-9a-f]{10} /.test(line));
   assert.equal(lines.length, 2);
   for (const line of lines) assert.ok(found.includes(`${line}\n`), line);
 });

@@ -36,6 +36,6 @@ Its settings cannot make our calls of git start a program or fetch something. Wh
 
 ## What does not travel
 
-The records, `rules.json`, `reader.json` and `events.jsonl` are files beside the git data, and no push and no clone takes them along. Whoever copies the whole folder copies them too. The records are readable for their owner only, and they are not encrypted.
+The records, `rules.json`, `reader.json` and `events.jsonl` are files beside the git data, and no push and no clone takes them along. Whoever copies the whole folder copies them too. The date of a commit does travel, and with it the offset of a clock from UTC, which says roughly where somebody lives. The [README](README.md#what-stays-on-your-computer) says how to keep it out. The records are readable for their owner only, and they are not encrypted.
 
 A store is as private as the work it is about. Read it before you give it to somebody.

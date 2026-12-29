@@ -6,12 +6,14 @@ import type { Store } from '../git/store.ts';
 import type { Entry } from '../history.ts';
 import { LOOK_BACK } from '../brief.ts';
 import { isClosed } from '../items/compare.ts';
+import type { Offset } from '../times.ts';
 import { remember } from '../walk.ts';
 
 export interface LastWords {
   /** The checkpoint that gave the item its last words, and when that work ended. */
   checkpoint: string;
   time: string;
+  offset: Offset;
   item: Item;
 }
 
@@ -32,7 +34,7 @@ export async function lastWords(store: Store, entries: Entry[]): Promise<LastWor
   // For each item the checkpoints in which it stands closed, with its line there.
   const closed = new Map<string, Map<string, string>>();
   const firstParent = new Map(entries.map(({ id, parents }) => [id, parents[0]]));
-  for (const { id, parents, happened } of entries) {
+  for (const { id, parents, happened, offset } of entries) {
     const now = await next();
     const before: Set<string>[] = [];
     for (let count = 0; count < parents.length; count++) before.push(await next());
@@ -43,7 +45,7 @@ export async function lastWords(store: Store, entries: Entry[]): Promise<LastWor
         continue;
       }
       const item = readItems(`${line}\n`)[0]!;
-      said.set(line, { checkpoint: id, time: happened.to, item });
+      said.set(line, { checkpoint: id, time: happened.to, offset, item });
       last.set(item.id, line);
       noteEnd(item, id, line);
     }

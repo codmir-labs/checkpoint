@@ -5,6 +5,7 @@ import * as print from './cli/print.ts';
 import { USAGE } from './cli/usage.ts';
 import * as checkpoint from './index.ts';
 import { CheckpointError, type Store } from './index.ts';
+import { spanOf } from './record/rows.ts';
 
 class UsageError extends Error {}
 
@@ -111,8 +112,9 @@ const commands: Record<string, Command> = {
     async run([file], flags) {
       if (flags.written === undefined && flags.agent !== undefined) throw new UsageError('--agent goes with --written. A draft names its agent itself.');
       if (flags.written !== undefined && file !== undefined) throw new UsageError('--written takes the place of the draft, so only one file can be read.');
-      const record = flags.record === undefined ? undefined : checkpoint.readRecord(readRecordFile(flags.record));
-      const written = flags.written === undefined ? undefined : checkpoint.readWritten(readInput(flags.written), { envelope: { agent: { name: flags.agent ?? 'agent' } }, ...given('record', record) });
+      const text = flags.record === undefined ? undefined : readRecordFile(flags.record);
+      const record = text === undefined ? undefined : checkpoint.readRecord(text);
+      const written = flags.written === undefined ? undefined : checkpoint.readWritten(readInput(flags.written), { envelope: { agent: { name: flags.agent ?? 'agent' }, ...given('happened', text === undefined ? undefined : spanOf(text)) }, ...given('record', record) });
       // The prompt asks only for what is new, changed or ended.
       const changes = written !== undefined || (flags.changes ?? false);
       said(flags, await checkpoint.save(store(flags), written ?? readInput(file), { changes, ...given('branch', flags.branch), ...given('record', record) }));

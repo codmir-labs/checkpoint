@@ -33,7 +33,7 @@ test('the history shows when the work was, and when it was written down only if 
   await save(store, draft('First', [task('a')], { happened: { from: at(60), to: at(120) }, recorded: at(180) }));
   await save(store, draft('Second', [task('b')], { happened: { from: at(0), to: at(50) }, recorded: '2026-01-05T18:10:00Z' }), { changes: true });
   const lines = async (...args: string[]): Promise<string[]> => (await cli(['log', ...args, '--store', store.dir])).out.trimEnd().split('\n').map((line) => line.replace(/^(\* )?[0-9a-f]{10} {2}/, ''));
-  const wanted = ['2026-01-05 09:50  main  Second  (1 new)  (written down 2026-01-05 18:10)', '2026-01-05 11:00  main  First  (1 new)'];
+  const wanted = ['2026-01-05 09:50 UTC  main  Second  (1 new)  (written down 2026-01-05 18:10 UTC)', '2026-01-05 11:00 UTC  main  First  (1 new)'];
   assert.deepEqual(await lines(), wanted);
   assert.deepEqual(await lines('--graph'), wanted);
   assert.deepEqual((await graph(store)).map(({ happened, recorded }) => [happened.to, recorded]), [[at(50), '2026-01-05T18:10:00Z'], [at(120), at(180)]]);

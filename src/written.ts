@@ -4,7 +4,7 @@ import type { Draft, DraftItem } from './form/types.ts';
 import type { Row } from './record/rows.ts';
 
 export interface WrittenOptions {
-  /** What the draft needs and the model does not know. Without `happened` it is the time of the first and the last row. */
+  /** What the draft needs and the model does not know. Without `happened` it is the time of the first and the last row, with the offset that they have in `record`. `readRecord` gives rows in UTC. */
   envelope: Omit<Draft['envelope'], 'title'>;
   /** The rows that the model was given. `source` is looked up in them. */
   record?: Row[];

@@ -10,7 +10,7 @@ import { resolveRef } from './git/refs.ts';
 import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { isClosed } from './items/compare.ts';
-import { utc } from './times.ts';
+import { clock, dayOn, longMoment, longSpan, UTC, utc, type Offset } from './times.ts';
 import { remember } from './walk.ts';
 
 export const NOTE =
@@ -32,6 +32,8 @@ export interface Brief {
   agent: Agent;
   happened: Span;
   recorded: string;
+  /** The clock of the checkpoint, like `-08:00`. The text shows every time by it. */
+  offset: Offset;
   age_ms: number;
   /** Null when it did not fit. */
   state: string | null;
@@ -42,8 +44,8 @@ export interface Brief {
   facts: Item[];
   lessons: Item[];
   finished: Item[];
-  /** Open tasks, facts and lessons that nobody touched for more than `UNTOUCHED_DAYS`, with the day since when. `at_least`: it may be longer, nobody looked further back. */
-  unchanged: { id: string; since: string; at_least: boolean }[];
+  /** Open tasks, facts and lessons that nobody touched for more than `UNTOUCHED_DAYS`, with the day since when in UTC, and the time of that change. `at_least`: it may be longer, nobody looked further back. */
+  unchanged: { id: string; since: string; changed_at: string; at_least: boolean }[];
   /** What fell away because of the length, by kind. `ids` are those that the text names, the last changed first. */
   omitted: { items: number; state: boolean; by_group: Partial<Record<Group, number>>; ids: Partial<Record<Group, string[]>> };
 }
@@ -84,7 +86,7 @@ const DAY = 86_400_000;
 export async function brief(store: Store, options: BriefOptions = {}): Promise<Brief & { text: string }> {
   const { words = WORDS, now = new Date() } = options;
   const id = await resolveRef(store, options.ref ?? 'main');
-  const { envelope, state, items } = await loadCheckpoint(store, id);
+  const { envelope, state, items, offset } = await loadCheckpoint(store, id);
   const groups = noItems();
   for (const item of items) if (!isClosed(item)) groups[groupOf[item.kind]].push(item);
   const { finished, changed } = await lookBack(store, id);
@@ -96,7 +98,10 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
   groups.finished = finished;
   // Counted up to the end of the work and not up to today, so that the same checkpoint always gives the same text.
   const untouched = (item: Item): boolean => ['task', 'fact', 'lesson'].includes(item.kind) && !isClosed(item) && Date.parse(envelope.happened.to) - changed.get(item.id)!.time > UNTOUCHED_DAYS * DAY;
-  const sinceWhen = (item: Item): Brief['unchanged'][number] => ({ id: item.id, since: utc(changed.get(item.id)!.time).slice(0, 10), at_least: changed.get(item.id)!.atLeast });
+  const sinceWhen = ({ id: item }: Item): Brief['unchanged'][number] => {
+    const { time, atLeast } = changed.get(item)!;
+    return { id: item, since: utc(time).slice(0, 10), changed_at: utc(time), at_least: atLeast };
+  };
   const since = (item: Item): Brief['unchanged'][number] | undefined => (untouched(item) ? sinceWhen(item) : undefined);
 
   const { branch, title, agent, happened, recorded } = envelope;
@@ -104,7 +109,7 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
     const left = importance.map((group) => [group, groups[group].length - kept[group].length] as const).filter(([, count]) => count > 0);
     const omitted = { items: left.reduce((all, [, count]) => all + count, 0), state: !withState, by_group: Object.fromEntries(left), ids };
     const unchanged = Object.values(kept).flat().filter(untouched).map(sinceWhen);
-    const result: Brief = { note: NOTE, checkpoint: id, branch, title, agent, happened, recorded, age_ms: ageMs, state: withState ? state : null, ...kept, unchanged, omitted };
+    const result: Brief = { note: NOTE, checkpoint: id, branch, title, agent, happened, recorded, offset, age_ms: ageMs, state: withState ? state : null, ...kept, unchanged, omitted };
     return { ...result, text: writeBrief(result) };
   };
   // How old the notes are must not change what stands in them, so the room is always that beside the longest age, "less than a minute".
@@ -118,7 +123,7 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
     const offers = importance.map((group) => ({
       share: SHARES[group],
       heading: countWords(headingOf(group)),
-      costs: groups[group].map((item) => countWords(writeLine(item, since(item)))),
+      costs: groups[group].map((item) => countWords(writeLine(item, offset, since(item)))),
     }));
     const split = (forNames: number): { kept: Record<Group, Item[]>; gone: [Group, string[]][] } => {
       const chosen = choose(offers, room - forNames);
@@ -209,16 +214,20 @@ const lowerHeadings = (state: string): string =>
   state.trim().replace(/^#+[ \t]*where it stands[ \t]*\n+/i, '').replace(/^ {0,3}#+[ \t]*/gm, '### ');
 
 export function writeBrief(b: Brief): string {
+  // A brief that version 0.1.1 gave has no offset, and its times are UTC.
+  const offset = b.offset ?? UTC;
   const parts = [
     '# Notes from the work so far',
     b.note,
     `Checkpoint ${b.checkpoint.slice(0, 10)} "${b.title}" on the branch ${b.branch}, by ${b.agent.name}${b.agent.model ? ` (${b.agent.model})` : ''}. ` +
-      `The work was from ${b.happened.from} to ${b.happened.to}. It was written down at ${b.recorded}, ${writeAge(b.age_ms)} ago.`,
+      `The work was from ${longSpan(b.happened, offset)}. It was written down ${longMoment(b.recorded, b.happened.to, offset)}, ${writeAge(b.age_ms)} ago.` +
+      // Version 0.1.1 wrote every commit in UTC, also when the notes had the times of another clock. So nothing is said about them there.
+      (offset === UTC ? '' : ' A clock time in the notes below is of that clock if this checkpoint wrote the note; older and merged notes can have another.'),
   ];
   if (b.state) parts.push(`## Where it stands\n\n${lowerHeadings(b.state)}`);
   const since = new Map(b.unchanged.map((item) => [item.id, item]));
   for (const group of Object.keys(titles) as Group[]) {
-    if (b[group].length > 0) parts.push(`${headingOf(group)}\n\n${b[group].map((item) => writeLine(item, since.get(item.id))).join('\n')}`);
+    if (b[group].length > 0) parts.push(`${headingOf(group)}\n\n${b[group].map((item) => writeLine(item, offset, since.get(item.id))).join('\n')}`);
   }
   if (b.omitted.items > 0 || b.omitted.state) parts.push(writeOmitted(b));
   return `${parts.join('\n\n')}\n`;
@@ -226,19 +235,20 @@ export function writeBrief(b: Brief): string {
 
 const ended: Partial<Record<Status, string>> = { done: 'Done.', dropped: 'Dropped.', superseded: 'Superseded.', taken_back: 'Taken back.' };
 
-function writeLine(item: Item, unchanged?: Brief['unchanged'][number]): string {
+function writeLine(item: Item, offset: Offset, unchanged?: Brief['unchanged'][number]): string {
   const more: string[] = [];
   if (isClosed(item)) more.push(ended[item.status] ?? '');
   if (item.reason !== null) more.push(`Why: ${item.reason}`);
-  if (item.quote !== null) more.push(`${item.who}, ${item.valid_from.slice(0, 10)}: "${item.quote}"`);
-  else if (item.kind === 'decision' || item.kind === 'rule') more.push(`${item.who}, ${item.valid_from.slice(0, 10)}.`);
+  if (item.quote !== null) more.push(`${item.who}, ${dayOn(item.valid_from, offset)}: "${item.quote}"`);
+  else if (item.kind === 'decision' || item.kind === 'rule') more.push(`${item.who}, ${dayOn(item.valid_from, offset)}.`);
   // Without this a sentence of an agent would stand there as the word of a person.
   if (item.changed_by !== null) more.push(`Words last changed by ${item.changed_by}, not by ${item.who}.`);
   // For work that is open or done this says nothing. For what should be relied on it does.
   if (item.sure === 'inferred' && !isClosed(item) && !['open', 'questions'].includes(groupOf[item.kind])) more.push('Not confirmed, the agent concluded it.');
-  if (item.valid_to !== null && !isClosed(item)) more.push(`Until ${item.valid_to}.`);
+  if (item.valid_to !== null && !isClosed(item)) more.push(`Until ${clock(item.valid_to, offset)}.`);
   if (item.contradicts.length > 0) more.push(`Disputed, see ${item.contradicts.join(', ')}.`);
-  if (unchanged) more.push(`(unchanged since ${unchanged.at_least ? 'at least ' : ''}${unchanged.since})`);
+  // A brief of version 0.1.1 has only the day.
+  if (unchanged) more.push(`(unchanged since ${unchanged.at_least ? 'at least ' : ''}${dayOn(unchanged.changed_at ?? unchanged.since, offset)})`);
   return `- [${item.id}] ${[item.text, ...more].join(' ')}`;
 }
 

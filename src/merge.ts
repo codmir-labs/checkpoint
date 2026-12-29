@@ -87,6 +87,8 @@ export async function merge(store: Store, other: string, options: MergeOptions =
       },
       state: writeState(filter.state(options.state ?? (await joinStates(store, bases, ours, theirs)))),
       items: dropShown(merged.items, ourItems),
+      // Not the clock of this computer: nothing in the notes was written by it, and a push would give it away.
+      offset: ours.offset,
     };
   });
   if (written) return { result: 'merged', ...written, left_out: { ...leftOut } };

@@ -10,6 +10,7 @@ import type { Store } from './git/store.ts';
 import { graph } from './history.ts';
 import { recordText } from './record/files.ts';
 import { cleanRows, rowFault, type Row } from './record/rows.ts';
+import type { Offset } from './times.ts';
 
 export interface FindOptions {
   /** How many items, and how many places in the records. */
@@ -21,6 +22,8 @@ export interface FindOptions {
 }
 export interface FoundRow extends Row {
   checkpoint: string;
+  /** The clock of the checkpoint. A row keeps none of its own. */
+  offset: Offset;
 }
 export interface Found {
   /** The best one first. */
@@ -65,6 +68,7 @@ export async function find(store: Store, question: string, options: FindOptions 
   if (only !== 'items') {
     const { records, broken } = readRecords(store, entries.map(({ id }) => id), count);
     found.broken_records = broken;
+    const offsets = new Map(entries.map(({ id, offset }) => [id, offset]));
     for (const { checkpoint, rows } of bestRows(records, limit, weak)) {
       if (rows.some((row) => rowFault(row, 'A row'))) {
         found.broken_records += 1;
@@ -72,7 +76,7 @@ export async function find(store: Store, question: string, options: FindOptions 
       }
       const clean = cleanRows(makeFilter(rules), rows);
       addTo(found.left_out, clean.left_out);
-      found.rows.push(...clean.rows.map((row) => ({ checkpoint, ...row })));
+      found.rows.push(...clean.rows.map((row) => ({ checkpoint, offset: offsets.get(checkpoint)!, ...row })));
     }
     found.rows.sort((a, b) => Date.parse(a.time) - Date.parse(b.time) || a.n - b.n);
   }

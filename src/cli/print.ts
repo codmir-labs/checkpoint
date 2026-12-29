@@ -9,9 +9,9 @@ import type { Found } from '../find.ts';
 import type { Saved } from '../save.ts';
 import type { Seen } from '../seen.ts';
 import type { Difference, Shown } from '../show.ts';
+import { clock, longSpan, type Offset } from '../times.ts';
 
 export const short = (id: string): string => id.slice(0, 10);
-export const day = (time: string): string => time.slice(0, 16).replace('T', ' ');
 
 export function writeShortCounts(c: Counts): string {
   const parts = [`${c.new} new`, `${c.changed} changed`, `${c.closed} closed`, `${c.taken_back} taken back`];
@@ -19,8 +19,8 @@ export function writeShortCounts(c: Counts): string {
 }
 
 export function writeEntry(e: Entry): string {
-  const late = isLate(e) ? `  (written down ${day(e.recorded)})` : '';
-  return `${short(e.id)}  ${day(e.happened.to)}  ${e.branch}  ${e.title}  (${writeShortCounts(e.counts)})${late}`;
+  const late = isLate(e) ? `  (written down ${clock(e.recorded, e.offset)})` : '';
+  return `${short(e.id)}  ${clock(e.happened.to, e.offset)}  ${e.branch}  ${e.title}  (${writeShortCounts(e.counts)})${late}`;
 }
 
 export function writeLeftOut({ keys, rules }: LeftOut): string {
@@ -50,21 +50,21 @@ export function writeRecord({ rows, left_out: { keys, rules } }: NonNullable<Sav
 /** The items first, the best one on top. Then the rows, as they followed each other. */
 export function writeFound({ items, rows, left_out }: Found): string {
   const lines = [
-    ...items.map(({ checkpoint, time, item }) => {
+    ...items.map(({ checkpoint, time, offset, item }) => {
       const quote = item.quote === null ? '' : ` ${item.who}: "${item.quote}"`;
-      return `${day(time)}  ${item.kind}  ${short(checkpoint)}  ${item.id} [${item.status}] ${item.text}${item.reason ? ` Why: ${item.reason}` : ''}${quote}\n`;
+      return `${clock(time, offset)}  ${item.kind}  ${short(checkpoint)}  ${item.id} [${item.status}] ${item.text}${item.reason ? ` Why: ${item.reason}` : ''}${quote}\n`;
     }),
     ...(items.length > 0 && rows.length > 0 ? ['\n'] : []),
-    ...rows.map(({ checkpoint, n, time, kind, text }) => `${day(time)}  ${kind}  ${short(checkpoint)}  ${n}  ${text}\n`),
+    ...rows.map(({ checkpoint, n, time, offset, kind, text }) => `${clock(time, offset)}  ${kind}  ${short(checkpoint)}  ${n}  ${text}\n`),
   ];
   return `${lines.join('') || 'Nothing was found.\n'}${writeLeftOut(left_out)}`;
 }
 
 const writeChanged = (item: Item): string => (item.changed_by === null ? '' : ` (words last changed by ${item.changed_by})`);
 
-function writeItem(item: Item): string {
+function writeItem(item: Item, offset: Offset): string {
   const lines = [`${item.id}  [${item.status}]  ${item.text}`];
-  lines.push(`    ${item.who}${writeChanged(item)}, ${item.sure}, since ${item.valid_from}${item.valid_to ? ` until ${item.valid_to}` : ''}`);
+  lines.push(`    ${item.who}${writeChanged(item)}, ${item.sure}, since ${clock(item.valid_from, offset)}${item.valid_to ? ` until ${clock(item.valid_to, offset)}` : ''}`);
   if (item.quote !== null) lines.push(`    "${item.quote}"`);
   if (item.reason !== null) lines.push(`    why: ${item.reason}`);
   if (item.supersedes.length > 0) lines.push(`    takes the place of ${item.supersedes.join(', ')}`);
@@ -73,18 +73,18 @@ function writeItem(item: Item): string {
   return lines.join('\n');
 }
 
-export function writeCheckpoint({ id, envelope: e, state, items, record_rows: rows }: Shown): string {
+export function writeCheckpoint({ id, envelope: e, state, items, offset, record_rows: rows }: Shown): string {
   const head = [
     e.title,
     ...e.lines.map((line) => `  ${line}`),
     `checkpoint ${id} on ${e.branch}`,
     ...(e.parents.length > 0 ? [`parents    ${e.parents.map(short).join(', ')}`] : []),
     `agent      ${e.agent.name}${e.agent.model ? ` (${e.agent.model})` : ''}`,
-    `happened   ${e.happened.from} to ${e.happened.to}`,
-    `recorded   ${e.recorded}`,
+    `happened   ${longSpan(e.happened, offset)}`,
+    `recorded   ${clock(e.recorded, offset)}`,
     ...(rows === null ? [] : [`record     ${rows} ${rows === 1 ? 'row' : 'rows'}, only on this computer`]),
   ];
-  return `${head.join('\n')}\n\n${state || '(no state)\n'}\n${items.map(writeItem).join('\n')}${items.length > 0 ? '\n' : ''}`;
+  return `${head.join('\n')}\n\n${state || '(no state)\n'}\n${items.map((item) => writeItem(item, offset)).join('\n')}${items.length > 0 ? '\n' : ''}`;
 }
 
 export function writeDiff(d: Difference): string {
@@ -92,7 +92,7 @@ export function writeDiff(d: Difference): string {
     ...d.new.map((item) => `new         ${item.id}  ${item.text}`),
     ...d.changed.flatMap(({ id, fields, old, now }) => [
       `changed     ${id}`,
-      ...fields.flatMap((field) => [`    - ${field}: ${writeValue(old[field])}`, `    + ${field}: ${writeValue(now[field])}`]),
+      ...fields.flatMap((field) => [`    - ${field}: ${writeField(old, field, d.offset)}`, `    + ${field}: ${writeField(now, field, d.offset)}`]),
     ]),
     ...d.closed.map((item) => `closed      ${item.id}  [${item.status}]  ${item.text}${item.reason ? ` (${item.reason})` : ''}`),
     ...d.taken_back.map((item) => `taken back  ${item.id}  ${item.text} (${item.reason})`),
@@ -103,12 +103,17 @@ export function writeDiff(d: Difference): string {
   return lines.length > 0 ? `${lines.join('\n')}\n` : 'No difference.\n';
 }
 
-const writeValue = (value: Item[keyof Item]): string => (Array.isArray(value) ? value.join(', ') || 'none' : (value ?? 'none'));
+function writeField(item: Item, field: keyof Item, offset: Offset): string {
+  const value = item[field];
+  if (Array.isArray(value)) return value.join(', ') || 'none';
+  // To the second, so that two times of one minute do not look the same. Milliseconds are only in `--json`.
+  return value !== null && (field === 'valid_from' || field === 'valid_to') ? clock(value, offset, true) : (value ?? 'none');
+}
 
 export function writeBlame(entries: BlameEntry[]): string {
-  return entries.map(({ id, did, agent, recorded, branch, title, item }) => {
+  return entries.map(({ id, did, agent, recorded, offset, branch, title, item }) => {
     const quote = item.quote === null ? '' : `: "${item.quote}"`;
-    return `${short(id)}  ${day(recorded)}  ${branch}  ${did} by ${agent}  (${title})\n    ${item.text}${item.reason ? ` Why: ${item.reason}` : ''}\n    ${item.who}${writeChanged(item)}, ${item.sure}${quote}\n`;
+    return `${short(id)}  ${clock(recorded, offset)}  ${branch}  ${did} by ${agent}  (${title})\n    ${item.text}${item.reason ? ` Why: ${item.reason}` : ''}\n    ${item.who}${writeChanged(item)}, ${item.sure}${quote}\n`;
   }).join('');
 }
 

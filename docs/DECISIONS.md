@@ -16,6 +16,9 @@ What could have gone another way, and why it went this way, one line each.
 - `contradicts` is a field of every item, because `merge --both` needs it.
 - All keys of the envelope and of an item are always there; only the parts of `time` and `use` may be missing, because zero is not the same as unknown.
 - Times are stored in UTC, a draft may use any offset; a time without an offset is refused, because nobody knows what it means.
+- The offset of the writer's clock stands in the dates of the commit and in no field: git has the place for it, the form stays as it is, and version 0.1.1 can read it.
+- One checkpoint has one offset, that of the end of the work, also when a clock changed during the work or `recorded` has another one: two clocks in one line are easily mixed up.
+- An offset of more than 14 hours counts as UTC, because no clock has it.
 - All JSON uses `snake_case`, also what the functions give back, because it is the same data; only the options of functions are `camelCase`.
 - `lines` are for people and stay out of the brief, which has the same in more detail.
 - `text` has at most 500 letters, `quote` 1000, `reason` 500, a list 50 entries: without a limit an item becomes a page.
@@ -105,6 +108,21 @@ What could have gone another way, and why it went this way, one line each.
 - The filter runs before the form is checked, and no message repeats a value from a draft; also the messages of `JSON.parse` are not shown, because they quote.
 - When `rules.json` cannot be read, nothing is saved.
 - `rules.json` and the events are files beside the git data, not commits: the rules name what shall stand nowhere.
+
+## Clocks
+
+- Everything that a person or a model reads shows its times by the clock of the writer and names the offset, because notes often hold local times, and UTC beside them can be another day. `graph` and `events` are data and stay in UTC.
+- A merge and a `take-back` keep the clock of the checkpoint they build on and do not take that of the computer: the notes were written by the first one, and a laptop then gives nothing away.
+- The days beside a quote, a decision and "unchanged since" go by the same clock, because an evening in the west is the next day in UTC.
+- `brief` and `show` write the day with its name, lists write `2026-03-02 09:10 UTC-8`. The seconds are only in `--json`, and in `diff`, where two times of one minute would otherwise look the same. Milliseconds are only in `--json`.
+- `brief` says that a clock time in the notes is of the named clock if this checkpoint wrote the note, and that older and merged notes can have another: a memory holds notes of several writers, and from before and after a clock change, and no item keeps an offset of its own.
+- With UTC it does not say so. Versions before 0.1.2 wrote UTC whatever the draft said, so there the sentence could be wrong.
+- `find` shows the rows of a record by the clock of their checkpoint, because a row keeps no offset of its own.
+- `diff` shows both sides by the clock of the newer checkpoint, so that two times can be compared.
+- `save --written` takes the offset of the last row of the record, because the model wrote its notes from these rows. In a program `readRecord` gives the rows in UTC, and a model that gets those writes in UTC.
+- `--json` has `offset` beside the times in UTC, and events do not: an event is made to be passed on, and an offset says roughly where somebody lives.
+- `verify` does not look at the dates of a commit, as before: the offset is a hint, and a store with old and new checkpoints is whole.
+- The times of the example day end in `Z`, and its merges keep that, so its ids are the same on every computer.
 
 ## Merging
 

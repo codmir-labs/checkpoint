@@ -137,6 +137,18 @@ Items: 2 new, 1 changed, 1 closed, 0 taken back
 
 The author is the agent, with the date `happened.to`. The committer is `checkpoint`, with the date `recorded`. The mail addresses end in `.invalid`, they belong to nobody.
 
+### The offset
+
+A date of git is a moment and an offset from UTC (`1769852400 -0800` is 01:40 on January 31, 2026, eight hours behind UTC). Both dates of a checkpoint carry the same offset. A merge and a `take-back` have no draft, and keep the offset of the checkpoint they build on: that is the first parent, for a merge the branch that receives. A checkpoint from a draft takes the first of these that is there:
+
+1. the one that `happened.to` has in the draft, where `Z` means UTC,
+2. the one of `recorded` in the draft,
+3. that of the computer at the moment `recorded`.
+
+The offset is a hint for readers, never the time itself: it says by which clock to show the times. A clock time in a text is most likely of the same one if this checkpoint wrote the text. Older and merged texts can have another. All times in the three files and in the message are UTC. Nothing is sorted or compared by the offset, and a checkpoint is valid with any. A reader takes it from the date of the author. One that is missing or more than 14 hours away from UTC counts as UTC. Versions 0.1.0 and 0.1.1 wrote `+0000` always, also when the draft had another offset.
+
+With `--json`, `log`, `graph`, `show`, `diff`, `brief`, `blame`, `unread` and `find` give it as `offset`, like `"-08:00"` or `"+00:00"`, beside the times in UTC. Events do not have it.
+
 ## Reading
 
 - An unknown field is an error, it is never silently dropped.
@@ -147,7 +159,7 @@ The author is the agent, with the date `happened.to`. The committer is `checkpoi
 
 `checkpoint save` takes one JSON object: `{"envelope": {...}, "state": "...", "items": [...]}`. [`WRITING.md`](WRITING.md) says how a model writes one.
 
-In the envelope only `title` and `agent.name` are a must, and `lines` are wanted. `parents` and `left_out` cannot be given, `save` sets them. Times may carry any offset (`+02:00`), they are stored in UTC. Default for `recorded` is now, for `happened` it is `recorded`, for `branch` it is `main`.
+In the envelope only `title` and `agent.name` are a must, and `lines` are wanted. `parents` and `left_out` cannot be given, `save` sets them. Times may carry any offset (`+02:00`), they are stored in UTC, and the commit keeps [one offset](#the-offset) for its readers. Default for `recorded` is now, for `happened` it is `recorded`, for `branch` it is `main`.
 
 An item must have an `id`. A part that is left out comes from the parent's item with the same id. For a new item `text` and `who` are a must, and the defaults are: `kind` from the id, `status` `open` or `holds`, whichever fits the kind, `sure` `inferred`, `valid_from` the end of `happened`, lists empty, the rest `null`. An item that is closed without a `valid_to` gets the end of `happened`. Line breaks inside `lines`, `text`, `quote` and `reason` become spaces.
 

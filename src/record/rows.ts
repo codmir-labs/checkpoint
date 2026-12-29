@@ -2,7 +2,7 @@ import { CheckpointError } from '../errors.ts';
 import type { Filter } from '../filter/filter.ts';
 import { isRealTime } from '../form/check.ts';
 import { fault } from '../form/schema.ts';
-import type { LeftOut } from '../form/types.ts';
+import type { LeftOut, Span } from '../form/types.ts';
 import { toUtc } from '../times.ts';
 
 /** One line of a record: what was asked, said, done or told at one moment. */
@@ -39,6 +39,14 @@ export function readRecord(record: string | Row[]): Row[] {
     rows.push({ n, time, kind, text, ...(source !== undefined && { source }) });
   });
   return rows.length > 0 ? rows : refuse('it has no row.');
+}
+
+/** When the first and the last row of a record happened, each with the offset that stands there. `readRecord` gives them in UTC. */
+export function spanOf(record: string): Span {
+  readRecord(record);
+  const lines = record.replace(/^\ufeff/, '').split('\n').filter((line) => line.trim() !== '');
+  const times = lines.map((line) => (JSON.parse(line) as Row).time).toSorted((a, b) => Date.parse(a) - Date.parse(b));
+  return { from: times[0]!, to: times.at(-1)! };
 }
 
 function parse(line: string, where: string): unknown {
