@@ -142,13 +142,13 @@ What could have gone another way, and why it went this way, one line each.
   | 21 | 0.1.0 | 46 of 46 | 47 of 210 | 27 of 27 | 29 of 29 | 0 of 200 | 0 of 105 | 0 of 112 | 21 of 38 |
   | | 0.1.1 | 40 | 30 | 21 | 15 | 14 | 14 | 6 | 38 |
 
-  A decision that Osman changed on day 20 stands in the brief of day 21 now, and did not before. Nobody has measured yet whether a model answers better with it.
+  A decision that Osman changed on day 20 stands in the brief of day 21 now, and did not before. In a small trial on our own work, which we cannot show, a model answered as many questions right with it as with the old one, and no more of them wrong. Nobody has measured yet what it brings after some weeks.
 - Within a group the items with a quote come first, then what changed last; goals stay on top of the open work, and what ended goes by its end. When the quotes alone fill the share of a group, a fresh item without one is only named at the end.
 - A group stops at its first item that does not fit, and does not look for a shorter one behind it: otherwise it would prefer what is short. Only the first item of a group may be a shorter one, so that no group is left without any.
 - What fell away is named at the end by its id, with at most 4 words of a hundred. The groups take turns, because otherwise the first long one would use up all the room. `checkpoint blame <id>` is named beside it, because it is the command that shows a single item, with its words and its reason.
 - For the choice in the brief it counts when the line of an item changed last along the first parents, and not its date: a decision with a new reason is fresh, whenever it was made. What came in through a merge counts from the merge on.
 - The brief looks for that in the last 50 checkpoints, like for what ended. Older changes count as equally old, and then the date of the item decides. When 50 checkpoints are less than eight days, nothing is marked as unchanged.
-- An open task, a fact or a lesson that nobody touched for more than seven days is marked with the day of the checkpoint since which its line is the same. The days are counted up to the end of the work and not up to today, so the same checkpoint gives the same marks; how old the checkpoint itself is stands at the top.
+- An open task, a fact or a lesson that nobody touched for more than seven days is marked with the day of the checkpoint since which its line is the same. Nobody looks further back than 50 checkpoints; for a line that is as old as that the mark says "since at least". The days are counted up to the end of the work and not up to today, so the same checkpoint gives the same marks; how old the checkpoint itself is stands at the top.
 - Every reason stands in the brief, because a decision without its reason cannot be weighed anew.
 - What ended is looked for in the last 50 checkpoints, the last one first, and is the first to go when the space runs out.
 - What was superseded is named among what ended, with the id of the item that took its place: the next model should know that it was once otherwise.

@@ -80,7 +80,7 @@ function findAnswer(text: string): unknown {
 }
 
 const SPACE = /[ \t\r\n]*/y;
-const STRING = /"(?:[^"\\\u0000-\u001f]+|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
+/** A text without its closing sign. A pattern with that sign would try every way to cut the letters when it is missing, and that takes for ever. */
 const OPEN_STRING = /"(?:[^"\\\u0000-\u001f]+|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*/y;
 const PLAIN = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
 
@@ -99,7 +99,11 @@ function scan(text: string, from: number): { end: number; whole: boolean } {
     at++;
     return true;
   };
-  const word = (): boolean => pass(STRING) || (text[at] === '"' && !pass(OPEN_STRING));
+  const word = (): boolean => {
+    if (!pass(OPEN_STRING) || text[at] !== '"') return false;
+    at++;
+    return true;
+  };
   const list = (close: string, entry: () => boolean): boolean => {
     if (letter(close)) return true;
     do if (!entry()) return false;

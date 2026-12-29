@@ -125,6 +125,16 @@ test('an answer that cannot be read is refused with the place, and nothing of it
   assert.equal(message, 'The answer cannot be used: answer.items[0].rows names the row 15, and the record has no such row.');
 });
 
+test('a quote that never closes is refused at once', async () => {
+  // With two ways to divide the letters each one more would double the time: 30 of them took seconds, 60 a lifetime.
+  for (const letters of [30, 300_000]) {
+    const begin = performance.now();
+    const { message } = await refusal(() => readWritten(`{"title":"${'a'.repeat(letters)}`, { envelope: { agent: { name: 'builder' } } }));
+    assert.match(message, /it breaks off in line 1, letter \d+\.$/);
+    assert.ok(performance.now() - begin < 1000, `${letters} letters took ${Math.round(performance.now() - begin)} ms`);
+  }
+});
+
 test('the table for a draft by hand says what is so', async () => {
   const store = await newStore();
   await save(store, { envelope: { title: 'First', agent: { name: 'a' } }, state: 'So.', items: [{ id: 'task:invite-mail', text: 'Send them.', who: 'The team in the north' }] });

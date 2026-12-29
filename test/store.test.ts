@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
 import { blame, branches, diff, drawnLog, graph, initStore, log, merge, openStore, save, show, startBranch, takeBack, verify, type Store } from '../src/index.ts';
@@ -261,15 +261,15 @@ test('the lock of an init that is gone is taken over by one, and that of a runni
   const lock = (pid: number, more: object = {}): string =>
     JSON.stringify({ id: randomUUID(), host: createHash('sha256').update(hostname()).digest('hex').slice(0, 16), pid, empty: true, ...more });
   const gone = Number((await run(process.execPath, ['-p', 'process.pid'])).out);
-  const left = (text: string, files: string[]): string => {
+  const left = (text: string, files: Record<string, string> = {}, folders: string[] = []): string => {
     const dir = folder();
-    writeFileSync(join(dir, 'init.lock'), text);
-    for (const name of files) writeFileSync(join(dir, name), 'half');
+    for (const name of [...folders, ...Object.keys(files).map(dirname)]) mkdirSync(join(dir, name), { recursive: true });
+    for (const [name, words] of Object.entries({ ...files, 'init.lock': text })) writeFileSync(join(dir, name), words);
     return dir;
   };
   for (let round = 0; round < 5; round++) {
-    // What a killed one left behind: a HEAD that is not whole, and the rules.
-    const dir = left(lock(gone), ['HEAD', 'rules.json']);
+    // What a killed one left behind: the empty folders, a file of git, one of ours and one that has nothing in it yet.
+    const dir = left(lock(gone), { HEAD: 'ref: refs/heads/main\n', '.gitignore': '*\n', 'rules.json': '' }, ['objects/pack', 'refs/heads']);
     const all = await Promise.all(Array.from({ length: 4 }, () => cli(['init', dir])));
     assert.deepEqual(all.map(({ code }) => code).toSorted(), [0, 1, 1, 1]);
     assert.deepEqual(new Set(all.map(({ err }) => err)), new Set(['', 'There is a store already.\n']));
@@ -278,13 +278,15 @@ test('the lock of an init that is gone is taken over by one, and that of a runni
     assert.equal((await verify(openStore(dir))).ok, true);
   }
   // Nothing of somebody else is deleted, also when a file has a name that a store uses.
-  for (const [text, name] of [[lock(gone), 'notes.txt'], [lock(gone, { empty: false }), 'HEAD']] as const) {
-    const dir = left(text, [name]);
+  const theirs = ['notes.txt', 'config/app.json', 'hooks/mine.sh', 'objects/note.txt', '.gitignore', 'config', 'rules.json'].map((name) => [lock(gone), { HEAD: '', [name]: '*\nmine\n' }] as const);
+  for (const [text, files] of [...theirs, [lock(gone, { empty: false }), { HEAD: '' }] as const]) {
+    const dir = left(text, files);
     assert.match((await refusal(initStore(dir))).message, /not empty/);
-    assert.equal((await run('ls', ['-A', dir])).out, `${name}\n`);
+    for (const [name, words] of Object.entries(files)) assert.equal(readFileSync(join(dir, name), 'utf8'), words);
+    assert.equal(existsSync(join(dir, 'init.lock')), false);
   }
   await Promise.all([lock(process.pid), lock(gone, { host: 'another' }), ''].map(async (text) => {
-    const dir = left(text, []);
+    const dir = left(text);
     assert.equal((await refusal(initStore(dir))).code, 'BUSY');
     assert.equal(readFileSync(join(dir, 'init.lock'), 'utf8'), text);
   }));
@@ -298,13 +300,41 @@ test('a store with many loose objects is packed by save, also when many save at 
   assert.equal(await loose(store), 59 * 5);
   // An object that no branch reaches yet, as a save has it for a moment.
   const waiting = (await tryGit(store.dir, ['hash-object', '-w', '--stdin'], 'not reached yet')).out.toString().trim();
+  const before = readdirSync(join(store.dir, 'objects'), { recursive: true, encoding: 'utf8' }).filter((name) => /^[0-9a-f]{2}\W/.test(name));
+  assert.equal(before.length, 59 * 5 + 1);
+  // What a packing left that was killed a while ago, and the file of one that still runs.
+  const [half, young] = ['tmp_pack_half', 'tmp_pack_young'].map((name) => join(store.dir, 'objects/pack', name)) as [string, string];
+  for (const file of [half, young]) writeFileSync(file, 'PACK');
+  utimesSync(half, new Date(Date.now() - 11 * 60_000), new Date(Date.now() - 11 * 60_000));
   const all = await Promise.all(Array.from({ length: 20 }, (_, n) => cli(['save', '--changes', '--store', store.dir], { input: JSON.stringify(draft(`Saver ${n}`, [task(`from-${n}`)])) })));
   assert.deepEqual(new Set(all.map(({ code, err }) => `${code}${err}`)), new Set(['0']));
-  assert.ok((await loose(store)) < 200, String(await loose(store)));
+  // How many new ones lie there by now depends on how often two of the savers met.
+  assert.deepEqual(before.filter((name) => existsSync(join(store.dir, 'objects', name))), []);
   assert.equal((await tryGit(store.dir, ['cat-file', '-p', waiting])).out.toString(), 'not reached yet');
   assert.deepEqual([(await log(store)).length, (await show(store)).items.length], [79, 79]);
   assert.deepEqual(await verify(store), { ok: true, checkpoints: 79, problems: [], without_event: 0 });
-  assert.equal(existsSync(join(store.dir, 'packing')), false);
+  assert.deepEqual([join(store.dir, 'packing'), half, young].map((file) => existsSync(file)), [false, false, true]);
+});
+
+test('verify looks again before it names a fault, because a save may be packing the store', { skip: process.platform === 'win32' }, async () => {
+  const store = await newStore();
+  await save(store, draft('First', [task('a')]));
+  const real = (await run('sh', ['-c', 'command -v git'])).out.trim();
+  const bin = folder();
+  // Before git stands a program that fails at the looks 1, 2, 4, 5 and 6, as git does when a file goes that it has just listed.
+  writeFileSync(
+    join(bin, 'git'),
+    `#!/bin/sh\ncase " $* " in *" fsck "*) echo >> '${bin}/looks'; case $(($(wc -l < '${bin}/looks'))) in [12456]) echo 'error: file.idx: No such file or directory' >&2; exit 2;; esac;; esac\nexec '${real}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  const path = process.env['PATH'];
+  process.env['PATH'] = `${bin}:${path}`;
+  try {
+    assert.equal((await verify(store)).ok, true);
+    assert.deepEqual((await verify(store)).problems, [{ checkpoint: null, problem: 'git fsck finds a fault: error: file.idx: No such file or directory' }]);
+  } finally {
+    process.env['PATH'] = path;
+  }
 });
 
 test('when the packing fails, the save has still worked', { skip: process.getuid?.() === 0 }, async () => {

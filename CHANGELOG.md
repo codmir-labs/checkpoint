@@ -5,13 +5,14 @@
 What a fresh reader found on the first day. The form `checkpoint/0.1` stays as it is.
 
 - A new quote, or a new text without one, gets the date of the checkpoint that brought it.
-- `brief` chooses by the last change and gives each group a share of the words, so that no group falls away as a whole. It names what it left out, and says of an open task, a fact or a lesson when nobody touched it for more than a week.
+- `brief` chooses by the last change and gives each group a share of the words, so that no group falls away as a whole. It names what it left out, and says of an open task, a fact or a lesson when nobody touched it for more than a week. How old the notes are changes nothing else in it.
 - `merge` gives each picture its part of the words, keeps what is next and what waits, and says what it cut. `--take ours:<id>` settles a single item.
 - `save --written` takes the answer to the prompt as a model gives it. The code for it on the page is gone, and `readWritten` does the same in a program.
 - `brief` on a store without a checkpoint says so and ends with 0. `checkpoint --version` is new.
-- `diff` says how an item ended that is gone, and names two items of two memories that come from the same place. `unread` leaves out merges that brought nothing.
+- `diff` says how an item ended that is gone, and names two items of two memories that come from the same place: with `--json` these stand in `by_source` now, and no longer in `new` and `gone`. `unread` leaves out merges that brought nothing, also with `--json`.
 - `save` packs the store by itself. The README had promised 200 MB for 10,000 checkpoints, which is wrong for a memory that grows, and has measured numbers now.
-- `init` takes over what a killed `init` left behind.
+- `init` takes over what a killed `init` left behind, and deletes nothing that somebody else put there.
+- `verify` no longer calls a store damaged when a `save` packs it at the same moment.
 
 ## 0.1.0 (not on npm yet)
 

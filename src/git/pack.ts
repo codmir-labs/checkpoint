@@ -12,6 +12,15 @@ const STALE = 10 * 60 * 1000;
 const countLoose = (store: Store): number =>
   readdirSync(join(store.dir, 'objects')).filter((name) => /^[0-9a-f]{2}$/.test(name)).reduce((sum, name) => sum + readdirSync(join(store.dir, 'objects', name)).length, 0);
 
+/** A packing that was killed leaves its half pack behind, and git takes that away only in a clean-up that we never start. */
+function clearHalfPacks(store: Store): void {
+  const packs = join(store.dir, 'objects/pack');
+  for (const name of readdirSync(packs).filter((one) => /^(?:tmp_|\.tmp-)/.test(one))) {
+    const about = statSync(join(packs, name), { throwIfNoEntry: false });
+    if (about && Date.now() - about.mtimeMs > STALE) rmSync(join(packs, name), { force: true });
+  }
+}
+
 /**
  * Packs the store when many loose objects lie in it. It takes in every object, also those of a save that is just running
  * and that no branch reaches yet, and deletes only what the new pack has. It never throws: what was saved is saved.
@@ -28,10 +37,11 @@ export async function packWhenMany(store: Store): Promise<void> {
     return;
   }
   try {
+    clearHalfPacks(store);
     // The loose objects go when the pack is there, so its index has to be on the disk as well.
     await tryGit(store.dir, ['-c', 'core.fsync=committed,reference,pack-metadata', 'repack', '--geometric=2', '-d', '-n', '-q']);
   } catch {
-    // git could not be started. The next save tries again.
+    // git could not be started, or a half pack cannot be deleted. The next save tries again.
   } finally {
     rmSync(busy, { force: true });
   }

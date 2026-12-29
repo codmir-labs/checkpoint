@@ -32,7 +32,10 @@ const FILES = ['checkpoint.json', 'items.jsonl', 'state.md'];
 /** Looks whether the store is whole, every checkpoint keeps the form, and the filter finds nothing in it. */
 export async function verify(store: Store): Promise<Verified> {
   const problems: Verified['problems'] = [];
-  const fsck = await tryGit(store.dir, ['fsck', '--full', '--strict', '--no-dangling', '--no-progress']);
+  const check = (): ReturnType<typeof tryGit> => tryGit(store.dir, ['fsck', '--full', '--strict', '--no-dangling', '--no-progress']);
+  let fsck = await check();
+  // A save that packs the store takes away files that git has just listed. A real fault is still there at the next look.
+  for (let tries = 0; tries < 2 && fsck.code !== 0; tries++) fsck = await check();
   if (fsck.code !== 0) {
     const faults = `${fsck.err}\n${fsck.out.toString('utf8')}`.split('\n').filter((line) => /error|missing|broken|corrupt/.test(line));
     // Newer versions of git take a lock file for a damaged branch, also that of a save that is running. We look for locks ourselves.

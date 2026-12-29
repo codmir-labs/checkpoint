@@ -42,8 +42,8 @@ export interface Brief {
   facts: Item[];
   lessons: Item[];
   finished: Item[];
-  /** Open tasks, facts and lessons that nobody touched for more than `UNTOUCHED_DAYS`, with the day since when. */
-  unchanged: { id: string; since: string }[];
+  /** Open tasks, facts and lessons that nobody touched for more than `UNTOUCHED_DAYS`, with the day since when. `at_least`: it may be longer, nobody looked further back. */
+  unchanged: { id: string; since: string; at_least: boolean }[];
   /** What fell away because of the length, by kind. `ids` are those that the text names, the last changed first. */
   omitted: { items: number; state: boolean; by_group: Partial<Record<Group, number>>; ids: Partial<Record<Group, string[]>> };
 }
@@ -96,24 +96,25 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
   groups.finished = finished;
   // Counted up to the end of the work and not up to today, so that the same checkpoint always gives the same text.
   const untouched = (item: Item): boolean => ['task', 'fact', 'lesson'].includes(item.kind) && !isClosed(item) && Date.parse(envelope.happened.to) - changed.get(item.id)!.time > UNTOUCHED_DAYS * DAY;
-  const since = (item: Item): string | undefined => (untouched(item) ? utc(changed.get(item.id)!.time).slice(0, 10) : undefined);
+  const sinceWhen = (item: Item): Brief['unchanged'][number] => ({ id: item.id, since: utc(changed.get(item.id)!.time).slice(0, 10), at_least: changed.get(item.id)!.atLeast });
+  const since = (item: Item): Brief['unchanged'][number] | undefined => (untouched(item) ? sinceWhen(item) : undefined);
 
   const { branch, title, agent, happened, recorded } = envelope;
   const build = (kept: Record<Group, Item[]>, withState: boolean, ids: Brief['omitted']['ids'] = {}, ageMs = Math.max(0, now.getTime() - Date.parse(recorded))): Brief & { text: string } => {
     const left = importance.map((group) => [group, groups[group].length - kept[group].length] as const).filter(([, count]) => count > 0);
     const omitted = { items: left.reduce((all, [, count]) => all + count, 0), state: !withState, by_group: Object.fromEntries(left), ids };
-    const unchanged = Object.values(kept).flat().filter(untouched).map((item) => ({ id: item.id, since: since(item)! }));
+    const unchanged = Object.values(kept).flat().filter(untouched).map(sinceWhen);
     const result: Brief = { note: NOTE, checkpoint: id, branch, title, agent, happened, recorded, age_ms: ageMs, state: withState ? state : null, ...kept, unchanged, omitted };
     return { ...result, text: writeBrief(result) };
   };
-  const roomIn = (made: { text: string }): number => words - countWords(made.text);
+  // How old the notes are must not change what stands in them, so the room is always that beside the longest age, "less than a minute".
+  const roomBeside = (kept: Record<Group, Item[]>, withState: boolean): number => words - countWords(build(kept, withState, {}, 0).text);
 
   let made = build(groups, true);
-  if (roomIn(made) < 0) {
+  if (roomBeside(groups, true) < 0) {
     // The state is the last to go.
-    const withState = roomIn(build(noItems(), true)) >= 0;
-    // How old the notes are must not change what stands in them, so here the age has always the same length.
-    const room = roomIn(build(noItems(), withState, {}, 0));
+    const withState = roomBeside(noItems(), true) >= 0;
+    const room = roomBeside(noItems(), withState);
     const offers = importance.map((group) => ({
       share: SHARES[group],
       heading: countWords(headingOf(group)),
@@ -130,9 +131,9 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
     // When fewer names are needed than there is room for, the items get the rest.
     const forNames = Math.min(most, costOfNames(split(most).gone));
     const { kept, gone } = split(forNames);
-    made = build(kept, withState);
-    if (roomIn(made) < 0) throw new CheckpointError('TOO_SMALL', `A brief of this checkpoint needs at least ${countWords(made.text)} words.`);
-    made = build(kept, withState, nameSome(gone, Math.min(forNames, roomIn(made))));
+    const left = roomBeside(kept, withState);
+    if (left < 0) throw new CheckpointError('TOO_SMALL', `A brief of this checkpoint needs at least ${words - left} words.`);
+    made = build(kept, withState, nameSome(gone, Math.min(forNames, left)));
   }
   if (options.for !== undefined) announce(store, made, options.for, now);
   return made;
@@ -144,10 +145,11 @@ const newestFirst = (a: Item, b: Item): number => (a.valid_from < b.valid_from ?
 
 const lastEndedFirst = (a: Item, b: Item): number => ((a.valid_to ?? '') < (b.valid_to ?? '') ? 1 : (a.valid_to ?? '') > (b.valid_to ?? '') ? -1 : a.id < b.id ? -1 : 1);
 
-/** How many checkpoints ago the line of an item changed last, and when that was. An older change counts as the oldest one that is looked at. */
+/** How many checkpoints ago the line of an item changed last, and when that was. An older change counts as the oldest one that is looked at, with `atLeast`. */
 interface LastChange {
   step: number;
   time: number;
+  atLeast: boolean;
 }
 
 /**
@@ -155,8 +157,10 @@ interface LastChange {
  * not come back, the last one first. `changed` says of each item that stands when it was changed last.
  */
 async function lookBack(store: Store, id: string): Promise<{ finished: Item[]; changed: Map<string, LastChange> }> {
-  const log = await gitText(store.dir, ['log', '--first-parent', `--max-count=${LOOK_BACK}`, '--format=tformat:%H %at', id, '--']);
+  // One more than is looked at, to know whether there is an older one.
+  const log = await gitText(store.dir, ['log', '--first-parent', `--max-count=${LOOK_BACK + 1}`, '--format=tformat:%H %at', id, '--']);
   const commits = log.split('\n').map((line) => line.split(' ') as [string, string]);
+  const goesOn = commits.splice(LOOK_BACK).length > 0;
   // Most lines stand in many of these checkpoints. Each different one is read once.
   const readLine = remember((text) => readItems(`${text}\n`)[0]!, 50_000);
   const found = new Map<string, Item>();
@@ -174,7 +178,7 @@ async function lookBack(store: Store, id: string): Promise<{ finished: Item[]; c
     }
     const here = new Set(lines);
     for (const [item, line] of same) {
-      if (here.has(line)) changed.set(item, { step, time: Number(commits[step]![1]) * 1000 });
+      if (here.has(line)) changed.set(item, { step, time: Number(commits[step]![1]) * 1000, atLeast: goesOn && step === commits.length - 1 });
       else same.delete(item);
     }
     const ended = items.filter((item) => isClosed(item) && !holds.has(item.id) && !found.has(item.id));
@@ -212,7 +216,7 @@ export function writeBrief(b: Brief): string {
       `The work was from ${b.happened.from} to ${b.happened.to}. It was written down at ${b.recorded}, ${writeAge(b.age_ms)} ago.`,
   ];
   if (b.state) parts.push(`## Where it stands\n\n${lowerHeadings(b.state)}`);
-  const since = new Map(b.unchanged.map((item) => [item.id, item.since]));
+  const since = new Map(b.unchanged.map((item) => [item.id, item]));
   for (const group of Object.keys(titles) as Group[]) {
     if (b[group].length > 0) parts.push(`${headingOf(group)}\n\n${b[group].map((item) => writeLine(item, since.get(item.id))).join('\n')}`);
   }
@@ -222,7 +226,7 @@ export function writeBrief(b: Brief): string {
 
 const ended: Partial<Record<Status, string>> = { done: 'Done.', dropped: 'Dropped.', superseded: 'Superseded.', taken_back: 'Taken back.' };
 
-function writeLine(item: Item, since?: string): string {
+function writeLine(item: Item, unchanged?: Brief['unchanged'][number]): string {
   const more: string[] = [];
   if (isClosed(item)) more.push(ended[item.status] ?? '');
   if (item.reason !== null) more.push(`Why: ${item.reason}`);
@@ -234,7 +238,7 @@ function writeLine(item: Item, since?: string): string {
   if (item.sure === 'inferred' && !isClosed(item) && !['open', 'questions'].includes(groupOf[item.kind])) more.push('Not confirmed, the agent concluded it.');
   if (item.valid_to !== null && !isClosed(item)) more.push(`Until ${item.valid_to}.`);
   if (item.contradicts.length > 0) more.push(`Disputed, see ${item.contradicts.join(', ')}.`);
-  if (since !== undefined) more.push(`(unchanged since ${since})`);
+  if (unchanged) more.push(`(unchanged since ${unchanged.at_least ? 'at least ' : ''}${unchanged.since})`);
   return `- [${item.id}] ${[item.text, ...more].join(' ')}`;
 }
 

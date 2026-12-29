@@ -15,8 +15,17 @@ export interface Store {
 export const STORE_FORMAT = 'checkpoint-store/0.1';
 export const STORE_NAME = '.checkpoint';
 
-/** What the making of a store puts into the folder before `store.json` is there. */
-const PARTS = ['HEAD', 'HEAD.lock', 'config', 'config.lock', 'objects', 'refs', 'branches', 'hooks', 'info', 'description', '.gitignore', 'rules.json', 'events.jsonl'];
+/** What the making of a store puts into the folder before `store.json` is there: two folders without a file in them, and these files, whole or empty. */
+const FOLDERS = ['objects', 'refs'];
+const FILES: Record<string, RegExp> = {
+  HEAD: /^ref: /,
+  'HEAD.lock': /^ref: /,
+  config: /^\[core\]/,
+  'config.lock': /^\[core\]/,
+  '.gitignore': /^\*\n$/,
+  'rules.json': /^\{\n {2}"rules": \[\]\n\}\n$/,
+  'events.jsonl': /^$/,
+};
 const isThere = (): CheckpointError => new CheckpointError('EXISTS', 'There is a store already.');
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? '';
 
@@ -32,7 +41,7 @@ export async function initStore(path: string): Promise<Store> {
     // Not a look whether the claim is there: whoever made it may have finished and taken it away since.
     if (codeOf(error) === 'EEXIST' && (error as NodeJS.ErrnoException).path === join(dir, CLAIM)) {
       const { empty } = await waitForOther(dir);
-      if (empty) for (const name of PARTS) rmSync(join(dir, name), { recursive: true, force: true });
+      if (empty && onlyLeftOvers(dir)) for (const name of [...Object.keys(FILES), ...FOLDERS]) rmSync(join(dir, name), { recursive: true, force: true });
     } else if (['EACCES', 'EPERM', 'EROFS'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: there is no right to write in this folder.');
     else if (['EEXIST', 'ENOTDIR'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: a file is in the way of the folder.');
     else throw error;
@@ -49,6 +58,18 @@ export async function initStore(path: string): Promise<Store> {
   }
 }
 
+/** Whether everything in the folder is what a killed `init` leaves behind. Somebody may have used the folder since, also with the same names. */
+function onlyLeftOvers(dir: string): boolean {
+  return readdirSync(dir, { withFileTypes: true }).every((entry) => {
+    const { name } = entry;
+    if (name.startsWith(CLAIM)) return true;
+    if (entry.isDirectory()) return FOLDERS.includes(name) && readdirSync(join(dir, name), { recursive: true, withFileTypes: true }).every((inside) => inside.isDirectory());
+    if (!entry.isFile() || !Object.hasOwn(FILES, name)) return false;
+    const text = readFileSync(join(dir, name), 'utf8');
+    return text === '' || FILES[name]!.test(text);
+  });
+}
+
 /** Whoever was second is told that there is a store when there really is one. When the first one is gone, its work is taken over. */
 async function waitForOther(dir: string): Promise<{ empty: boolean }> {
   for (let tries = 0; tries < 100; tries++) {
@@ -57,7 +78,7 @@ async function waitForOther(dir: string): Promise<{ empty: boolean }> {
     if (taken) return taken;
     await wait(50);
   }
-  throw new CheckpointError('BUSY', 'Another `checkpoint init` began in this folder and did not finish. If none is running, delete what it left there: the folder was empty before.');
+  throw new CheckpointError('BUSY', 'Another `checkpoint init` began in this folder and did not finish. If none is running, delete what it left there: "init.lock", "HEAD", "config", "objects" and "refs".');
 }
 
 async function fillStore(dir: string): Promise<Store> {

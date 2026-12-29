@@ -75,7 +75,7 @@ The day at the top is in [`examples/`](examples): `node examples/load.mjs` puts 
 - [lesson:mail-retry] Three tries need a longer pause each time: without one the mail server blocks us for ten minutes. Why: The server takes quick tries for an attack.
 ```
 
-It says when the words are not those of the person they come from, and marks an open task, a fact or a lesson that nobody touched for more than a week: "(unchanged since 2026-03-02)". The text has room for 8,000 words, and `--words` changes that. When it gets too long, each group keeps a share: first the items with a person's own words, then what changed last. The end names what was left out.
+It says when the words are not those of the person they come from, and marks an open task, a fact or a lesson that nobody touched for more than a week: "(unchanged since 2026-03-02)", or "since at least" when it is more than 50 checkpoints ago. The text has room for 8,000 words, and `--words` changes that. When it gets too long, each group keeps a share: first the items with a person's own words, then what changed last. The end names what was left out.
 
 ## How far an agent may be ahead of you
 

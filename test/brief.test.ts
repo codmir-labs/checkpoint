@@ -131,6 +131,17 @@ test('the brief keeps its limit, never cuts an item in two and leaves no group w
   assert.deepEqual([ids.rules, ids.facts], [['rule:3', 'rule:2', 'rule:1', 'rule:0'], ['fact:7', 'fact:6', 'fact:5', 'fact:4']]);
 });
 
+test('a checkpoint gives the same items at every age, also where the text just fits', async () => {
+  const store = await filled(3);
+  const aged = (words: number, days: number): ReturnType<typeof brief> => brief(store, { words, now: new Date(Date.parse(at(100)) + days * 86_400_000) });
+  const whole = countWords((await aged(8000, 0)).text);
+  for (const words of [whole, whole - 1, whole - 2, whole - 3]) {
+    const [fresh, later] = (await Promise.all([0, 4].map((days) => aged(words, days)))).map(({ omitted, open, facts }) => ({ omitted, open, facts }));
+    assert.deepEqual(later, fresh, String(words));
+    assert.equal(fresh!.omitted.items > 0, words < whole);
+  }
+});
+
 test('a long item does not push its group or another one out', async () => {
   const store = await newStore();
   const long = { text: 'word '.repeat(90).trim(), reason: 'why '.repeat(90).trim(), valid_from: at(90) };
@@ -166,6 +177,11 @@ test('after three weeks every group is in the brief, with the own words of peopl
   // Behind the words of people stands what changed last.
   for (const group of ['decisions', 'facts', 'lessons', 'questions'] as const) assert.deepEqual(made[group], everything[group].slice(0, made[group].length), group);
   assert.ok(made.unchanged.length > 0 && everything.unchanged.length > made.unchanged.length);
+  // The day of an older change is not known, because nobody looks further back than 50 checkpoints.
+  const touched = new Map(drafts.flatMap(({ items }, n) => items.map(({ id }) => [id, timeOf(n).slice(0, 10)] as const)));
+  for (const { id, since, at_least } of everything.unchanged) assert.ok(at_least ? touched.get(id)! <= since : touched.get(id) === since, `${id}: ${touched.get(id)}, and it says ${since}`);
+  assert.deepEqual(new Set(everything.unchanged.map(({ at_least }) => at_least)), new Set([true, false]));
+  assert.match(everything.text, new RegExp(`\\(unchanged since at least ${timeOf(21 * PER_DAY - 50).slice(0, 10)}\\)\n`));
   assert.ok(Object.values(made.omitted.ids).flat().length > 250);
   assert.ok(countWords(made.text.slice(made.text.indexOf('\n- open: '))) <= 0.04 * 8000);
   assert.equal((await brief(store, { now: new Date('2030-01-01T00:00:00Z') })).text.split('\n## ')[2], made.text.split('\n## ')[2]);
