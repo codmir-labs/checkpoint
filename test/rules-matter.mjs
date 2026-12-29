@@ -1,0 +1,173 @@
+// Takes one rule after another out of a copy of the source and looks whether a test turns red.
+// A rule that can go without a red test is not tested. Run it with `npm run test:rules`.
+// `node test/rules-matter.mjs 2/3` looks at the second of three parts, so that several can run side by side.
+import { spawn } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const rules = [
+  { rule: '(nothing taken out)', tests: ['store', 'items', 'form', 'merge', 'filter', 'brief', 'read', 'writing', 'bench', 'record', 'find', 'foreign', 'events', 'own-computer', 'lock', 'spaceless', 'reader', 'bitrate-page'] },
+  { rule: 'A merge tells nothing twice.', file: 'src/unread.ts', old: "new Set(before.flatMap((text) => text.split('\\n')));\n  let fresh = items.split('\\n').filter((line) => line !== '' && !known.has(line));", now: "new Set(before[0]?.split('\\n'));\n  let fresh = items.split('\\n').filter((line) => line !== '' && !known.has(line));\n  parents = parents.slice(0, 1);", tests: ['reader'] },
+  { rule: 'Nor what a side closed some checkpoints ago.', file: 'src/unread.ts', old: 'if (parents.length > 1 && fresh', now: 'if (parents.length > 9 && fresh', tests: ['reader'] },
+  { rule: 'The words are those that unread prints.', file: 'src/unread.ts', old: 'words: countWords(text)', now: 'words: countWords(state)', tests: ['reader'] },
+  { rule: 'Over the limit the exit code is 3.', file: 'src/cli.ts', old: 'return found.wait ? WAIT : 0;', now: 'return found.wait ? 1 : 0;', tests: ['reader'] },
+  { rule: 'A broken reader.json is no yes.', file: 'src/reader.ts', old: "return refuse('is not valid JSON');", now: 'return { seen: [] };', tests: ['reader'] },
+  { rule: 'Nor is one with an unknown field.', file: 'src/reader.ts', old: 'if (Object.keys(value).some((key) => !Object.hasOwn(checks, key)))', now: "for (const key of Object.keys(value)) if (!Object.hasOwn(checks, key)) delete (value as Record<string, unknown>)[key];\n  if (value === null)", tests: ['reader'] },
+  { rule: 'The first limit counts from now on.', file: 'src/bitrate.ts', old: "typeof ahead === 'number' && reader.ahead === undefined;", now: "typeof ahead === 'string' && reader.ahead === undefined;", tests: ['reader'] },
+  { rule: 'And only the first one.', file: 'src/bitrate.ts', old: "typeof ahead === 'number' && reader.ahead === undefined;", now: "typeof ahead === 'number';", tests: ['reader'] },
+  { rule: 'seen goes back only when it is told to.', file: 'src/seen.ts', old: '} else if (read.has(id) &&', now: '} else if (!read.has(id) &&', tests: ['reader'] },
+  { rule: 'How far somebody has read is for them only.', file: 'src/reader.ts', old: 'mode: 0o600', now: 'mode: 0o644', tests: ['reader'] },
+  { rule: 'Of two who say something at the same moment nobody is lost.', file: 'src/reader.ts', old: 'await take(lock);', now: 'await take(`${lock}.${process.hrtime.bigint()}`);', tests: ['reader'] },
+  { rule: 'A pipe that is closed too early changes no answer.', file: 'src/cli.ts', old: '(process.exitCode ?? 0)', now: '0', tests: ['reader'] },
+  { rule: 'And wrong use stays wrong use.', file: 'src/cli.ts', old: "process.stderr.on('error', () => process.exit(process.exitCode ?? 1));", now: '', tests: ['reader'] },
+  { rule: 'A merge says which side was taken.', file: 'src/merge.ts', old: 'lines: tellSettled(settled,', now: 'lines: tellSettled(settled.slice(99),', tests: ['reader', 'merge'] },
+  { rule: 'And that line goes through the filter.', file: 'src/merge.ts', old: '.map((line) => filter.line(line, NO_LINE)),', now: '.map((line) => (filter ? line : NO_LINE)),', tests: ['merge'] },
+  { rule: 'In the example loop a no is no yes.', file: 'examples/loop.mjs', old: ' && !has(`decision:not-${id}`)', now: '', tests: ['bitrate-page'] },
+  { rule: 'It closes no goal of other work.', file: 'examples/loop.mjs', old: 'if (!items.some(({ id }) => id === GOAL))', now: 'if (!items)', tests: ['bitrate-page'] },
+  { rule: 'And after a stop its work goes back to the last checkpoint.', file: 'examples/loop.mjs', old: '  await bringBack(store);\n', now: '', tests: ['bitrate-page'] },
+  { rule: 'git gets nothing from a place that a store names.', file: 'src/git/run.ts', old: "GIT_NO_LAZY_FETCH: '1',\n    GIT_ALLOW_PROTOCOL: '',", now: '', tests: ['foreign'] },
+  { rule: 'A store cannot switch on the check of signatures.', file: 'src/git/run.ts', old: "'log.showSignature=false',", now: '', tests: ['foreign'] },
+  { rule: 'What was saved is on the disk.', file: 'src/git/run.ts', old: "'core.fsync=committed,loose-object,reference',", now: '', tests: ['foreign'] },
+  { rule: 'A link in a store is refused.', file: 'src/git/store.ts', old: 'if (about?.isSymbolicLink())', now: 'if (about?.isFIFO())', tests: ['foreign'] },
+  { rule: 'The config of a store cannot name hooks.', file: 'src/git/store.ts', old: "if (about && name.startsWith('config')", now: "if (about && name.startsWith('other')", tests: ['foreign'] },
+  { rule: 'A quote stays with the one who said it.', file: 'src/items/lay.ts', old: 'item.who = old.who;', now: 'item.who ||= old.who;', tests: ['items'] },
+  { rule: 'An old list does not bring back what was taken back.', file: 'src/items/lay.ts', old: "if (last.status === 'taken_back') still", now: "if (last.status === 'dropped') still", tests: ['items'] },
+  { rule: 'Nor does it some checkpoints later.', file: 'src/save.ts', old: '{ ended, whole:', now: '{ ended: ended.slice(99), whole:', tests: ['items'] },
+  { rule: 'A merge finds what a side brought and closed.', file: 'src/merge.ts', old: '!present.has(id) && !base.has(id)', now: '!present.has(id) && !id', tests: ['merge'] },
+  { rule: 'After a merge the words of the other side are not the last ones.', file: 'src/find/items.ts', old: 'if (parents.length > 1) settle', now: 'if (parents.length > 2) settle', tests: ['find'] },
+  { rule: 'The lines of an event go through the filter.', file: 'src/events.ts', old: 'filter.line(line, NO_LINE)', now: '(filter ? line : NO_LINE)', tests: ['events'] },
+  { rule: 'blame prints no item that does not keep the form.', file: 'src/blame.ts', old: 'const now = shownItem(line);', now: 'const now = JSON.parse(line) as Item;', tests: ['foreign'] },
+  { rule: 'The brief prints no item that does not keep the form.', file: 'src/brief.ts', old: 'shownItem(item)', now: 'item', tests: ['foreign'] },
+  { rule: 'A word in a script without spaces is found inside a text.', file: 'src/filter/rules.ts', old: "first ? ''", now: "!word ? ''", tests: ['filter'] },
+  { rule: 'And also when it ends inside one.', file: 'src/filter/rules.ts', old: "last ? ''", now: "!word ? ''", tests: ['filter'] },
+  { rule: 'A name is found right beside such letters.', file: 'src/filter/rules.ts', old: '(?!${CLOSE})[', now: '[', tests: ['filter'] },
+  { rule: 'Such letters match with and without a space between them.', file: 'src/filter/rules.ts', old: ".replace(nextToClose, '[\\\\s_-]*')", now: ".replace(nextToClose, '')", tests: ['filter'] },
+  { rule: 'A sentence ends at a full stop without a space, too.', file: 'src/filter/filter.ts', old: '|[。！？]', now: '', tests: ['filter'] },
+  { rule: 'What was taken back on a merged branch stays so.', file: 'src/items/ended.ts', old: '...(await walk())', now: '', tests: ['items'] },
+  { rule: 'What the own line says about it counts first.', file: 'src/items/ended.ts', old: "...(await walk('--first-parent')), ", now: '', tests: ['items'] },
+  { rule: 'A record without spaces is cut by its letters.', file: 'examples/own-computer/write.mjs', old: 'const more = countWords(writeRow(row));', now: 'const more = writeRow(row).split(/\\s+/).length;', tests: ['own-computer'] },
+  { rule: 'The writer does not read thoughts.', file: 'examples/own-computer/write.mjs', old: "kind !== 'thought'", now: "kind !== 'thinking'", tests: ['own-computer'] },
+  { rule: 'A password in a sentence is found.', file: 'src/filter/shapes.ts', old: '${forWhat}?', now: '', tests: ['filter'] },
+  { rule: 'A plain word after "is" is no password.', file: 'src/filter/shapes.ts', old: '(?!${plainWord})', now: '', tests: ['filter'] },
+  { rule: 'A quote under the name of another is a fault.', file: 'examples/own-computer/check.mjs', old: 'if (speakers.length > 0 &&', now: 'if (speakers.length > 99 &&', tests: ['own-computer'] },
+  { rule: 'Only an address on this computer is taken.', file: 'examples/own-computer/ask.mjs', old: 'if (!isHere) throw', now: 'if (!url) throw', tests: ['own-computer'] },
+  { rule: 'A redirect is not followed and saves nothing.', file: 'examples/own-computer/ask.mjs', old: "reject(new Hopeless('The address sends on", now: "resolve(send(answer.headers.location, '', body)); else if (!answer) reject(new Hopeless('The address sends on", tests: ['own-computer'] },
+  { rule: 'No proxy gets the record.', file: 'examples/own-computer/ask.mjs', old: 'agent: new Agent()', now: 'agent: undefined', tests: ['own-computer'] },
+  { rule: 'A piece without notes saves nothing.', file: 'examples/own-computer/write.mjs', old: 'throw new Error(`${name} has no notes after a second try: ${why}`);', now: 'return [];', tests: ['own-computer'] },
+  { rule: 'A model that was stopped because of its length saves nothing.', file: 'examples/own-computer/ask.mjs', old: "choice?.finish_reason === 'length'", now: "choice?.finish_reason === 'long'", tests: ['own-computer'] },
+  { rule: 'A prompt that the server cut saves nothing.', file: 'examples/own-computer/ask.mjs', old: 'usage.prompt_tokens < words', now: 'usage.prompt_tokens < 0', tests: ['own-computer'] },
+  { rule: 'What fails twice is not saved.', file: 'examples/own-computer/check.mjs', old: 'itemFaults(item, answer.items.slice(0, index)).length === 0', now: 'index >= 0', tests: ['own-computer'] },
+  { rule: 'Six rows stand in two pieces.', file: 'examples/own-computer/write.mjs', old: 'SHARED = 6', now: 'SHARED = 5', tests: ['own-computer'] },
+  { rule: 'A record is in no commit and in no clone.', file: 'src/save.ts', old: 'state: writeState(draft.state),', now: "state: writeState([draft.state, ...(record?.rows ?? []).map(({ text }) => text)].join(' ')),", tests: ['record'] },
+  { rule: 'A record is for its owner only.', file: 'src/record/files.ts', old: 'mode: 0o600', now: 'mode: 0o644', tests: ['record'] },
+  { rule: 'The filter stands in front of the rows.', file: 'src/save.ts', old: 'cleanRows(filter, readRecord(options.record))', now: 'cleanRows({ hit: () => null }, readRecord(options.record))', tests: ['record'] },
+  { rule: 'A record that does not keep the form saves nothing.', file: 'src/record/rows.ts', old: 'if (found) refuse(found);', now: 'if (found) return;', tests: ['record'] },
+  { rule: 'A record without a checkpoint is a fault.', file: 'src/verify.ts', old: 'id === name || !ids.has(id)', now: 'id === name', tests: ['record'] },
+  { rule: 'What is found goes through the filter once more.', file: 'src/find.ts', old: 'cleanRows(makeFilter(rules), rows)', now: 'cleanRows({ hit: () => null }, rows)', tests: ['find'] },
+  { rule: 'Control characters never reach a terminal.', file: 'src/find.ts', old: "rows.some((row) => rowFault(row, 'A row'))", now: "rows.some((row) => rowFault(row, 'A row') === '')", tests: ['find'] },
+  { rule: 'The places in a record overlap.', file: 'src/find.ts', old: 'STEP = 3', now: 'STEP = 5', tests: ['find'] },
+  { rule: 'Numbers and names stay whole.', file: 'src/find/words.ts', old: 'if (/\\p{N}/u.test(piece)) return [piece];', now: '', tests: ['find'] },
+  { rule: 'An item is found at its last words.', file: 'src/find/items.ts', old: 'last.set(item.id,', now: 'if (!last.has(item.id)) last.set(item.id,', tests: ['find'] },
+  { rule: 'A branch moves only from where the writer saw it.', file: 'src/git/refs.ts', old: ', to, from ?? NOTHING]', now: ', to]', tests: ['store'] },
+  { rule: 'A closed item is gone from the next checkpoint.', file: 'src/items/lay.ts', old: 'parent.filter((item) => !isClosed(item)).map', now: 'parent.map', tests: ['store'] },
+  { rule: "The user's own git settings do not get through.", file: 'src/git/run.ts', old: "GIT_CONFIG_GLOBAL: devNull,", now: "GIT_CONFIG_GLOBAL: process.env['GIT_CONFIG_GLOBAL'] ?? devNull,", tests: ['store'] },
+  { rule: 'An unknown field is an error.', file: 'src/form/schema.ts', old: 'Object.hasOwn(known, key) ? null :', now: 'Object.hasOwn(known, key) || key ? null :', tests: ['form'] },
+  { rule: 'Only what is true holds.', file: 'src/items/lay.ts', old: "if (!LASTING.has(kind) && status === 'holds')", now: "if (LASTING.has(kind) && status === 'holds' && !kind)", tests: ['items'] },
+  { rule: 'What is true is never open or done.', file: 'src/items/lay.ts', old: "(status === 'open' || status === 'done')) return 'holds'", now: "(status === 'open' || status === 'done')) return status", tests: ['items'] },
+  { rule: 'Only save sets superseded.', file: 'src/items/lay.ts', old: "old?.status !== 'superseded'", now: "old === null", tests: ['items'] },
+  { rule: 'Who changes the words of another is named.', file: 'src/items/lay.ts', old: 'old && rewords(part, old) ? agent', now: 'old && !rewords(part, old) && !old ? agent', tests: ['items'] },
+  { rule: 'A draft cannot say who changed the words.', file: 'src/items/lay.ts', old: ': base.changed_by);', now: ': item.changed_by);', tests: ['items'] },
+  { rule: 'The brief says that the words are not those of the person.', file: 'src/brief.ts', old: 'if (item.changed_by !== null)', now: 'if (item.changed_by === item.who)', tests: ['items'] },
+  { rule: 'The lines for people go through the filter.', file: 'src/filter/filter.ts', old: "result['lines'] = lines(result['lines'])", now: "result['lines'] = result['lines'].slice() ?? lines([])", tests: ['filter'] },
+  { rule: 'A draft must have a state.', file: 'schema/draft-0.1.schema.json', old: '"required": ["envelope", "state", "items"],', now: '"required": ["envelope", "items"],', tests: ['form'] },
+  { rule: 'Changed on both sides in different ways is a conflict.', file: 'src/items/merge.ts', old: "const choice = resolve?.(conflict);", now: "const choice = resolve?.(conflict) ?? 'ours';", tests: ['merge'] },
+  { rule: 'The filter runs before the form is checked.', file: 'src/save.ts', old: 'tidy(filter.draft(raw))', now: '(checkDraft(raw), tidy(filter.draft(raw)))', tests: ['filter'] },
+  { rule: "The owner's words are taken out.", file: 'src/filter/filter.ts', old: "? 'rules' : null;", now: '? null : null;', tests: ['filter'] },
+  { rule: 'The brief keeps its number of words.', file: 'src/brief.ts', old: 'countWords(made.text) <= words;', now: 'countWords(made.text) <= words + 20;', tests: ['brief'] },
+  { rule: 'The brief says why, also for what is not closed.', file: 'src/brief.ts', old: 'if (item.reason !== null) more', now: 'if (isClosed(item) && item.reason !== null) more', tests: ['brief'] },
+  { rule: 'The brief looks back over 50 checkpoints.', file: 'src/brief.ts', old: 'LOOK_BACK = 50', now: 'LOOK_BACK = 20', tests: ['brief'] },
+  { rule: 'The brief names what was superseded.', file: 'src/brief.ts', old: 'isClosed(item) && !holds.has', now: "isClosed(item) && item.status !== 'superseded' && !holds.has", tests: ['items'] },
+  { rule: 'The brief has room for 8,000 words.', file: 'src/brief.ts', old: 'WORDS = 8000', now: 'WORDS = 1500', tests: ['brief'] },
+  { rule: 'The tokens of a message count once.', file: 'src/read/claude-code.ts', old: 'tokens.set(id, larger', now: 'tokens.set(`${id} ${bookmark.byte}`, larger', tests: ['read'] },
+  { rule: 'Only the kind "human" is a person.', file: 'src/read/claude-code.ts', old: "=== 'human' ? 'person' : 'note'", now: "!== 'peer' ? 'person' : 'note'", tests: ['read'] },
+  { rule: 'What a schedule sends is a note.', file: 'src/read/claude-code.ts', old: 'isGiven(line.scheduledTaskId) || isGiven(line.wakeupSource) || ', now: '', tests: ['read'] },
+  { rule: 'In older chats the beginning of the text tells a note.', file: 'src/read/claude-code.ts', old: "text.startsWith(begin)) ? 'note'", now: "text.startsWith(begin)) ? 'person'", tests: ['read'] },
+  { rule: 'The result of a tool is neither a turn nor a note.', file: 'src/read/claude-code.ts', old: ' || isGiven(line.toolUseResult)', now: '', tests: ['read'] },
+  { rule: '--no-reports leaves the texts out.', file: 'src/read/claude-code.ts', old: 'options.reports === false ? null', now: 'options.reports === null ? null', tests: ['read'] },
+  { rule: 'A measurement always has the side without a text.', file: 'bench/handover.mjs', old: ", 'No text at all': null }", now: ' }', tests: ['bench'] },
+  { rule: 'The grader is not told where an answer came from.', file: 'bench/handover.mjs', old: 'grading(item, given)', now: 'grading(item, `${given}\\nThe notes were a checkpoint.`)', tests: ['bench'] },
+  { rule: 'An answer that is missing stops the measurement.', file: 'bench/handover.mjs', old: 'code === 0 && out.trim() ?', now: 'code === 0 ?', tests: ['bench'] },
+  { rule: 'The history shows when the work was.', file: 'src/cli/print.ts', old: '${day(e.happened.to)}', now: '${day(e.recorded)}', tests: ['store'] },
+  { rule: 'It says when something was written down much later.', file: 'src/history.ts', old: '> HOUR', now: '> 24 * HOUR', tests: ['store'] },
+  { rule: 'Who gives a taken-back item again is told.', file: 'src/items/lay.ts', old: 'still.still_taken_back.push(item.id);', now: 'still.still_taken_back.push();', tests: ['items'] },
+  { rule: 'An old whole list does not undo a replacement.', file: 'src/items/lay.ts', old: "last.status === 'superseded' && (whole", now: "last.status === 'dropped' && (whole", tests: ['items'] },
+  { rule: 'What is said on purpose brings a replaced item back.', file: 'src/items/lay.ts', old: '(whole || part.status === undefined)', now: '(whole || true)', tests: ['items'] },
+  { rule: 'Letters without spaces count for the length.', file: 'src/form/check.ts', old: 'words + Math.ceil(letters / 2)', now: 'words + Math.ceil(letters / 2000)', tests: ['spaceless'] },
+  { rule: 'In a script without spaces a pair of letters is a word.', file: 'src/find/words.ts', old: 'if (index > 0) words.push', now: 'if (index < 0) words.push', tests: ['spaceless'] },
+  { rule: 'A single letter of a longer word comes second.', file: 'src/find.ts', old: 'const weak = onlyLetters(words);', now: 'const weak = onlyLetters([]);', tests: ['spaceless'] },
+  { rule: 'find says the same as the brief when both sides ended an item.', file: 'src/find/items.ts', old: 'if (ours !== undefined && ours !== theirs', now: 'if (ours !== undefined && ours === theirs', tests: ['find'] },
+  { rule: 'Of two that make a store only one writes it.', file: 'src/git/store.ts', old: "{ flag: 'wx' }", now: "{ flag: 'w' }", tests: ['store'] },
+  { rule: 'The record stands before the branch moves.', file: 'src/commit.ts', old: 'beside?.before(id);', now: '', tests: ['record'] },
+  { rule: 'A record without a branch behind it goes again.', file: 'src/commit.ts', old: '&& !(await isReached(store, id))) beside.missed(id);', now: '&& !(await isReached(store, id))) seen = tip;', tests: ['record'] },
+  { rule: 'An event is never glued to half a line.', file: 'src/events.ts', old: 'return end[0] === 10;', now: 'return end[0] !== 0;', tests: ['events'] },
+  { rule: 'An id beside the word token is still a key.', file: 'src/filter/shapes.ts', old: String.raw`\bcommits?:?\s+`, now: String.raw`(?:\bcommits?:?\s+)?`, tests: ['filter'] },
+  { rule: 'An accent does not hide a word.', file: 'src/find/words.ts', old: "given.normalize('NFKC')", now: 'given', tests: ['find'] },
+  { rule: 'A lock that stays is named.', file: 'src/git/refs.ts', old: 'if (lock !== undefined) return', now: "if (lock === '') return", tests: ['lock'] },
+  { rule: 'A store with an old lock is not called whole.', file: 'src/verify.ts', old: 'problems.push(...lookForLocks(store));', now: 'lookForLocks(store);', tests: ['lock'] },
+  { rule: 'What git says about the rights is passed on.', file: 'src/commit.ts', old: 'fault = found;', now: "fault = { why: 'moved on' } as NotMoved;", tests: ['lock'] },
+  { rule: 'A bookmark in a file that was cut is refused.', file: 'src/read/claude-code.ts', old: 'if (from) checkBookmark(file, size, from);', now: 'if (!file) checkBookmark(file, size, from!);', tests: ['read'] },
+];
+
+function run(program, args, cwd) {
+  return new Promise((resolve) => {
+    const child = spawn(program, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.on('data', (chunk) => (out += chunk));
+    child.on('close', (code) => resolve({ code, out }));
+  });
+}
+
+async function look({ rule, file, old, now, tests }) {
+  const copy = mkdtempSync(join(tmpdir(), 'checkpoint-rule-'));
+  try {
+    for (const part of ['src', 'test', 'schema', 'docs', 'bench', 'examples', 'package.json', 'tsconfig.json']) cpSync(join(root, part), join(copy, part), { recursive: true });
+    symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'));
+    if (file) {
+      const text = readFileSync(join(copy, file), 'utf8');
+      if (text.split(old).length !== 2) return { rule, result: 'the place in the source was not found', good: false };
+      writeFileSync(join(copy, file), text.replace(old, () => now));
+    }
+    // What the compiler alone would refuse proves nothing about the tests.
+    const built = await run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'test', '--noUnusedLocals', 'false', '--noUnusedParameters', 'false'], copy);
+    if (built.code !== 0) return { rule, result: 'does not compile', good: false, out: built.out };
+    cpSync(join(copy, 'schema'), join(copy, 'build/schema'), { recursive: true });
+    symlinkSync(join(copy, 'build/src'), join(copy, 'dist'));
+    const { code, out } = await run(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...tests.map((name) => `build/test/${name}.test.js`)], copy);
+    // A test that the system stopped, for example for want of memory, says nothing about the rule.
+    if (/SIGKILL|SIGTERM/.test(out)) return { rule, result: 'stopped', good: false, out };
+    const red = code !== 0;
+    return { rule, result: red ? 'red' : 'green', good: red === Boolean(file), out };
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+const [part, parts] = (process.argv[2] ?? '1/1').split('/').map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error('A part is given as 2/3.');
+const waiting = rules.filter((_, index) => index % parts === part - 1);
+let bad = 0;
+// Three at a time: each one starts many git processes of its own.
+await Promise.all(
+  Array.from({ length: 3 }, async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const { rule, result, good, out } = await look(next);
+      if (!good) bad++;
+      console.log(`${good ? 'ok ' : 'BAD'}  ${result.padEnd(5)}  ${rule}`);
+      if (!good && out) console.log(out.split('\n').filter((line) => /not ok|error/i.test(line)).slice(0, 12).join('\n'));
+    }
+  }),
+);
+process.exitCode = bad === 0 ? 0 : 1;

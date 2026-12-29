@@ -1,0 +1,107 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { CheckpointError } from '../errors.ts';
+import { git } from './run.ts';
+
+export interface Store {
+  dir: string;
+  /** Names the store in events. It says nothing about the computer. */
+  id: string;
+}
+
+export const STORE_FORMAT = 'checkpoint-store/0.1';
+export const STORE_NAME = '.checkpoint';
+
+const CLAIM = 'init.lock';
+const isThere = (): CheckpointError => new CheckpointError('EXISTS', 'There is a store already.');
+const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? '';
+
+/** Makes an empty store in a folder that is empty or not there yet. Of several at the same moment one makes it. */
+export async function initStore(path: string): Promise<Store> {
+  const dir = resolve(path);
+  const claim = join(dir, CLAIM);
+  try {
+    if (existsSync(join(dir, 'store.json'))) throw isThere();
+    mkdirSync(dir, { recursive: true });
+    // Only one can make this file, and only the one who made it writes the others.
+    writeFileSync(claim, '', { flag: 'wx' });
+  } catch (error) {
+    // Not a look whether the claim is there: whoever made it may have finished and taken it away since.
+    if (codeOf(error) === 'EEXIST' && (error as NodeJS.ErrnoException).path === claim) return waitForOther(dir);
+    if (['EACCES', 'EPERM', 'EROFS'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: there is no right to write in this folder.');
+    if (['EEXIST', 'ENOTDIR'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: a file is in the way of the folder.');
+    throw error;
+  }
+  try {
+    // Somebody may have finished between our look and our claim.
+    if (existsSync(join(dir, 'store.json'))) throw isThere();
+    if (readdirSync(dir).length > 1) throw new CheckpointError('EXISTS', 'The folder for the store is not empty.');
+    return await fillStore(dir);
+  } finally {
+    rmSync(claim, { force: true });
+  }
+}
+
+/** Whoever was second is told that there is a store when there really is one. */
+async function waitForOther(dir: string): Promise<never> {
+  for (let tries = 0; tries < 100; tries++) {
+    if (existsSync(join(dir, 'store.json'))) throw isThere();
+    await wait(50);
+  }
+  throw new CheckpointError('BUSY', 'Another `checkpoint init` began in this folder and did not finish. If none is running, delete what it left there: the folder was empty before.');
+}
+
+async function fillStore(dir: string): Promise<Store> {
+  await git(dir, ['init', '--quiet', '--bare', '--template=', '--initial-branch=main', '--object-format=sha1', '--ref-format=files']);
+  // The store often lies inside a code repository. This keeps it out of that repository's status.
+  writeFileSync(join(dir, '.gitignore'), '*\n');
+  writeFileSync(join(dir, 'rules.json'), '{\n  "rules": []\n}\n', { mode: 0o600 });
+  writeFileSync(join(dir, 'events.jsonl'), '');
+  const store = { dir, id: randomUUID() };
+  writeFileSync(join(dir, 'store.json'), `${JSON.stringify({ format: STORE_FORMAT, id: store.id })}\n`);
+  return store;
+}
+
+export function openStore(path: string): Store {
+  const dir = resolve(path);
+  let text: string;
+  try {
+    text = readFileSync(join(dir, 'store.json'), 'utf8');
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(codeOf(error))) throw new CheckpointError('STORE', 'There is no store here. `checkpoint init` makes one.');
+    throw new CheckpointError('STORE', 'The store cannot be opened: its file store.json cannot be read. Look at the rights of the file and of its folder.');
+  }
+  let about: { format?: unknown; id?: unknown } | null;
+  try {
+    about = JSON.parse(text) as typeof about;
+  } catch {
+    throw new CheckpointError('STORE', 'The store cannot be opened: its file store.json is not valid JSON.');
+  }
+  if (about?.format !== STORE_FORMAT || typeof about.id !== 'string') {
+    throw new CheckpointError('STORE', `The store does not have the form ${STORE_FORMAT}. A newer Checkpoint may be needed.`);
+  }
+  checkFiles(dir);
+  return { dir, id: about.id };
+}
+
+/** A store can come from another computer. It must not lead our writing to another place, nor git to another program. */
+function checkFiles(dir: string): void {
+  for (const name of ['events.jsonl', 'records', 'rules.json', 'reader.json', 'config', 'config.worktree']) {
+    const about = lstatSync(join(dir, name), { throwIfNoEntry: false });
+    if (about?.isSymbolicLink()) throw new CheckpointError('STORE', `"${name}" in the store is a link, and that is not allowed.`);
+    // Newer versions of git take hooks from the config too. They have names, so no setting of ours can switch them all off.
+    if (about && name.startsWith('config') && /\[(?:hook|include|includeif)[\s."\]]/iu.test(readFileSync(join(dir, name), 'utf8'))) {
+      throw new CheckpointError('STORE', `"${name}" in the store has a section "hook" or "include", and that is not allowed.`);
+    }
+  }
+}
+
+/** Looks for `.checkpoint` in a folder and in all folders above it. */
+export function findStore(from: string): string | null {
+  for (let dir = resolve(from); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, STORE_NAME, 'store.json'))) return join(dir, STORE_NAME);
+    if (dirname(dir) === dir) return null;
+  }
+}

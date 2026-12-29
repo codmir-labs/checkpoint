@@ -1,0 +1,78 @@
+import { CheckpointError } from '../errors.ts';
+import type { Counts, Content, Checkpoint } from '../form/types.ts';
+import { writeFiles } from '../form/write.ts';
+import { writeMessage } from '../form/message.ts';
+import { readCheckpoint, readItems } from '../form/read.ts';
+import type { Item } from '../form/types.ts';
+import { git, gitText } from './run.ts';
+import type { Store } from './store.ts';
+
+export interface Blob {
+  id: string;
+  type: string;
+  text: string;
+}
+
+/** Reads many objects with one git process. What is missing comes back as null. */
+export async function readObjects(store: Store, names: string[]): Promise<(Blob | null)[]> {
+  if (names.length === 0) return [];
+  const out = await git(store.dir, ['cat-file', '--batch'], `${names.join('\n')}\n`);
+  const found: (Blob | null)[] = [];
+  let at = 0;
+  while (at < out.length) {
+    const end = out.indexOf(10, at);
+    const head = out.toString('utf8', at, end);
+    const parts = /^([0-9a-f]+) (\w+) (\d+)$/.exec(head);
+    at = end + 1;
+    if (!parts) {
+      found.push(null);
+      continue;
+    }
+    const size = Number(parts[3]);
+    found.push({ id: parts[1]!, type: parts[2]!, text: out.toString('utf8', at, at + size) });
+    at += size + 1;
+  }
+  if (found.length !== names.length) throw new CheckpointError('GIT', 'git gave another number of objects than was asked for.');
+  return found;
+}
+
+/** The same in portions, so that a long history does not have to fit into memory. */
+export async function* readMany(store: Store, names: string[], portion = 500): AsyncGenerator<Blob | null> {
+  for (let at = 0; at < names.length; at += portion) yield* await readObjects(store, names.slice(at, at + portion));
+}
+
+export async function loadCheckpoint(store: Store, id: string): Promise<Checkpoint> {
+  const [envelope, state, items] = await readObjects(store, [`${id}:checkpoint.json`, `${id}:state.md`, `${id}:items.jsonl`]);
+  if (!envelope || !state || !items) throw new CheckpointError('FORM', 'This commit is not a checkpoint: one of its three files is missing.');
+  return readCheckpoint(id, { envelope: envelope.text, state: state.text, items: items.text });
+}
+
+export async function loadItems(store: Store, id: string | null): Promise<Item[]> {
+  if (id === null) return [];
+  const [blob] = await readObjects(store, [`${id}:items.jsonl`]);
+  if (!blob) throw new CheckpointError('FORM', 'This commit is not a checkpoint: it has no items.jsonl.');
+  return readItems(blob.text);
+}
+
+/** git cuts these letters out of names and refuses a name that has nothing else. */
+function gitName(name: string): string {
+  return name.replace(/[<>]/g, '').replace(/^[\s.,:;"'\\]+|[\s.,:;"'\\]+$/g, '') || 'agent';
+}
+
+/** Writes the three files, the tree and the commit. No branch points at it yet. */
+export async function writeCommit(store: Store, content: Content, counts: Counts): Promise<string> {
+  const { envelope } = content;
+  const files = Object.entries(writeFiles(content));
+  const blobs = await Promise.all(files.map(([, text]) => gitText(store.dir, ['hash-object', '-w', '--stdin'], text)));
+  const tree = await gitText(store.dir, ['mktree'], files.map(([name], index) => `100644 blob ${blobs[index]}\t${name}\n`).join(''));
+  const parents = envelope.parents.flatMap((parent) => ['-p', parent]);
+  const seconds = (time: string): string => `@${Math.floor(Date.parse(time) / 1000)} +0000`;
+  return gitText(store.dir, ['commit-tree', tree, ...parents], writeMessage(envelope, counts), {
+    GIT_AUTHOR_NAME: gitName(envelope.agent.name),
+    GIT_AUTHOR_EMAIL: 'agent@checkpoint.invalid',
+    GIT_AUTHOR_DATE: seconds(envelope.happened.to),
+    GIT_COMMITTER_NAME: 'checkpoint',
+    GIT_COMMITTER_EMAIL: 'checkpoint@checkpoint.invalid',
+    GIT_COMMITTER_DATE: seconds(envelope.recorded),
+  });
+}

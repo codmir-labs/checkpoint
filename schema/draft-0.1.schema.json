@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:checkpoint:draft-schema:0.1",
+  "title": "Draft of a checkpoint 0.1",
+  "description": "What `checkpoint save` takes. docs/FORMAT.md says what the fields mean and has the rules that a schema cannot say. The part `written` is for a model that writes with the prompt in docs/WRITING.md.",
+  "$ref": "#/$defs/draft",
+  "$defs": {
+    "line": {
+      "description": "One line of text without control characters or characters that turn the direction of writing.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!\\s)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]*(?<!\\s)$"
+    },
+    "lineOrNull": {
+      "description": "The same, or null.",
+      "type": ["string", "null"],
+      "minLength": 1,
+      "pattern": "^(?!\\s)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]*(?<!\\s)$"
+    },
+    "time": {
+      "description": "A moment in UTC, for example 2026-01-31T09:30:00Z.",
+      "type": "string",
+      "pattern": "^(19[7-9]\\d|2\\d{3})-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$"
+    },
+    "dayOrTime": {
+      "description": "A day or a moment in UTC.",
+      "type": "string",
+      "pattern": "^(19[7-9]\\d|2\\d{3})-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z)?$"
+    },
+    "dayOrTimeOrNull": {
+      "type": ["string", "null"],
+      "pattern": "^(19[7-9]\\d|2\\d{3})-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z)?$"
+    },
+    "count": { "type": "integer", "minimum": 0 },
+    "format": { "type": "string", "const": "checkpoint/0.1" },
+    "title": { "$ref": "#/$defs/line", "maxLength": 100 },
+    "lines": {
+      "description": "For people who read about the checkpoint, for example in a chat, and never open it.",
+      "type": "array",
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/line", "maxLength": 150 }
+    },
+    "branch": {
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
+    },
+    "session": { "$ref": "#/$defs/lineOrNull", "maxLength": 200 },
+    "happened": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/time" },
+        "to": { "$ref": "#/$defs/time" }
+      }
+    },
+    "timeSpent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "worked_ms": { "$ref": "#/$defs/count" },
+        "waited_ms": { "$ref": "#/$defs/count" }
+      }
+    },
+    "use": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "turns": { "$ref": "#/$defs/count" },
+        "input_tokens": { "$ref": "#/$defs/count" },
+        "output_tokens": { "$ref": "#/$defs/count" },
+        "cached_tokens": { "$ref": "#/$defs/count" }
+      }
+    },
+    "source": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["kind", "session", "from", "to"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/line", "maxLength": 100 },
+        "session": { "$ref": "#/$defs/lineOrNull", "maxLength": 200 },
+        "from": { "$ref": "#/$defs/lineOrNull", "maxLength": 200 },
+        "to": { "$ref": "#/$defs/lineOrNull", "maxLength": 200 }
+      }
+    },
+    "id": {
+      "description": "The kind, a colon, and a name that stays the same from checkpoint to checkpoint.",
+      "type": "string",
+      "maxLength": 120,
+      "pattern": "^(goal|task|decision|question|fact|rule|lesson):[A-Za-z0-9][A-Za-z0-9._:~+/-]*$"
+    },
+    "ids": { "type": "array", "uniqueItems": true, "maxItems": 50, "items": { "$ref": "#/$defs/id" } },
+    "kind": { "type": "string", "enum": ["goal", "task", "decision", "question", "fact", "rule", "lesson"] },
+    "status": { "type": "string", "enum": ["open", "holds", "done", "dropped", "superseded", "taken_back"] },
+    "sure": { "type": "string", "enum": ["said", "done", "inferred"] },
+    "places": { "type": "array", "uniqueItems": true, "maxItems": 50, "items": { "$ref": "#/$defs/line", "maxLength": 300 } },
+    "draftItem": {
+      "description": "An item in a draft. What is left out comes from the parent's item with the same id, or from the defaults.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "text": { "$ref": "#/$defs/line", "maxLength": 500 },
+        "status": { "$ref": "#/$defs/status" },
+        "who": { "$ref": "#/$defs/line", "maxLength": 100 },
+        "changed_by": { "$ref": "#/$defs/lineOrNull", "maxLength": 100 },
+        "quote": { "$ref": "#/$defs/lineOrNull", "maxLength": 1000 },
+        "valid_from": { "$ref": "#/$defs/dayOrTime" },
+        "valid_to": { "$ref": "#/$defs/dayOrTimeOrNull" },
+        "supersedes": { "$ref": "#/$defs/ids" },
+        "contradicts": { "$ref": "#/$defs/ids" },
+        "source": { "$ref": "#/$defs/places" },
+        "sure": { "$ref": "#/$defs/sure" },
+        "reason": { "$ref": "#/$defs/lineOrNull", "maxLength": 500 }
+      }
+    },
+    "draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["envelope", "state", "items"],
+      "properties": {
+        "envelope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "agent"],
+          "properties": {
+            "format": { "$ref": "#/$defs/format" },
+            "title": { "$ref": "#/$defs/title" },
+            "lines": { "$ref": "#/$defs/lines" },
+            "branch": { "$ref": "#/$defs/branch" },
+            "agent": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": { "$ref": "#/$defs/line", "maxLength": 100 },
+                "model": { "$ref": "#/$defs/lineOrNull", "maxLength": 100 }
+              }
+            },
+            "session": { "$ref": "#/$defs/session" },
+            "happened": { "$ref": "#/$defs/happened" },
+            "recorded": { "$ref": "#/$defs/time" },
+            "time": { "$ref": "#/$defs/timeSpent" },
+            "use": { "$ref": "#/$defs/use" },
+            "source": { "$ref": "#/$defs/source" }
+          }
+        },
+        "state": { "type": "string" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/draftItem" } }
+      }
+    },
+    "written": {
+      "description": "What a model gives back for the prompt in docs/WRITING.md. It needs no other part of this file. Code checks it and turns it into a draft: `title` goes into the envelope, and the places of the `rows` become `source`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "state", "items"],
+      "properties": {
+        "title": { "type": "string", "description": "What came out of this stretch, in one line of at most 90 letters." },
+        "state": { "type": "string", "description": "How things stand at the end, at most 450 words, under the headings Where it stands, Next, Waits for, Watch out." },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "text", "status", "who", "quote", "rows", "sure", "reason", "supersedes"],
+            "properties": {
+              "id": { "type": "string", "description": "<kind>:<name>, for example task:invite-mails. The same matter keeps its id." },
+              "kind": { "type": "string", "enum": ["goal", "task", "decision", "question", "fact", "rule", "lesson"] },
+              "text": { "type": "string", "description": "One or two full sentences, at most 420 letters." },
+              "status": { "type": "string", "enum": ["open", "holds", "done", "dropped", "taken_back"] },
+              "who": { "type": "string", "description": "Who said, decided or did it." },
+              "quote": { "type": ["string", "null"], "description": "A person's own words, letter for letter, at most 300 letters." },
+              "rows": { "type": "array", "items": { "type": "integer" }, "description": "The numbers of one to four rows that prove it. Not a part of the form: it becomes `source`." },
+              "sure": { "type": "string", "enum": ["said", "done", "inferred"] },
+              "reason": { "type": ["string", "null"], "description": "Why, at most 300 letters. Null only when the record gives no reason." },
+              "supersedes": { "type": "array", "items": { "type": "string" }, "description": "Ids of items that this one takes the place of." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

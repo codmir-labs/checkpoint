@@ -1,0 +1,50 @@
+import type { Counts, Item, Kind } from '../form/types.ts';
+import { writeItem } from '../form/write.ts';
+
+/** What is true until somebody says otherwise. It holds, while goals, tasks and questions are open. */
+export const LASTING = new Set<Kind>(['decision', 'fact', 'rule', 'lesson']);
+
+/** A closed item stands in the checkpoint that closes it and is gone from the next one. */
+export const isClosed = (item: Item): boolean => item.status !== 'open' && item.status !== 'holds';
+
+export const same = (a: Item | undefined, b: Item | undefined): boolean => a === b || (!!a && !!b && writeItem(a) === writeItem(b));
+
+export const byId = (items: Item[]): Map<string, Item> => new Map(items.map((item) => [item.id, item]));
+
+export interface Changed {
+  id: string;
+  fields: (keyof Item)[];
+  old: Item;
+  now: Item;
+}
+export interface Comparison {
+  new: Item[];
+  changed: Changed[];
+  closed: Item[];
+  taken_back: Item[];
+  gone: Item[];
+}
+
+/** Gives each item exactly one word, the first that fits: taken back, closed, new, changed, gone. */
+export function compareItems(before: Item[], after: Item[]): Comparison {
+  const result: Comparison = { new: [], changed: [], closed: [], taken_back: [], gone: [] };
+  const old = byId(before);
+  for (const now of after) {
+    const was = old.get(now.id);
+    old.delete(now.id);
+    if (was && same(was, now)) continue;
+    if (now.status === 'taken_back' && was?.status !== 'taken_back') result.taken_back.push(now);
+    else if (isClosed(now) && !(was && isClosed(was))) result.closed.push(now);
+    else if (!was) result.new.push(now);
+    else {
+      const fields = (Object.keys(now) as (keyof Item)[]).filter((key) => JSON.stringify(now[key]) !== JSON.stringify(was[key]));
+      result.changed.push({ id: now.id, fields, old: was, now });
+    }
+  }
+  result.gone = [...old.values()];
+  return result;
+}
+
+export function countChanges(c: Comparison): Counts {
+  return { new: c.new.length, changed: c.changed.length, closed: c.closed.length, taken_back: c.taken_back.length };
+}

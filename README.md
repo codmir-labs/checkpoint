@@ -1,0 +1,154 @@
+# Checkpoint
+
+Checkpoint saves what an AI agent did, decided and learned, in a form that another model can go on from.
+
+Real git lies underneath. A checkpoint is a commit in a small repository of its own, and it holds the whole memory at that moment: a picture of where the work stands, and a list of goals, tasks, decisions, questions, facts, rules and lessons, each with who said it and why.
+
+This is a made-up working day of three agents that build a web shop, as `checkpoint log --graph` shows it, the newest on top:
+
+```
+* 767f584932  2026-03-02 16:10  main  Ready for the test order, no phone number is asked  (2 new, 1 closed)
+* 1e4125d960  2026-03-02 15:00  main  Card payment comes into main, one matter is disputed  (2 new, 2 closed)
+|\
+| * 85ae7dc0db  2026-03-02 14:30  payment  A refused card gets a clear sentence  (2 closed)
+* | e5ed7e1365  2026-03-02 14:45  main  Orders are kept and can be looked up  (2 new, 1 changed)
+* | 70d0e71a72  2026-03-02 13:20  main  Take back fact:mail-limit  (1 taken back)
+| * 23420d3bc6  2026-03-02 13:10  payment  Card payment goes through a provider  (2 new, 1 changed)
+|/
+* cbecb225f6  2026-03-02 11:30  main  The order mail comes into main  (3 new, 1 closed)
+|\
+| * b6404140e9  2026-03-02 11:20  mail  The mail is tried again when the server is silent  (1 new, 1 closed)
+* | 5643a9ac00  2026-03-02 11:05  main  The basket works, shipping has a price  (2 new, 2 closed)
+| * dc5fe149b3  2026-03-02 10:20  mail  The order mail is written as plain text  (2 new, 1 changed)
+|/
+* 22854bad66  2026-03-02 09:40  main  The page with the teas stands  (2 new, 1 closed)
+* bc7a196b10  2026-03-02 08:35  main  The shop and its first tasks are known  (6 new)
+```
+
+All times are in UTC, here and in everything that the commands print.
+
+It is for people who let agents work for hours or days, and for programs that hand work from one agent to the next. This is version 0.1. The form can still change.
+
+## Begin
+
+You need Node 22 or newer and git 2.45 or newer. The package is not on npm yet. In a copy of this repository, this gives you the command `checkpoint`:
+
+```
+npm ci && npm run build && npm link
+```
+
+Then, in any folder:
+
+```sh
+checkpoint init
+
+checkpoint save <<'END'
+{
+  "envelope": { "title": "Invite mails are planned", "agent": { "name": "builder" },
+                "lines": ["The invite mails are planned.", "Next is the sending."] },
+  "state": "The shop needs invite mails. The text is ready. Next is the sending.",
+  "items": [
+    { "id": "task:invite-mail", "text": "Send the invite mails.", "who": "builder" },
+    { "id": "decision:plain-text", "text": "Mails are plain text.", "who": "Ingrid", "quote": "No pictures please.", "sure": "said",
+      "reason": "Mails with pictures land in the spam folder." }
+  ]
+}
+END
+
+checkpoint log
+checkpoint brief
+```
+
+The last command prints the text that you give to the next model.
+
+Usually a model writes the draft. [`docs/WRITING.md`](docs/WRITING.md) has a prompt for it, and says what your code should check. We tried it on our own work, which we cannot show. Measure it on yours with [`bench/`](bench/README.md). After the first checkpoint it only needs to give what is new and changed, for `checkpoint save --changes`.
+
+The day at the top is in [`examples/`](examples): `node examples/load.mjs` puts it into a store of its own and says how to look at it.
+
+## What the next model reads
+
+`checkpoint brief` puts the text together: the picture first, then what is open, what was decided and why, and what ended. These are some of its lines for the day above:
+
+```
+- [task:test-order] Make one whole test order with a real card on Thursday. Why: It waits until Thursday, because the bank opens the account for real cards on that day.
+- [decision:no-account] Customers order without an account and look up an order with its number and their mail address. Why: An account would keep people from a small order. The number alone could be guessed. Ingrid, 2026-03-02: "Nobody wants another password for tea." Words last changed by builder, not by Ingrid.
+- [lesson:mail-retry] Three tries need a longer pause each time: without one the mail server blocks us for ten minutes. Why: The server takes quick tries for an attack.
+```
+
+It says when the words are not those of the person they come from. The text has room for 8,000 words, `--words` changes that, and whole items fall away when it gets too long.
+
+## How far an agent may be ahead of you
+
+An agent writes faster than you read. `checkpoint unread` prints what you have not read yet, and `checkpoint seen` says that you have. This lets the agent be at most 15 minutes of reading ahead of you:
+
+```
+checkpoint bitrate --ahead 15
+```
+
+The first limit counts what is there as read, so look at `checkpoint unread` before you set it. When more is unread, `checkpoint bitrate` ends with the code 3. It stops nobody: the program that runs your agent has to ask. [`docs/BITRATE.md`](docs/BITRATE.md) shows how.
+
+## What it can do
+
+| | |
+| --- | --- |
+| `save` | Saves a draft, and with `--record` the full record beside it. Several agents can save at the same time, and each save is kept. On one branch they use `--changes`: a whole list says how everything stands, also what others have changed since it was read. |
+| `log`, `show`, `diff` | The history, one checkpoint, and what changed between two, item by item. `graph` gives all as JSON, for a page that draws them. |
+| `find` | Searches the items and the records by their words, also in scripts without spaces, like Japanese or Thai. Without a model and without an index. |
+| `brief` | The text for the next model, with a limit of words. Code puts it together, no model. |
+| `blame` | Which checkpoint brought an item, which changed it, and who said it. |
+| `unread`, `seen`, `bitrate` | What you have not read yet, that you have read it, and whether the agent has to wait for you. |
+| `take-back` | Says that an item was wrong. It is gone from then on, the history keeps it. |
+| `branch`, `merge` | Memory on several lines, merged item by item. A real contradiction stops the merge until you settle it. |
+| `events` | One JSON line (CloudEvents) for each thing that happens. Checkpoint sends nothing anywhere: whoever wants a message in a chat reads this stream. |
+| `verify` | Looks whether the store is whole, and names what a program that was killed left behind. |
+| `read claude-code` | Reads a chat file of Claude Code: turns of a person, notes that came in by themselves, tokens, working and waiting time, and its own reports. Stores nothing. |
+
+`checkpoint help` shows all options. The same is there as a library:
+
+```js
+import { openStore, save, brief } from '@codmir/checkpoint';
+
+const store = openStore('.checkpoint');
+await save(store, draft, { changes: true });
+const { text } = await brief(store, { words: 5000 });
+```
+
+## What stays on your computer
+
+A checkpoint says how things stand. The record says the rest: each question, answer and step, one row per line, [in this form](docs/FORMAT.md#the-record). `checkpoint save --record day.jsonl` keeps it beside the checkpoint, and `find` searches both. Some lines of `checkpoint find "Why is shipping free from 40 on?"` for the day above:
+
+```
+2026-03-02 11:05  decision  5643a9ac00  decision:shipping [holds] Shipping costs 3.90, from an order of 40 on it is free. Why: A packet costs us 3.90, and most orders above 40 earn enough to carry it. Osman: "Take 3.90, and from 40 on we pay it."
+2026-03-02 09:54  asked  5643a9ac00  53  Osman: Most orders above 40 earn enough to carry it. Below that we would lose money on each parcel.
+```
+
+The records, your rules, the events and how far you have read are files beside the git data. No `git push` and no clone takes them along.
+
+## Keys and private matters
+
+`save` looks at every text before it is written. Lines that look like a key, a password or a login are left out whole, and so is everything that matches your own rules in `.checkpoint/rules.json`:
+
+```json
+{ "rules": [{ "name": "client", "words": ["Blue Heron"], "patterns": ["project-\\d{4}"] }] }
+```
+
+You are told how many pieces were left out, never which. The filter cannot know everything: do not put a store in public without reading it. [`SECURITY.md`](SECURITY.md) says what it does not find.
+
+## What it is not
+
+- It does not restore files or chats. For that there is `/rewind` in your agent and the git of your code.
+- It does not write the memory for you. It takes drafts, and it does not call a model. [`examples/own-computer/`](examples/own-computer/README.md) shows how a model on your own computer can write them.
+- `find` goes by words and not by meaning: what was said in quite other words, it does not find.
+
+## More
+
+- [`docs/FORMAT.md`](docs/FORMAT.md): the form, so that other programs can read and write it.
+- [`docs/WRITING.md`](docs/WRITING.md): how a model writes a checkpoint, with the prompt to copy.
+- [`docs/BITRATE.md`](docs/BITRATE.md): how to look inside the work of an agent, set how far it may be ahead, and build on top. With a loop that keeps its goal, measures, asks and learns.
+- [`bench/`](bench/README.md): how to measure whether your checkpoint lets another model go on.
+- [`docs/NEIGHBOURS.md`](docs/NEIGHBOURS.md): what Entire, Letta Code, Contexa and mnem do. Checkpoint does less: one form for a handover, in plain git, for any agent.
+- [`docs/DECISIONS.md`](docs/DECISIONS.md): what was decided while building it, and why.
+- A store grows by loose files. `git --git-dir .checkpoint gc` packs them when you like; 10,000 made-up checkpoints went from 200 MB to 9 MB.
+- `save` waits until the checkpoint is really on the disk. One `save` took about 25 ms with that and 14 ms without, on a computer with an NVMe disk. A slower disk takes longer.
+
+To work on it, read [`CONTRIBUTING.md`](CONTRIBUTING.md). For a weakness, read [`SECURITY.md`](SECURITY.md). License: Apache-2.0.

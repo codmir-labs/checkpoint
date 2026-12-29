@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.1.0 (not on npm yet)
+
+The first version.
+
+- The form `checkpoint/0.1`: an envelope, the picture now, and items with who said them, since when they hold and why.
+- `save`, `log`, `show`, `diff`, `blame`, `take-back`, `branch`, `merge`, `verify`, `graph`, on a small git repository of its own.
+- `save --record`, which keeps the full record of the work beside the checkpoint, on this computer only, and `find`, which searches it and the items by their words.
+- `unread`, `seen` and `bitrate`, which say what a person has not read yet and whether the agent has to wait for them: `docs/BITRATE.md`.
+- `thought`, a kind of row in the record for what a model gave out of its own thinking.
+- `examples/loop.mjs`, a loop that keeps its goal, measures, asks and learns.
+- `brief`, the text for the next model, put together without a model.
+- `events`, one CloudEvents line for each thing that happens.
+- `read claude-code`, which counts turns, notes, tokens and time in a chat file.
+- A filter for keys and for what your own rules forbid.
+- A prompt for a model that writes checkpoints, with a schema for its answer: `docs/WRITING.md`.
+- An example that runs: a model on your own computer writes the checkpoint: `examples/own-computer/`.
+- A program that measures whether a checkpoint lets another model go on: `bench/`.
+
+The form can still change before 1.0. A change of it gets a new number, and an older program refuses a newer form with one sentence.

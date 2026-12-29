@@ -1,0 +1,46 @@
+export const USAGE = `checkpoint saves what an AI agent did, decided and learned.
+
+  checkpoint init [folder]                make a store (default: .checkpoint)
+  checkpoint save [draft.json]            save a draft from a file or stdin
+      --changes                           the items are only what is new and changed
+      --branch <name>                     default: the branch in the draft, or main
+      --record <file>                     keep the record of the work too, only on this computer
+  checkpoint log [ref]                    the history of a branch
+      --graph  --limit <n>                with lines, over all branches
+  checkpoint show [ref]                   one checkpoint
+  checkpoint find <question>              search the items and the records by their words
+      --limit <n>  --branch <name>        default: 6 places, all branches
+      --items | --rows                    only one of the two
+  checkpoint diff <a> [b]                 item by item; with one name, against its parent
+  checkpoint brief [ref]                  the text for another model
+      --words <n>  --for <name>           default 8000; --for notes the handover as an event
+  checkpoint branch [name] [from]         start a branch, or list them
+  checkpoint merge <other>                take a branch into another one
+      --into <branch>                     default: main
+      --take ours|theirs  --both          settle conflicts
+      --title <text>  --state <file>      your own title and state
+  checkpoint blame <item> [ref]           who brought it and who changed it
+  checkpoint unread                       what you have not read yet
+      --branch <name>                     default: main, also for the next two
+  checkpoint seen [ref]                   say that you have read everything up to here
+      --back                              also when you have read further already
+  checkpoint bitrate                      how far the agent is ahead of you; code 3: it has to wait
+      --ahead <minutes>|none              how far it may be; the first time, all that is there counts as read
+      --speed <words>                     how many you read in a minute, default 238
+  checkpoint take-back <item>             say that an item was wrong
+      --reason <text>  --branch <name>
+  checkpoint events                       what happened, one JSON line each
+      --since <id>  --follow  --rebuild
+  checkpoint graph                        all checkpoints as JSON, for drawing
+  checkpoint verify                       look whether the store is whole
+  checkpoint read claude-code <file>      read a chat file; stores nothing
+      --from <bookmark>                   JSON, or a file with it
+      --no-reports                        only how many reports there are, not their texts
+
+  --store <folder>   the store; otherwise CHECKPOINT_STORE, or .checkpoint here or above
+  --agent <name>     who merges or takes back
+  --json             data instead of text
+
+A ref is a branch, an id, the beginning of an id, or one of these with ~1 behind it.
+All times are UTC.
+`;

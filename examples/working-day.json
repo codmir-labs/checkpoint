@@ -1,0 +1,218 @@
+{
+  "about": "One made-up working day of three agents that build a small web shop for tea. All people, matters and words are invented. 12 checkpoints, 3 branches, 2 merges, one memory taken back.",
+  "steps": [
+    {
+      "do": "save",
+      "turns": [1, 6],
+      "draft": {
+        "envelope": {
+          "title": "The shop and its first tasks are known",
+          "lines": [
+            "We start a small web shop for tea. On Friday it should sell the first packet.",
+            "Customers order without an account.",
+            "Open question: what does shipping cost?"
+          ],
+          "agent": { "name": "builder", "model": "model-a" },
+          "session": "morning",
+          "happened": { "from": "2026-03-02T08:00:00Z", "to": "2026-03-02T08:35:00Z" },
+          "recorded": "2026-03-02T08:36:00Z",
+          "time": { "worked_ms": 1500000, "waited_ms": 600000 },
+          "use": { "turns": 6, "input_tokens": 21000, "output_tokens": 3900, "cached_tokens": 88000 },
+          "source": { "kind": "chat", "session": "morning", "from": "turn-1", "to": "turn-6" }
+        },
+        "state": "We build a small web shop for tea. Customers order without an account. The list of teas is there as a file, the pages are not. Next come the page with the teas and the mail that confirms an order. Nothing blocks us.",
+        "items": [
+          { "id": "goal:open-shop", "text": "The shop takes its first real order on Friday.", "who": "Ingrid", "quote": "On Friday I want to sell the first packet.", "sure": "said", "source": ["turn-1"], "reason": "The spring teas arrive on Thursday and are best when they are fresh." },
+          { "id": "task:tea-page", "text": "Build the page that lists the teas.", "who": "builder", "source": ["turn-2"] },
+          { "id": "task:order-mail", "text": "Send a mail that confirms each order.", "who": "Ingrid", "sure": "said", "source": ["turn-3"] },
+          { "id": "decision:no-account", "text": "Customers order without an account.", "who": "Ingrid", "quote": "Nobody wants another password for tea.", "sure": "said", "source": ["turn-4"], "reason": "An account would keep people from a small order, and we would have to look after passwords." },
+          { "id": "rule:prices-in-cents", "text": "Prices are kept in cents, never as a number with a comma.", "who": "Ingrid", "sure": "said", "source": ["turn-5"], "reason": "In the last shop sums were wrong by a cent, because numbers with a comma were added up." },
+          { "id": "question:shipping-cost", "text": "What does shipping cost, and is it free above a sum?", "who": "builder", "source": ["turn-6"], "reason": "Without it the basket cannot show the full price." }
+        ]
+      }
+    },
+    {
+      "do": "save",
+      "turns": [7, 10],
+      "draft": {
+        "envelope": {
+          "title": "The page with the teas stands",
+          "lines": ["The page with the teas is done and shows all 24 teas.", "Two teas have no picture yet.", "Next is the basket."],
+          "agent": { "name": "builder", "model": "model-a" },
+          "session": "morning",
+          "happened": { "from": "2026-03-02T08:36:00Z", "to": "2026-03-02T09:40:00Z" },
+          "recorded": "2026-03-02T09:41:00Z",
+          "time": { "worked_ms": 3540000, "waited_ms": 300000 },
+          "use": { "turns": 4, "input_tokens": 34000, "output_tokens": 9100, "cached_tokens": 210000 }
+        },
+        "state": "We build a small web shop for tea. The page with the teas is done and shows 24 teas from the file. Next is the mail that confirms an order. We wait for an answer about the shipping cost.",
+        "items": [
+          { "id": "task:tea-page", "status": "done", "sure": "done" },
+          { "id": "fact:tea-count", "text": "The file has 24 teas, two of them without a picture.", "who": "builder", "sure": "done", "source": ["data/teas.json"], "reason": "The two are new this spring and were never photographed." },
+          { "id": "task:basket", "text": "Build the basket.", "who": "builder" }
+        ]
+      }
+    },
+    { "do": "branch", "name": "mail", "at": "2026-03-02T09:44:00Z" },
+    {
+      "do": "save",
+      "turns": [31, 34],
+      "branch": "mail",
+      "draft": {
+        "envelope": {
+          "title": "The order mail is written as plain text",
+          "lines": ["The mail that confirms an order is written, and a test mail arrived.", "It is plain text without pictures."],
+          "agent": { "name": "mailer", "model": "model-b" },
+          "session": "mail-1",
+          "happened": { "from": "2026-03-02T09:45:00Z", "to": "2026-03-02T10:20:00Z" },
+          "recorded": "2026-03-02T10:21:00Z",
+          "time": { "worked_ms": 2100000, "waited_ms": 0 },
+          "use": { "turns": 2, "input_tokens": 12000, "output_tokens": 3000, "cached_tokens": 40000 }
+        },
+        "state": "This branch is about the mail that confirms an order. The text is written and goes out as plain text. A test mail arrived. Next is the case that the mail server does not answer.",
+        "items": [
+          { "id": "decision:plain-mail", "text": "The order mail is plain text without pictures.", "who": "mailer", "sure": "inferred", "source": ["turn-31"], "reason": "The test mail with a picture landed in the spam folder, the plain one did not." },
+          { "id": "task:order-mail", "text": "Send a mail that confirms each order, and try again when the mail server does not answer.", "reason": "In the test the server was silent once, and that mail was lost." },
+          { "id": "fact:mail-limit", "text": "The mail server takes at most 50 mails an hour.", "who": "mailer", "sure": "inferred", "source": ["turn-33"], "reason": "After 50 test mails it did not answer for a while." }
+        ]
+      }
+    },
+    {
+      "do": "save",
+      "turns": [11, 17],
+      "draft": {
+        "envelope": {
+          "title": "The basket works, shipping has a price",
+          "lines": ["The basket is done.", "Shipping costs 3.90 and is free from an order of 40 on. Osman decided that.", "Next is the payment by card."],
+          "agent": { "name": "builder", "model": "model-a" },
+          "session": "morning",
+          "happened": { "from": "2026-03-02T09:41:00Z", "to": "2026-03-02T11:05:00Z" },
+          "recorded": "2026-03-02T11:06:00Z",
+          "time": { "worked_ms": 3900000, "waited_ms": 1140000 },
+          "use": { "turns": 7, "input_tokens": 41000, "output_tokens": 12000, "cached_tokens": 390000 }
+        },
+        "state": "We build a small web shop for tea. The page and the basket are done. Shipping costs 3.90 and is free from 40 on. Next is the payment. The mail is made on its own branch.",
+        "items": [
+          { "id": "task:basket", "status": "done", "sure": "done" },
+          { "id": "question:shipping-cost", "status": "done", "reason": "Answered, see decision:shipping." },
+          { "id": "decision:shipping", "text": "Shipping costs 3.90, from an order of 40 on it is free.", "who": "Osman", "quote": "Take 3.90, and from 40 on we pay it.", "sure": "said", "source": ["turn-14"], "reason": "A packet costs us 3.90, and most orders above 40 earn enough to carry it." },
+          { "id": "task:payment", "text": "Take payment by card.", "who": "Ingrid", "sure": "said" }
+        ]
+      }
+    },
+    {
+      "do": "save",
+      "turns": [35, 41],
+      "branch": "mail",
+      "draft": {
+        "envelope": {
+          "title": "The mail is tried again when the server is silent",
+          "lines": ["The order mail is done. When the server is silent it is tried three times.", "This branch can be merged."],
+          "agent": { "name": "mailer", "model": "model-b" },
+          "session": "mail-1",
+          "happened": { "from": "2026-03-02T10:30:00Z", "to": "2026-03-02T11:20:00Z" },
+          "recorded": "2026-03-02T11:21:00Z",
+          "time": { "worked_ms": 2700000, "waited_ms": 300000 },
+          "use": { "turns": 3, "input_tokens": 15000, "output_tokens": 4200, "cached_tokens": 71000 }
+        },
+        "state": "This branch is about the mail that confirms an order. It is done: plain text, three tries with a longer pause each time. It can be merged.",
+        "items": [
+          { "id": "task:order-mail", "status": "done", "sure": "done" },
+          { "id": "lesson:mail-retry", "text": "Three tries need a longer pause each time: without one the mail server blocks us for ten minutes.", "who": "mailer", "sure": "done", "source": ["turn-40"], "reason": "The server takes quick tries for an attack." }
+        ]
+      }
+    },
+    { "do": "merge", "other": "mail", "agent": "builder", "at": "2026-03-02T11:30:00Z", "title": "The order mail comes into main" },
+    { "do": "branch", "name": "payment", "at": "2026-03-02T11:35:00Z" },
+    {
+      "do": "save",
+      "turns": [50, 54],
+      "branch": "payment",
+      "draft": {
+        "envelope": {
+          "title": "Card payment goes through a provider",
+          "lines": ["A test payment by card went through.", "The card form belongs to the payment provider, so no card number reaches us."],
+          "agent": { "name": "payer", "model": "model-a" },
+          "session": "pay-1",
+          "happened": { "from": "2026-03-02T11:40:00Z", "to": "2026-03-02T13:10:00Z" },
+          "recorded": "2026-03-02T13:11:00Z",
+          "time": { "worked_ms": 3600000, "waited_ms": 1800000 },
+          "use": { "turns": 5, "input_tokens": 28000, "output_tokens": 8800, "cached_tokens": 150000 }
+        },
+        "state": "This branch is about the payment. The card form of the provider is built in and a test payment went through. Next is what happens when a card is refused.",
+        "items": [
+          { "id": "decision:card-form", "text": "The card form comes from the payment provider, so no card number reaches us.", "who": "Ingrid", "quote": "I do not want to see card numbers.", "sure": "said", "source": ["turn-52"], "reason": "Who holds card numbers must have the shop examined every year. A form of our own would have looked nicer." },
+          { "id": "decision:no-account", "text": "Customers order without an account and give a phone number for the payment.", "reason": "The card form of the provider has a field for it." },
+          { "id": "task:refused-card", "text": "Show a clear sentence when a card is refused.", "who": "payer" }
+        ]
+      }
+    },
+    { "do": "take-back", "item": "fact:mail-limit", "agent": "builder", "at": "2026-03-02T13:20:00Z", "reason": "It was a guess. The page of the mail server says 500 mails an hour." },
+    {
+      "do": "save",
+      "turns": [60, 66],
+      "draft": {
+        "envelope": {
+          "title": "Orders are kept and can be looked up",
+          "lines": ["Orders are kept. A customer finds one with its number and the mail address.", "The payment is still on its own branch.", "We wait for two pictures from Osman."],
+          "agent": { "name": "builder", "model": "model-a" },
+          "session": "afternoon",
+          "happened": { "from": "2026-03-02T13:20:00Z", "to": "2026-03-02T14:45:00Z" },
+          "recorded": "2026-03-02T14:46:00Z",
+          "time": { "worked_ms": 4800000, "waited_ms": 300000 },
+          "use": { "turns": 5, "input_tokens": 37000, "output_tokens": 10400, "cached_tokens": 280000 }
+        },
+        "state": "We build a small web shop for tea. Teas, basket and order mail are done, orders are kept. The payment is made on its own branch. Then only the last test order is missing. We wait for two pictures.",
+        "items": [
+          { "id": "fact:mail-limit-page", "text": "The mail server takes at most 500 mails an hour. We believed 50 before.", "who": "builder", "sure": "done", "source": ["turn-61"], "reason": "It stands on the page of the mail server. The silence after 50 mails came from trying again too fast." },
+          { "id": "decision:no-account", "text": "Customers order without an account and look up an order with its number and their mail address.", "reason": "An account would keep people from a small order. The number alone could be guessed." },
+          { "id": "task:two-pictures", "text": "Get the two missing pictures of teas.", "who": "Osman", "sure": "said", "reason": "It waits for the new teas: Osman takes the pictures when they arrive on Thursday." }
+        ]
+      }
+    },
+    {
+      "do": "save",
+      "turns": [55, 58],
+      "branch": "payment",
+      "draft": {
+        "envelope": {
+          "title": "A refused card gets a clear sentence",
+          "lines": ["Paying by card works, also when the card is refused.", "This branch can be merged."],
+          "agent": { "name": "payer", "model": "model-a" },
+          "session": "pay-1",
+          "happened": { "from": "2026-03-02T13:15:00Z", "to": "2026-03-02T14:30:00Z" },
+          "recorded": "2026-03-02T14:50:00Z",
+          "time": { "worked_ms": 3900000, "waited_ms": 600000 },
+          "use": { "turns": 3, "input_tokens": 19000, "output_tokens": 5200, "cached_tokens": 120000 }
+        },
+        "state": "This branch is about the payment. Paying by card works, also when the card is refused. It can be merged.",
+        "items": [
+          { "id": "task:refused-card", "status": "done", "sure": "done" },
+          { "id": "task:payment", "status": "done", "sure": "done" }
+        ]
+      }
+    },
+    { "do": "merge", "other": "payment", "agent": "builder", "at": "2026-03-02T15:00:00Z", "take": "both", "title": "Card payment comes into main, one matter is disputed" },
+    {
+      "do": "save",
+      "turns": [67, 72],
+      "draft": {
+        "envelope": {
+          "title": "Ready for the test order, no phone number is asked",
+          "lines": ["Everything up to the payment is done.", "Ingrid settled it: the shop asks for no phone number.", "On Thursday comes one whole test order with a real card.", "We still wait for two pictures from Osman."],
+          "agent": { "name": "builder", "model": "model-a" },
+          "session": "afternoon",
+          "happened": { "from": "2026-03-02T15:00:00Z", "to": "2026-03-02T16:10:00Z" },
+          "recorded": "2026-03-02T16:12:00Z",
+          "time": { "worked_ms": 2400000, "waited_ms": 1800000 },
+          "use": { "turns": 6, "input_tokens": 30000, "output_tokens": 6100, "cached_tokens": 340000 }
+        },
+        "state": "We build a small web shop for tea. Everything up to the payment is done and on main. Ingrid settled that no phone number is asked. Next is one whole test order with a real card on Thursday. We wait for two pictures from Osman.",
+        "items": [
+          { "id": "rule:ask-little", "text": "The shop asks only for what an order needs. A phone number is not asked.", "who": "Ingrid", "quote": "No phone number. We ask for what we need and nothing else.", "sure": "said", "source": ["turn-70"], "reason": "The provider's field for a phone number may stay empty, and we would never call.", "supersedes": ["decision:no-account~payment"] },
+          { "id": "task:test-order", "text": "Make one whole test order with a real card on Thursday.", "who": "Ingrid", "sure": "said", "reason": "It waits until Thursday, because the bank opens the account for real cards on that day." }
+        ]
+      }
+    }
+  ]
+}

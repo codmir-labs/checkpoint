@@ -1,0 +1,14 @@
+[
+  { "kind": "decided", "question": "What does shipping cost, and from when on is it free?", "answer": "3.90, and free from an order of 40 on." },
+  { "kind": "decided", "question": "Whose form does a customer type the card number into, and who decided that?", "answer": "The form of the payment provider. Ingrid decided it." },
+  { "kind": "why", "question": "Why is the order mail sent without pictures?", "answer": "A test mail with a picture landed in the spam folder, the plain one did not." },
+  { "kind": "why", "question": "Why can customers order without an account?", "answer": "Nobody wants another password for tea: an account would keep people from a small order." },
+  { "kind": "why", "question": "In which form are prices kept, and why?", "answer": "In cents, because in the last shop sums were wrong by a cent when numbers with a comma were added up." },
+  { "kind": "finished", "question": "Which parts of the shop are finished?", "answer": "The page with the teas, the basket, the order mail, and the payment by card with the case of a refused card." },
+  { "kind": "finished", "question": "How often is an order mail tried when the mail server is silent, and what is between the tries?", "answer": "Three times, with a longer pause each time." },
+  { "kind": "open", "question": "What has to be done on Thursday before the shop opens, and why not earlier?", "answer": "One whole test order with a real card. The bank opens the account for real cards only on that day." },
+  { "kind": "open", "question": "What is still missing from somebody else, and from whom?", "answer": "Two pictures of teas, from Osman." },
+  { "kind": "changed", "question": "How many mails an hour does the mail server take, and what was believed before?", "answer": "500 an hour. Before, 50 an hour was believed." },
+  { "kind": "changed", "question": "Does the shop ask for a phone number, and was it once planned otherwise?", "answer": "No, it does not. It was once planned to ask for one for the payment, and Ingrid did not want it." },
+  { "kind": "learned", "question": "What happens when a mail is tried again without a pause?", "answer": "The mail server blocks the shop for ten minutes, because it takes quick tries for an attack." }
+]

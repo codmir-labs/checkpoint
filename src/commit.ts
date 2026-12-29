@@ -1,0 +1,74 @@
+import { setTimeout as wait } from 'node:timers/promises';
+import { CheckpointError } from './errors.ts';
+import { appendEvents, commitEvents } from './events.ts';
+import { checkContent } from './form/check.ts';
+import type { Content, Counts, Item } from './form/types.ts';
+import { loadItems, writeCommit } from './git/objects.ts';
+import { branchTip, isReached, moveBranch, notMoved, type NotMoved } from './git/refs.ts';
+import type { Store } from './git/store.ts';
+import { compareItems, countChanges } from './items/compare.ts';
+
+export interface Written {
+  id: string;
+  branch: string;
+  title: string;
+  counts: Counts;
+}
+
+/** Something that lies beside a checkpoint and has to be there when the branch stands on it. */
+export interface Beside {
+  before(id: string): void;
+  missed(id: string): void;
+  moved(id: string): void;
+}
+
+const TRIES = 6;
+
+/**
+ * Builds a checkpoint on the tip of a branch and moves the branch. When somebody else was faster, it is built again
+ * on their checkpoint, so nobody's work is lost. `build` gives null when there is nothing to write.
+ * `beside` is called with the id before the branch moves, and again when it did or did not.
+ */
+export async function commitOnTip(
+  store: Store,
+  branch: string,
+  build: (tip: string | null, parentItems: Item[]) => Promise<Content | null>,
+  beside?: Beside,
+): Promise<Written | null> {
+  let seen: string | null = null;
+  let fault: NotMoved = { why: 'moved on' };
+  for (let tries = 0; tries < TRIES; tries++) {
+    const tip = await branchTip(store, branch);
+    if (tip === null && branch !== 'main') throw new CheckpointError('NOT_FOUND', 'There is no such branch. `checkpoint branch <name>` starts one.');
+    // Somebody else moved on, so the tries begin again: only a branch that stands still and cannot be moved is a fault.
+    if (tip !== seen) tries = 0;
+    seen = tip;
+    const parentItems = await loadItems(store, tip);
+    const content = await build(tip, parentItems);
+    if (content === null) return null;
+    checkContent(content);
+    const comparison = compareItems(parentItems, content.items);
+    const counts = countChanges(comparison);
+    const id = await writeCommit(store, content, counts);
+    beside?.before(id);
+    const found = await moveBranch(store, branch, id, tip).catch((error: unknown) => {
+      beside?.missed(id);
+      throw error;
+    });
+    if (found === null) {
+      beside?.moved(id);
+      try {
+        appendEvents(store, commitEvents(store, id, content.envelope, comparison));
+      } catch {
+        throw new CheckpointError('STORE', `The checkpoint ${id} is saved, but its event could not be written. \`checkpoint events --rebuild\` adds it.`);
+      }
+      return { id, branch, title: content.envelope.title, counts };
+    }
+    if (beside && !(await isReached(store, id))) beside.missed(id);
+    fault = found;
+    // Waiting does not change what git cannot do here at all, for example without the right to write.
+    if (fault.why === 'fault') break;
+    await wait(Math.random() * 40);
+  }
+  throw notMoved(fault);
+}

@@ -1,0 +1,55 @@
+{
+  "name": "@codmir/checkpoint",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Saves what an AI agent did, decided and learned, in a form that another model can go on from.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/codmir-labs/checkpoint#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codmir-labs/checkpoint.git"
+  },
+  "bugs": "https://github.com/codmir-labs/checkpoint/issues",
+  "keywords": [
+    "ai-agents",
+    "agent-memory",
+    "handover",
+    "context",
+    "git",
+    "llm",
+    "cloudevents"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "checkpoint": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema": "./schema/checkpoint-0.1.schema.json",
+    "./draft-schema": "./schema/draft-0.1.schema.json",
+    "./record-schema": "./schema/record-0.1.schema.json"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "docs"
+  ],
+  "scripts": {
+    "build": "tsc && node -e \"require('node:fs').chmodSync('dist/cli.js',0o755)\"",
+    "check": "tsc --noEmit && tsc --noEmit -p test",
+    "test": "node --test 'build/test/*.test.js'",
+    "test:rules": "node test/rules-matter.mjs",
+    "example": "node examples/load.mjs",
+    "pretest": "npm run -s build && tsc -p test && node -e \"require('node:fs').cpSync('schema','build/schema',{recursive:true})\""
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}

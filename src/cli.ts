@@ -1,0 +1,343 @@
+#!/usr/bin/env node
+import { existsSync, readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import * as print from './cli/print.ts';
+import { USAGE } from './cli/usage.ts';
+import * as checkpoint from './index.ts';
+import { CheckpointError, type Store } from './index.ts';
+
+class UsageError extends Error {}
+
+const options = {
+  store: { type: 'string' },
+  json: { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+  changes: { type: 'boolean' },
+  branch: { type: 'string' },
+  graph: { type: 'boolean' },
+  limit: { type: 'string' },
+  words: { type: 'string' },
+  for: { type: 'string' },
+  into: { type: 'string' },
+  take: { type: 'string' },
+  both: { type: 'boolean' },
+  title: { type: 'string' },
+  state: { type: 'string' },
+  agent: { type: 'string' },
+  reason: { type: 'string' },
+  since: { type: 'string' },
+  follow: { type: 'boolean' },
+  rebuild: { type: 'boolean' },
+  from: { type: 'string' },
+  'no-reports': { type: 'boolean' },
+  record: { type: 'string' },
+  items: { type: 'boolean' },
+  rows: { type: 'boolean' },
+  back: { type: 'boolean' },
+  ahead: { type: 'string' },
+  speed: { type: 'string' },
+} as const;
+type Values = ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>['values'];
+
+interface Command {
+  /** How many words may stand behind the command. */
+  words: [least: number, most: number];
+  flags: (keyof Values)[];
+  /** Gives the exit code, or nothing for 0. */
+  run(words: string[], flags: Values): Promise<number | void>;
+}
+
+const out = (text: string): void => void process.stdout.write(text);
+const json = (value: unknown): void => out(`${JSON.stringify(value, null, 2)}\n`);
+const note = (text: string): void => void process.stderr.write(text);
+
+function store(flags: Values): Store {
+  const dir = flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.findStore(process.cwd());
+  if (dir === null) throw new CheckpointError('STORE', 'There is no store here. `checkpoint init` makes one.');
+  return checkpoint.openStore(dir);
+}
+
+function number(text: string | undefined, flag: string): number | undefined {
+  if (text === undefined) return undefined;
+  if (!/^[1-9]\d{0,8}$/.test(text)) throw new UsageError(`--${flag} needs a whole number.`);
+  return Number(text);
+}
+
+function readInput(file: string | undefined): string {
+  if (file === undefined || file === '-') return readFileSync(0, 'utf8');
+  if (!existsSync(file)) throw new CheckpointError('NOT_FOUND', 'There is no file at this place.');
+  return readFileSync(file, 'utf8');
+}
+
+function readRecordFile(file: string): string {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    throw new CheckpointError('RECORD', 'The file of the record cannot be read, so nothing was saved.');
+  }
+}
+
+/** The exit code when the agent has to wait. No fault has it: 1 is a refusal, 2 is wrong use. */
+const WAIT = 3;
+
+const agent = (flags: Values): { agent?: { name: string } } => (flags.agent === undefined ? {} : { agent: { name: flags.agent } });
+const given = <K extends string, V>(key: K, value: V | undefined): { [key in K]?: V } => (value === undefined ? {} : ({ [key]: value } as { [key in K]?: V }));
+
+function said(flags: Values, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'kept' | 'still_taken_back' | 'still_superseded'>>): void {
+  if (flags.json) return json(value);
+  out(`Saved ${print.short(value.id)} on ${value.branch}: ${value.title} (${print.writeShortCounts(value.counts)})\n`);
+  if (value.kept) out(`${value.kept} ${value.kept === 1 ? 'item was' : 'items were'} not in the list and still ${value.kept === 1 ? 'holds' : 'hold'}, so ${value.kept === 1 ? 'it was' : 'they were'} kept.\n`);
+  out(print.writeStillTakenBack(value.still_taken_back ?? []));
+  out(print.writeStillSuperseded(value.still_superseded ?? []));
+  out(print.writeLeftOut(value.left_out));
+  if (value.record) out(print.writeRecord(value.record));
+}
+
+const commands: Record<string, Command> = {
+  init: {
+    words: [0, 1],
+    flags: [],
+    async run([folder], flags) {
+      const made = await checkpoint.initStore(folder ?? flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.STORE_NAME);
+      if (flags.json) json({ store: made.dir, id: made.id });
+      else out(`Made a store in ${folder ?? flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.STORE_NAME}.\n`);
+    },
+  },
+  save: {
+    words: [0, 1],
+    flags: ['changes', 'branch', 'record'],
+    async run([file], flags) {
+      const record = flags.record === undefined ? undefined : readRecordFile(flags.record);
+      said(flags, await checkpoint.save(store(flags), readInput(file), { changes: flags.changes ?? false, ...given('branch', flags.branch), ...given('record', record) }));
+    },
+  },
+  log: {
+    words: [0, 1],
+    flags: ['graph', 'limit'],
+    async run([ref], flags) {
+      const wanted = { ...given('ref', ref), ...given('limit', number(flags.limit, 'limit')) };
+      if (flags.graph && !flags.json) {
+        for (const { lines, entry } of await checkpoint.drawnLog(store(flags), wanted)) out(`${lines}${entry ? ` ${print.writeEntry(entry)}` : ''}\n`);
+        return;
+      }
+      const entries = await (flags.graph ? checkpoint.graph : checkpoint.log)(store(flags), wanted);
+      if (flags.json) json(entries);
+      else out(entries.map((entry) => `${print.writeEntry(entry)}\n`).join('') || 'There is no checkpoint yet.\n');
+    },
+  },
+  show: {
+    words: [0, 1],
+    flags: [],
+    async run([ref], flags) {
+      const found = await checkpoint.show(store(flags), ref);
+      if (flags.json) json(found);
+      else out(print.writeCheckpoint(found));
+    },
+  },
+  find: {
+    words: [1, 100],
+    flags: ['limit', 'branch', 'items', 'rows'],
+    async run(words, flags) {
+      if (flags.items && flags.rows) throw new UsageError('Use one of --items and --rows, or none for both.');
+      const only = flags.items ? ('items' as const) : flags.rows ? ('rows' as const) : undefined;
+      const found = await checkpoint.find(store(flags), words.join(' '), { ...given('limit', number(flags.limit, 'limit')), ...given('branch', flags.branch), ...given('only', only) });
+      if (flags.json) return json(found);
+      out(print.writeFound(found));
+      if (found.broken_records > 0) note(print.writeBroken(found.broken_records));
+    },
+  },
+  diff: {
+    words: [1, 2],
+    flags: [],
+    async run([a, b], flags) {
+      const found = await checkpoint.diff(store(flags), a!, b);
+      if (flags.json) json(found);
+      else out(print.writeDiff(found));
+    },
+  },
+  brief: {
+    words: [0, 1],
+    flags: ['words', 'for'],
+    async run([ref], flags) {
+      const { text, ...data } = await checkpoint.brief(store(flags), { ...given('ref', ref), ...given('words', number(flags.words, 'words')), ...given('for', flags.for) });
+      if (flags.json) json(data);
+      else out(text);
+    },
+  },
+  branch: {
+    words: [0, 2],
+    flags: [],
+    async run([name, from], flags) {
+      if (name === undefined) {
+        const all = await checkpoint.branches(store(flags));
+        return flags.json ? json(all) : out(all.map((branch) => `${print.short(branch.id)}  ${branch.name}\n`).join(''));
+      }
+      const made = await checkpoint.startBranch(store(flags), name, given('from', from));
+      if (flags.json) json(made);
+      else out(`Started the branch ${made.name} at ${print.short(made.id)}. Save on it with --branch ${made.name}.\n`);
+    },
+  },
+  merge: {
+    words: [1, 1],
+    flags: ['into', 'take', 'both', 'title', 'state', 'agent'],
+    async run([other], flags) {
+      if (flags.take !== undefined && (flags.both || !['ours', 'theirs'].includes(flags.take))) throw new UsageError('Use one of --take ours, --take theirs and --both.');
+      const take = flags.both ? 'both' : (flags.take as 'ours' | 'theirs' | undefined);
+      const merged = await checkpoint.merge(store(flags), other!, {
+        ...agent(flags),
+        ...given('into', flags.into),
+        ...(take ? { take } : {}),
+        ...given('title', flags.title),
+        ...given('state', flags.state === undefined ? undefined : readInput(flags.state)),
+      });
+      if (merged.result === 'conflicts') {
+        if (flags.json) json(merged);
+        else note(print.writeConflicts(merged.conflicts));
+        return 1;
+      }
+      if (merged.result === 'merged') said(flags, merged);
+      else if (flags.json) json(merged);
+      else out('There is nothing to merge.\n');
+    },
+  },
+  blame: {
+    words: [1, 2],
+    flags: [],
+    async run([item, ref], flags) {
+      const entries = await checkpoint.blame(store(flags), item!, ref);
+      if (flags.json) json(entries);
+      else out(print.writeBlame(entries));
+    },
+  },
+  unread: {
+    words: [0, 0],
+    flags: ['branch'],
+    async run(_, flags) {
+      const { text, ...data } = await checkpoint.unread(store(flags), given('branch', flags.branch));
+      if (flags.json) json(data);
+      else out(text);
+    },
+  },
+  seen: {
+    words: [0, 1],
+    flags: ['branch', 'back'],
+    async run([ref], flags) {
+      const read = await checkpoint.seen(store(flags), ref, { ...given('branch', flags.branch), back: flags.back ?? false });
+      if (flags.json) json(read);
+      else out(print.writeSeen(read));
+    },
+  },
+  bitrate: {
+    words: [0, 0],
+    flags: ['branch', 'ahead', 'speed'],
+    async run(_, flags) {
+      const ahead = flags.ahead === 'none' ? null : flags.ahead === '0' ? 0 : number(flags.ahead, 'ahead');
+      const found = await checkpoint.bitrate(store(flags), { ...given('branch', flags.branch), ...given('ahead', ahead), ...given('speed', number(flags.speed, 'speed')) });
+      if (flags.json) json(found);
+      else out(print.writeBitrate(found));
+      if (found.broken_records > 0) note(print.writeBroken(found.broken_records));
+      return found.wait ? WAIT : 0;
+    },
+  },
+  'take-back': {
+    words: [1, 1],
+    flags: ['reason', 'branch', 'agent'],
+    async run([item], flags) {
+      if (flags.reason === undefined) throw new UsageError('take-back needs --reason.');
+      said(flags, await checkpoint.takeBack(store(flags), item!, { ...agent(flags), reason: flags.reason, ...given('branch', flags.branch) }));
+    },
+  },
+  events: {
+    words: [0, 0],
+    flags: ['since', 'follow', 'rebuild'],
+    async run(_, flags) {
+      const where = store(flags);
+      if (flags.rebuild) return out(`Built ${await checkpoint.rebuildEvents(where)} events.\n`);
+      if (!flags.follow) return out(checkpoint.readEvents(where, flags.since).map((event) => `${JSON.stringify(event)}\n`).join(''));
+      for await (const event of checkpoint.followEvents(where, given('since', flags.since))) out(`${JSON.stringify(event)}\n`);
+    },
+  },
+  graph: {
+    words: [0, 0],
+    flags: ['limit'],
+    async run(_, flags) {
+      out(`${JSON.stringify(await checkpoint.graph(store(flags), given('limit', number(flags.limit, 'limit'))))}\n`);
+    },
+  },
+  verify: {
+    words: [0, 0],
+    flags: [],
+    async run(_, flags) {
+      const found = await checkpoint.verify(store(flags));
+      if (flags.json) json(found);
+      else {
+        out(found.problems.map(({ checkpoint: id, problem }) => `${id ? `${print.short(id)}  ` : ''}${problem}\n`).join(''));
+        if (found.without_event > 0) out(`${print.many(found.without_event, 'checkpoint')} ${found.without_event === 1 ? 'has' : 'have'} no event. \`checkpoint events --rebuild\` adds what is missing.\n`);
+        const there = print.many(found.checkpoints, 'checkpoint');
+        out(found.ok ? `The store is whole: ${there}.\n` : `${print.many(found.problems.length, 'problem')} in ${there}.\n`);
+      }
+      return found.ok ? 0 : 1;
+    },
+  },
+  read: {
+    words: [2, 2],
+    flags: ['from', 'no-reports'],
+    async run([kind, file], flags) {
+      if (kind !== 'claude-code') throw new UsageError('Only chats of claude-code can be read.');
+      json(await checkpoint.readClaudeCode(file!, flags.from === undefined ? null : readBookmark(flags.from), { reports: !flags['no-reports'] }));
+    },
+  },
+};
+
+/** The bookmark itself, or a file that holds it, also as a part of what `read` gave. */
+function readBookmark(from: string): checkpoint.Bookmark {
+  let value: unknown;
+  try {
+    value = JSON.parse(from.trimStart().startsWith('{') ? from : readInput(from));
+  } catch (error) {
+    if (error instanceof CheckpointError) throw error;
+  }
+  const inside = (value as { bookmark?: unknown } | undefined)?.bookmark ?? value;
+  if (!checkpoint.isBookmark(inside)) throw new CheckpointError('FORM', 'This is not a bookmark that `checkpoint read` gave.');
+  return inside;
+}
+
+async function main(args: string[]): Promise<number> {
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options, allowPositionals: true });
+  } catch (error) {
+    throw new UsageError((error as Error).message.split('. ')[0]!.replace(/\.?$/, '.'));
+  }
+  const { values, positionals } = parsed;
+  const [name, ...words] = positionals;
+  if (values.help || name === undefined || name === 'help') {
+    out(USAGE);
+    return name === undefined && !values.help ? 2 : 0;
+  }
+  const command = Object.hasOwn(commands, name) ? commands[name]! : null;
+  if (!command) throw new UsageError('There is no such command.');
+  const [least, most] = command.words;
+  if (words.length < least || words.length > most) throw new UsageError(`${name} takes ${least === most ? least : `${least} to ${most}`} words behind it.`);
+  const strange = Object.keys(values).find((flag) => !['store', 'json', ...command.flags].includes(flag));
+  if (strange) throw new UsageError(`${name} has no --${strange}.`);
+  return (await command.run(words, values)) ?? 0;
+}
+
+// A reader like `head` may close the pipe early. That is no fault, and it changes no answer: "wait" stays "wait".
+process.stdout.on('error', (error: NodeJS.ErrnoException) => process.exit(error.code === 'EPIPE' ? (process.exitCode ?? 0) : 1));
+// A message that nobody can read is no success.
+process.stderr.on('error', () => process.exit(process.exitCode ?? 1));
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (error) {
+  if (error instanceof CheckpointError) note(`${error.message}\n`);
+  else if (error instanceof UsageError) note(`${error.message} \`checkpoint help\` shows all commands.\n`);
+  else {
+    // An unforeseen message could hold a piece of the draft, so it is shown only on request.
+    note('Something went wrong inside checkpoint. CHECKPOINT_DEBUG=1 shows what.\n');
+    if (process.env['CHECKPOINT_DEBUG']) note(`${(error as Error).stack}\n`);
+  }
+  process.exitCode = error instanceof UsageError ? 2 : 1;
+}

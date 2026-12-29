@@ -1,0 +1,147 @@
+{"n":1,"time":"2026-03-02T08:00:05Z","kind":"asked","text":"Ingrid: Good morning. We start a small web shop for tea today. On Friday I want to sell the first packet.","source":"turn-1"}
+{"n":2,"time":"2026-03-02T08:00:40Z","kind":"said","text":"I look at what is there before I plan anything: a folder with a list of teas, no pages yet.","source":"turn-1"}
+{"n":3,"time":"2026-03-02T08:01:15Z","kind":"did","text":"List the files of the project.","source":"turn-1"}
+{"n":4,"time":"2026-03-02T08:02:30Z","kind":"said","text":"There is a file data/teas.json and an empty folder for the pages. Why Friday, is there a fixed day behind it?","source":"turn-1"}
+{"n":5,"time":"2026-03-02T08:04:10Z","kind":"asked","text":"Ingrid: The spring teas arrive on Thursday, and they are best when they are fresh. So Friday, not a week later.","source":"turn-1"}
+{"n":6,"time":"2026-03-02T08:05:00Z","kind":"said","text":"Then the goal is the first real order on Friday. I plan backwards from there.","source":"turn-1"}
+{"n":7,"time":"2026-03-02T08:07:20Z","kind":"asked","text":"Ingrid: Begin with a page that lists the teas. Name, picture, price, that is enough.","source":"turn-2"}
+{"n":8,"time":"2026-03-02T08:08:00Z","kind":"said","text":"I take that as the first task. It needs nothing else to be finished before.","source":"turn-2"}
+{"n":9,"time":"2026-03-02T08:10:45Z","kind":"did","text":"Read the first entries of the list of teas.","source":"turn-2"}
+{"n":10,"time":"2026-03-02T08:12:30Z","kind":"asked","text":"Ingrid: And everybody who orders gets a mail that confirms it. Without that people call us.","source":"turn-3"}
+{"n":11,"time":"2026-03-02T08:13:05Z","kind":"said","text":"Noted as a task of its own. It can be built beside the pages, so another agent could take it.","source":"turn-3"}
+{"n":12,"time":"2026-03-02T08:16:00Z","kind":"said","text":"Do customers need an account? It would let them see old orders.","source":"turn-4"}
+{"n":13,"time":"2026-03-02T08:17:25Z","kind":"asked","text":"Ingrid: No account. Nobody wants another password for tea.","source":"turn-4"}
+{"n":14,"time":"2026-03-02T08:18:00Z","kind":"said","text":"Good. It also keeps small orders alive, and we do not have to look after passwords.","source":"turn-4"}
+{"n":15,"time":"2026-03-02T08:21:10Z","kind":"asked","text":"Ingrid: One thing from the last shop: keep prices in cents, never as a number with a comma. Sums were wrong by a cent, because numbers with a comma were added up.","source":"turn-5"}
+{"n":16,"time":"2026-03-02T08:21:50Z","kind":"said","text":"I keep that as a standing rule: whole cents everywhere, and the comma only when a price is shown.","source":"turn-5"}
+{"n":17,"time":"2026-03-02T08:25:30Z","kind":"said","text":"For the basket I need to know what shipping costs, and whether it is free above a sum. Without it the basket cannot show the full price.","source":"turn-6"}
+{"n":18,"time":"2026-03-02T08:27:00Z","kind":"asked","text":"Ingrid: I do not know. Osman does the parcels, ask Osman. Osman is in at ten.","source":"turn-6"}
+{"n":19,"time":"2026-03-02T08:27:40Z","kind":"said","text":"Then this question waits for Osman, and I build the page first.","source":"turn-6"}
+{"n":20,"time":"2026-03-02T08:34:00Z","kind":"did","text":"Write down the first tasks.","source":"turn-6"}
+{"n":21,"time":"2026-03-02T08:36:30Z","kind":"said","text":"I begin with the page that lists the teas.","source":"turn-7"}
+{"n":22,"time":"2026-03-02T08:38:10Z","kind":"did","text":"Make the page and read the teas from the file.","source":"turn-7"}
+{"n":23,"time":"2026-03-02T08:44:00Z","kind":"said","text":"The page shows names and prices. The pictures come next.","source":"turn-7"}
+{"n":24,"time":"2026-03-02T08:49:20Z","kind":"did","text":"Put the pictures beside the names.","source":"turn-7"}
+{"n":25,"time":"2026-03-02T08:55:05Z","kind":"said","text":"Two of the teas show an empty box where the picture should be.","source":"turn-7"}
+{"n":26,"time":"2026-03-02T08:56:30Z","kind":"did","text":"Look for teas without a picture.","source":"turn-7"}
+{"n":27,"time":"2026-03-02T08:58:00Z","kind":"said","text":"The file has 24 teas, and two of them have no picture: the first flush and the white one.","source":"turn-7"}
+{"n":28,"time":"2026-03-02T09:01:15Z","kind":"asked","text":"Ingrid: Yes, those two are new this spring. Nobody photographed them yet.","source":"turn-8"}
+{"n":29,"time":"2026-03-02T09:02:00Z","kind":"said","text":"Then I show a plain cup for them, so that the page does not look broken.","source":"turn-8"}
+{"n":30,"time":"2026-03-02T09:06:40Z","kind":"did","text":"Draw a plain cup for teas without a picture.","source":"turn-8"}
+{"n":31,"time":"2026-03-02T09:12:00Z","kind":"asked","text":"Ingrid: Can the teas stand in the order of the price?","source":"turn-9"}
+{"n":32,"time":"2026-03-02T09:12:40Z","kind":"said","text":"Yes, the cheapest first. The price is in cents, so sorting is simple.","source":"turn-9"}
+{"n":33,"time":"2026-03-02T09:15:30Z","kind":"did","text":"Sort the teas by their price.","source":"turn-9"}
+{"n":34,"time":"2026-03-02T09:22:10Z","kind":"did","text":"Run the tests of the page.","source":"turn-9"}
+{"n":35,"time":"2026-03-02T09:23:00Z","kind":"said","text":"One test fails: a price of 1250 is shown as 12.5 and not as 12.50.","source":"turn-9"}
+{"n":36,"time":"2026-03-02T09:25:45Z","kind":"did","text":"Always show two digits behind the point.","source":"turn-9"}
+{"n":37,"time":"2026-03-02T09:27:30Z","kind":"did","text":"Run the tests of the page again.","source":"turn-9"}
+{"n":38,"time":"2026-03-02T09:28:10Z","kind":"said","text":"All tests of the page pass.","source":"turn-9"}
+{"n":39,"time":"2026-03-02T09:33:00Z","kind":"asked","text":"Ingrid: I looked at it on my phone. It looks good.","source":"turn-10"}
+{"n":40,"time":"2026-03-02T09:34:20Z","kind":"said","text":"The page with the teas is done: 24 teas, sorted by price, seen on a computer and on a phone.","source":"turn-10"}
+{"n":41,"time":"2026-03-02T09:39:00Z","kind":"said","text":"Next is the basket. The order mail can start at the same time on a branch of its own.","source":"turn-10"}
+{"n":42,"time":"2026-03-02T09:42:00Z","kind":"said","text":"I begin with the basket. A customer can put a tea in, change how many, and take it out.","source":"turn-11"}
+{"n":43,"time":"2026-03-02T09:45:10Z","kind":"told","text":"From builder to mailer: please write the mail that confirms an order. It is on the branch mail. The teas and prices are in data/teas.json.","source":"turn-31"}
+{"n":44,"time":"2026-03-02T09:46:00Z","kind":"said","text":"I write the mail twice for a test: once with a picture of the tea, once as plain text.","source":"turn-31"}
+{"n":45,"time":"2026-03-02T09:47:20Z","kind":"did","text":"Keep the basket in the browser of the customer.","source":"turn-11"}
+{"n":46,"time":"2026-03-02T09:49:30Z","kind":"did","text":"Send both test mails to a test address.","source":"turn-31"}
+{"n":47,"time":"2026-03-02T09:50:15Z","kind":"said","text":"The basket keeps what is in it when the page is loaded again.","source":"turn-12"}
+{"n":48,"time":"2026-03-02T09:51:00Z","kind":"said","text":"The mail with the picture landed in the spam folder. The plain one arrived.","source":"turn-31"}
+{"n":49,"time":"2026-03-02T09:52:00Z","kind":"asked","text":"Osman: Good morning, I am here. Ingrid says you need something from me.","source":"turn-13"}
+{"n":50,"time":"2026-03-02T09:52:30Z","kind":"said","text":"Yes: what does shipping cost, and is it free above a sum?","source":"turn-13"}
+{"n":51,"time":"2026-03-02T09:53:10Z","kind":"asked","text":"Osman: A packet costs us 3.90, whatever is in it. Take 3.90, and from 40 on we pay it.","source":"turn-14"}
+{"n":52,"time":"2026-03-02T09:53:50Z","kind":"said","text":"Then the basket shows 3.90 and leaves it out from 40 on. Why 40?","source":"turn-14"}
+{"n":53,"time":"2026-03-02T09:54:40Z","kind":"asked","text":"Osman: Most orders above 40 earn enough to carry it. Below that we would lose money on each parcel.","source":"turn-14"}
+{"n":54,"time":"2026-03-02T09:55:30Z","kind":"did","text":"Add the shipping to the sum of the basket.","source":"turn-14"}
+{"n":55,"time":"2026-03-02T09:56:10Z","kind":"said","text":"So the order mail is plain text without pictures. I would rather have a mail that arrives than a pretty one.","source":"turn-31"}
+{"n":56,"time":"2026-03-02T09:58:30Z","kind":"did","text":"Write the text of the order mail.","source":"turn-31"}
+{"n":57,"time":"2026-03-02T10:01:00Z","kind":"did","text":"Run the tests of the basket.","source":"turn-14"}
+{"n":58,"time":"2026-03-02T10:02:20Z","kind":"said","text":"An order of exactly 40 still paid for shipping. \"From 40 on\" means that 40 itself is free, so I change the comparison.","source":"turn-14"}
+{"n":59,"time":"2026-03-02T10:03:40Z","kind":"said","text":"The mail names the teas, the sum, the shipping and the number of the order.","source":"turn-32"}
+{"n":60,"time":"2026-03-02T10:05:15Z","kind":"did","text":"Make shipping free at 40 and above.","source":"turn-14"}
+{"n":61,"time":"2026-03-02T10:06:30Z","kind":"did","text":"Run the tests of the basket again.","source":"turn-14"}
+{"n":62,"time":"2026-03-02T10:08:00Z","kind":"did","text":"Send fifty test mails to see how fast they go out.","source":"turn-32"}
+{"n":63,"time":"2026-03-02T10:10:30Z","kind":"said","text":"After 50 test mails the server did not answer for a while. I think it takes at most 50 mails an hour.","source":"turn-33"}
+{"n":64,"time":"2026-03-02T10:12:10Z","kind":"said","text":"That is a guess. I found no page that says it.","source":"turn-33"}
+{"n":65,"time":"2026-03-02T10:14:00Z","kind":"said","text":"One of the test mails was lost, because the server was silent just then. The mail has to be tried again when that happens.","source":"turn-33"}
+{"n":66,"time":"2026-03-02T10:16:30Z","kind":"did","text":"Write the lost mail into the list of what is still to do.","source":"turn-33"}
+{"n":67,"time":"2026-03-02T10:18:20Z","kind":"said","text":"The text is done and a test mail arrived. The case of the silent server is still open.","source":"turn-34"}
+{"n":68,"time":"2026-03-02T10:21:00Z","kind":"asked","text":"Ingrid: What happens when somebody puts a tea in the basket and we run out of it?","source":"turn-15"}
+{"n":69,"time":"2026-03-02T10:22:10Z","kind":"said","text":"Nothing yet: the shop does not know how many packets there are. Shall it?","source":"turn-15"}
+{"n":70,"time":"2026-03-02T10:23:30Z","kind":"asked","text":"Ingrid: Not for Friday. We have enough for the first weeks, and I count by hand.","source":"turn-15"}
+{"n":71,"time":"2026-03-02T10:24:00Z","kind":"said","text":"Good, I leave it out.","source":"turn-15"}
+{"n":72,"time":"2026-03-02T10:31:00Z","kind":"said","text":"I look at the case of the silent server now.","source":"turn-35"}
+{"n":73,"time":"2026-03-02T10:33:20Z","kind":"did","text":"Try a failed mail three times, one directly after the other.","source":"turn-35"}
+{"n":74,"time":"2026-03-02T10:36:40Z","kind":"said","text":"Now it is worse: the server blocks us for ten minutes after three quick tries.","source":"turn-36"}
+{"n":75,"time":"2026-03-02T10:38:00Z","kind":"said","text":"It takes quick tries for an attack. The answer of the server says \"too many connections\".","source":"turn-36"}
+{"n":76,"time":"2026-03-02T10:41:30Z","kind":"did","text":"Wait one minute, then five, then twenty between the tries.","source":"turn-37"}
+{"n":77,"time":"2026-03-02T10:46:00Z","kind":"did","text":"Run the tests of the mail with a server that is silent.","source":"turn-37"}
+{"n":78,"time":"2026-03-02T10:47:10Z","kind":"said","text":"With a longer pause each time nothing is blocked, and the third try goes through.","source":"turn-37"}
+{"n":79,"time":"2026-03-02T10:50:00Z","kind":"asked","text":"Ingrid: Please let people change how many packets they want right in the basket, not on another page.","source":"turn-16"}
+{"n":80,"time":"2026-03-02T10:50:45Z","kind":"said","text":"That is in already: plus and minus beside each tea.","source":"turn-16"}
+{"n":81,"time":"2026-03-02T10:53:20Z","kind":"did","text":"Look at the basket on a small screen.","source":"turn-16"}
+{"n":82,"time":"2026-03-02T10:55:00Z","kind":"said","text":"On a small screen the minus was too close to the plus. I gave both more room.","source":"turn-16"}
+{"n":83,"time":"2026-03-02T10:58:00Z","kind":"did","text":"Send a test mail while the server is switched off, then switch it on.","source":"turn-38"}
+{"n":84,"time":"2026-03-02T11:00:30Z","kind":"said","text":"The mail arrived with the second try, six minutes later.","source":"turn-38"}
+{"n":85,"time":"2026-03-02T11:02:00Z","kind":"did","text":"Run all tests of the shop.","source":"turn-17"}
+{"n":86,"time":"2026-03-02T11:03:30Z","kind":"said","text":"The basket is done. Next is the payment.","source":"turn-17"}
+{"n":87,"time":"2026-03-02T11:04:20Z","kind":"asked","text":"Ingrid: Payment by card please. Most people want that.","source":"turn-17"}
+{"n":88,"time":"2026-03-02T11:08:00Z","kind":"said","text":"I write down what the mail does, so that somebody else can go on with it.","source":"turn-39"}
+{"n":89,"time":"2026-03-02T11:14:00Z","kind":"said","text":"What I learned: three tries need a longer pause each time. Without one the mail server blocks us for ten minutes.","source":"turn-40"}
+{"n":90,"time":"2026-03-02T11:18:30Z","kind":"said","text":"The order mail is done: plain text, three tries with a longer pause each time. The branch mail can be merged.","source":"turn-41"}
+{"n":91,"time":"2026-03-02T11:41:00Z","kind":"told","text":"From builder to payer: please build the payment by card on the branch payment. The basket gives you the sum in cents.","source":"turn-50"}
+{"n":92,"time":"2026-03-02T11:42:30Z","kind":"said","text":"There are two ways: a card form of our own, or the form of a payment provider that we put into the page.","source":"turn-50"}
+{"n":93,"time":"2026-03-02T11:46:00Z","kind":"did","text":"Read the pages of the provider about its card form.","source":"turn-50"}
+{"n":94,"time":"2026-03-02T11:55:20Z","kind":"said","text":"A form of our own would look nicer. But who holds card numbers must have the shop examined every year.","source":"turn-51"}
+{"n":95,"time":"2026-03-02T11:58:00Z","kind":"asked","text":"Ingrid: I do not want to see card numbers. Not in the shop, not in a mail, nowhere.","source":"turn-52"}
+{"n":96,"time":"2026-03-02T11:58:50Z","kind":"said","text":"Then we take the form of the provider. No card number reaches us.","source":"turn-52"}
+{"n":97,"time":"2026-03-02T12:05:30Z","kind":"did","text":"Put the card form of the provider into the page behind the basket.","source":"turn-52"}
+{"n":98,"time":"2026-03-02T12:22:00Z","kind":"said","text":"The form of the provider has a field for a phone number. I plan that customers give one for the payment.","source":"turn-53"}
+{"n":99,"time":"2026-03-02T12:31:40Z","kind":"did","text":"Make a test payment with a test card.","source":"turn-53"}
+{"n":100,"time":"2026-03-02T12:33:00Z","kind":"said","text":"The provider answers \"wrong currency\". The basket sends no currency along.","source":"turn-53"}
+{"n":101,"time":"2026-03-02T12:38:15Z","kind":"did","text":"Send the currency along with the sum.","source":"turn-53"}
+{"n":102,"time":"2026-03-02T12:40:00Z","kind":"did","text":"Make the test payment again.","source":"turn-53"}
+{"n":103,"time":"2026-03-02T12:41:10Z","kind":"said","text":"The test payment by card went through.","source":"turn-53"}
+{"n":104,"time":"2026-03-02T13:02:00Z","kind":"said","text":"What is missing: when a card is refused, the page stays empty.","source":"turn-54"}
+{"n":105,"time":"2026-03-02T13:09:00Z","kind":"said","text":"Next is a clear sentence for a refused card.","source":"turn-54"}
+{"n":106,"time":"2026-03-02T13:15:20Z","kind":"said","text":"I begin with the refused card. The provider has a test card that is always refused.","source":"turn-55"}
+{"n":107,"time":"2026-03-02T13:16:40Z","kind":"asked","text":"Ingrid: Did you see that the mail server allows more than we thought? Osman has the contract.","source":"turn-60"}
+{"n":108,"time":"2026-03-02T13:17:30Z","kind":"did","text":"Read the page of the mail server about its limits.","source":"turn-60"}
+{"n":109,"time":"2026-03-02T13:20:30Z","kind":"said","text":"The page of the mail server says 500 mails an hour. The 50 were a guess and wrong, so I took it back.","source":"turn-61"}
+{"n":110,"time":"2026-03-02T13:22:00Z","kind":"said","text":"The silence after 50 mails came from trying again too fast, and that is cured now.","source":"turn-61"}
+{"n":111,"time":"2026-03-02T13:27:00Z","kind":"did","text":"Pay with the card that is refused.","source":"turn-55"}
+{"n":112,"time":"2026-03-02T13:30:10Z","kind":"said","text":"The provider gives a short code for each reason. A customer does not understand it.","source":"turn-55"}
+{"n":113,"time":"2026-03-02T13:34:00Z","kind":"said","text":"I build the page behind the payment: an order gets a number and is kept.","source":"turn-62"}
+{"n":114,"time":"2026-03-02T13:41:30Z","kind":"did","text":"Keep each order with its number, the teas, the sum and the address.","source":"turn-62"}
+{"n":115,"time":"2026-03-02T13:46:00Z","kind":"said","text":"How does a customer find an order again without an account? With the number alone, somebody could guess the number of a stranger.","source":"turn-63"}
+{"n":116,"time":"2026-03-02T13:49:20Z","kind":"asked","text":"Ingrid: Then let them type the number and their mail address.","source":"turn-63"}
+{"n":117,"time":"2026-03-02T13:50:00Z","kind":"said","text":"Good: both together, and a wrong pair only says that nothing was found.","source":"turn-63"}
+{"n":118,"time":"2026-03-02T13:55:30Z","kind":"did","text":"Write one sentence for each reason of the provider.","source":"turn-56"}
+{"n":119,"time":"2026-03-02T14:01:00Z","kind":"asked","text":"Ingrid: Keep it friendly. \"Your card was refused, please try another one\" is enough for all of them.","source":"turn-56"}
+{"n":120,"time":"2026-03-02T14:02:10Z","kind":"said","text":"One sentence for all then. The reason stands only in our own notes.","source":"turn-56"}
+{"n":121,"time":"2026-03-02T14:06:40Z","kind":"did","text":"Show that one sentence when a card is refused.","source":"turn-56"}
+{"n":122,"time":"2026-03-02T14:10:00Z","kind":"did","text":"Look up an order with its number and the mail address.","source":"turn-64"}
+{"n":123,"time":"2026-03-02T14:12:20Z","kind":"did","text":"Look up an order with a wrong mail address.","source":"turn-64"}
+{"n":124,"time":"2026-03-02T14:13:30Z","kind":"said","text":"The right pair shows the order. The wrong one says that nothing was found.","source":"turn-64"}
+{"n":125,"time":"2026-03-02T14:18:00Z","kind":"did","text":"Run the tests of the payment, also with the refused card.","source":"turn-57"}
+{"n":126,"time":"2026-03-02T14:20:30Z","kind":"said","text":"All tests of the payment pass. The basket stays full when a card is refused.","source":"turn-57"}
+{"n":127,"time":"2026-03-02T14:24:00Z","kind":"asked","text":"Osman: About the two missing pictures: I take them when the new teas arrive on Thursday.","source":"turn-65"}
+{"n":128,"time":"2026-03-02T14:25:10Z","kind":"said","text":"Thank you. Until then the plain cup stands there. That task waits for you.","source":"turn-65"}
+{"n":129,"time":"2026-03-02T14:29:00Z","kind":"said","text":"Paying by card works, also when the card is refused. The branch payment can be merged.","source":"turn-58"}
+{"n":130,"time":"2026-03-02T14:36:00Z","kind":"did","text":"Run all tests of the shop.","source":"turn-66"}
+{"n":131,"time":"2026-03-02T14:44:00Z","kind":"said","text":"Orders are kept and can be looked up. The payment is still on its own branch.","source":"turn-66"}
+{"n":132,"time":"2026-03-02T15:01:00Z","kind":"did","text":"Take the branch payment into main.","source":"turn-67"}
+{"n":133,"time":"2026-03-02T15:02:30Z","kind":"said","text":"One matter is disputed: the branch payment wants a phone number from customers, main does not.","source":"turn-67"}
+{"n":134,"time":"2026-03-02T15:04:00Z","kind":"said","text":"Ingrid, shall the shop ask for a phone number? The provider has a field for it. I looked: it may stay empty.","source":"turn-68"}
+{"n":135,"time":"2026-03-02T15:20:00Z","kind":"did","text":"Run all tests of the shop with the payment in it.","source":"turn-68"}
+{"n":136,"time":"2026-03-02T15:24:10Z","kind":"said","text":"Everything passes together: teas, basket, mail, payment and the look at an order.","source":"turn-68"}
+{"n":137,"time":"2026-03-02T15:38:00Z","kind":"asked","text":"Ingrid: No phone number. We ask for what we need and nothing else. And we would never call anyway.","source":"turn-70"}
+{"n":138,"time":"2026-03-02T15:38:50Z","kind":"said","text":"I keep that as a rule: the shop asks only for what an order needs.","source":"turn-70"}
+{"n":139,"time":"2026-03-02T15:41:20Z","kind":"did","text":"Take the field for the phone number out of the page.","source":"turn-70"}
+{"n":140,"time":"2026-03-02T15:44:00Z","kind":"asked","text":"Ingrid: Before Friday I want one whole test order with a real card. Order, pay, mail, everything.","source":"turn-71"}
+{"n":141,"time":"2026-03-02T15:45:10Z","kind":"said","text":"With the test card I can do it today. With a real card we need the account at the bank.","source":"turn-71"}
+{"n":142,"time":"2026-03-02T15:47:30Z","kind":"asked","text":"Ingrid: The bank opens the account for real cards on Thursday. So do it on Thursday.","source":"turn-71"}
+{"n":143,"time":"2026-03-02T15:48:20Z","kind":"said","text":"Then the whole test order is for Thursday. It waits for the bank.","source":"turn-71"}
+{"n":144,"time":"2026-03-02T15:56:00Z","kind":"did","text":"Make a whole order with the test card.","source":"turn-72"}
+{"n":145,"time":"2026-03-02T15:58:40Z","kind":"said","text":"Order, payment and mail went through with the test card. The mail arrived after four seconds.","source":"turn-72"}
+{"n":146,"time":"2026-03-02T16:04:00Z","kind":"said","text":"What is open for the opening: the test order with a real card, and two pictures from Osman. Both are for Thursday.","source":"turn-72"}
+{"n":147,"time":"2026-03-02T16:09:00Z","kind":"asked","text":"Ingrid: Good. Then until Thursday.","source":"turn-72"}

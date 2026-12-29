@@ -1,0 +1,116 @@
+import { commitOnTip, type Written } from './commit.ts';
+import { CheckpointError } from './errors.ts';
+import { openFilter, refuseHit } from './filter/filter.ts';
+import { checkDraft } from './form/check.ts';
+import { FORMAT, type Content, type Draft, type Item, type LeftOut } from './form/types.ts';
+import { writeState } from './form/write.ts';
+import { checkBranch } from './git/refs.ts';
+import type { Store } from './git/store.ts';
+import { countForgotten, layAndTell, type Laid } from './items/lay.ts';
+import { endedBefore } from './items/ended.ts';
+import { stageRecord } from './record/files.ts';
+import { cleanRows, readRecord, type Row } from './record/rows.ts';
+import { toUtc, utc } from './times.ts';
+
+export interface SaveOptions {
+  /** The items are only what is new and changed, not the whole list. */
+  changes?: boolean;
+  /** Goes before the branch in the draft. */
+  branch?: string;
+  /** What happened, as text with one row per line or as rows. It stays on this computer, beside the git data. */
+  record?: string | Row[];
+}
+export interface Saved extends Written {
+  left_out: LeftOut;
+  /** Items that still hold and that a whole list did not name. They were kept. */
+  kept: number;
+  /** Items that were taken back earlier and that the draft gave again in the same words. They stay taken back. */
+  still_taken_back: string[];
+  /** Items that were replaced earlier and that a list gave again in the same words. They stay replaced. `by` is the one in their place. */
+  still_superseded: Laid['still_superseded'];
+  /** Only when a record was given. */
+  record?: { rows: number; left_out: LeftOut };
+}
+
+/** Filters a draft, checks its form, writes it and moves the branch. */
+export async function save(store: Store, input: Draft | string, options: SaveOptions = {}): Promise<Saved> {
+  const filter = openFilter(store);
+  if (options.branch !== undefined) refuseHit(filter, options.branch, 'the name of this branch');
+  // The filter comes before the check, so that no message about the form can hold what the filter would take out.
+  const raw: unknown = typeof input === 'string' ? parseDraft(input) : input;
+  // Asked before the filter, because the filter may leave an empty state behind, and that is allowed.
+  if (isPart(raw) && typeof raw['state'] === 'string' && raw['state'].trim() === '') throw new CheckpointError('FORM', 'draft.state is empty.');
+  const draft: unknown = tidy(filter.draft(raw));
+  checkDraft(draft);
+  const { envelope: given, items } = draft;
+  const branch = options.branch ?? given.branch ?? 'main';
+  checkBranch(branch);
+  const recorded = given.recorded ?? utc();
+  const happened = given.happened ?? { from: recorded, to: recorded };
+  let kept: number | null = null;
+  let laid: Laid | undefined;
+  const record = options.record === undefined ? null : cleanRows(filter, readRecord(options.record));
+  const staged = record && stageRecord(store, record.rows);
+
+  const build = async (tip: string | null, parentItems: Item[]): Promise<Content> => {
+    kept ??= options.changes ? 0 : countForgotten(parentItems, items);
+    const present = new Set(parentItems.map(({ id }) => id));
+    const ended = await endedBefore(store, tip, items.map(({ id }) => id).filter((id) => !present.has(id)));
+    laid = layAndTell(parentItems, items, happened.to, given.agent.name, { ended, whole: !options.changes });
+    return {
+      envelope: {
+        format: FORMAT,
+        title: given.title,
+        lines: given.lines ?? [],
+        branch,
+        parents: tip === null ? [] : [tip],
+        agent: { name: given.agent.name, model: given.agent.model ?? null },
+        session: given.session ?? null,
+        happened,
+        recorded,
+        time: given.time ?? {},
+        use: given.use ?? {},
+        source: given.source ?? null,
+        left_out: { ...filter.leftOut },
+      },
+      state: writeState(draft.state),
+      items: laid.items,
+    };
+  };
+  try {
+    const written = await commitOnTip(store, branch, build, staged ?? undefined);
+    return { ...written!, left_out: { ...filter.leftOut }, kept: kept ?? 0, still_taken_back: laid!.still_taken_back, still_superseded: laid!.still_superseded, ...(record && { record: { rows: record.rows.length, left_out: record.left_out } }) };
+  } finally {
+    staged?.drop();
+  }
+}
+
+export function parseDraft(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // The message of JSON.parse quotes the draft, so it is not passed on.
+    throw new CheckpointError('FORM', 'The draft is not valid JSON.');
+  }
+}
+
+type Part = Record<string, unknown>;
+const isPart = (value: unknown): value is Part => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function mapFields(value: unknown, change: Record<string, (value: unknown) => unknown>): unknown {
+  if (!isPart(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, Object.hasOwn(change, key) ? change[key]!(part) : part]));
+}
+
+const oneLine = (value: unknown): unknown => (typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : value);
+
+/** Times to UTC, texts to one line. All else is left for the check of the form. */
+function tidy(draft: unknown): unknown {
+  const lines = (value: unknown): unknown => (Array.isArray(value) ? value.map(oneLine) : value);
+  const envelope = { recorded: toUtc, title: oneLine, lines, happened: (span: unknown) => mapFields(span, { from: toUtc, to: toUtc }) };
+  const item = { valid_from: toUtc, valid_to: toUtc, text: oneLine, quote: oneLine, reason: oneLine };
+  return mapFields(draft, {
+    envelope: (value) => mapFields(value, envelope),
+    items: (value) => (Array.isArray(value) ? value.map((entry) => mapFields(entry, item)) : value),
+  });
+}

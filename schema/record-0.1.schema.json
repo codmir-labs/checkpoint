@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:checkpoint:record-schema:0.1",
+  "title": "Row of a record 0.1",
+  "description": "One line of a record. A record lies beside a checkpoint and is no part of it. docs/FORMAT.md says what the fields mean.",
+  "$ref": "#/$defs/row",
+  "$defs": {
+    "time": {
+      "description": "A moment in UTC, for example 2026-01-31T09:30:00Z.",
+      "type": "string",
+      "pattern": "^(19[7-9]\\d|2\\d{3})-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$"
+    },
+    "line": {
+      "description": "One line of text without control characters or characters that turn the direction of writing.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!\\s)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]*(?<!\\s)$"
+    },
+    "rowKind": { "type": "string", "maxLength": 30, "pattern": "^[a-z][a-z0-9_-]*$" },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "time", "kind", "text"],
+      "properties": {
+        "n": { "description": "Stands once in the file.", "type": "integer", "minimum": 0 },
+        "time": { "$ref": "#/$defs/time" },
+        "kind": { "description": "asked, said, did, told and thought are ours. Others are allowed.", "$ref": "#/$defs/rowKind" },
+        "text": { "$ref": "#/$defs/line" },
+        "source": { "description": "Where the row came from, for example the id of a turn.", "$ref": "#/$defs/line", "maxLength": 300 }
+      }
+    }
+  }
+}

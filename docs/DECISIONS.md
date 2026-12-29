@@ -1,0 +1,169 @@
+# Decisions
+
+What could have gone another way, and why it went this way, one line each.
+
+## The form
+
+- The commit message repeats title, branch, both times and the counts, so that `graph` and `log` need not open a tree; the tree is the truth and `verify` compares the two.
+- An `id` begins with its `kind`, so the sorted file is grouped by kind and the id says what it is.
+- What is true `holds` and what is to be done is `open`: with one word for both, readers took a decision for something still to be made.
+- `open` and `done` for a decision, fact, rule or lesson are saved as `holds`, because models write them and can mean nothing else; `holds` for a task is refused, because it could mean two things.
+- `superseded` in a draft is refused unless the parent has it already, so that a list copied from the parent can be saved again.
+- `changed_by` follows from the names alone: the form does not know who is a person and who an agent, so it also names an agent that changed the words of another agent.
+- The reason `By <id>.` comes from `save`, so it does not count as other words of somebody.
+- `changed_by` in a draft is allowed and does not count: refusing it would break copied lists, and believing it would let an agent wipe off its name.
+- `verify` refuses a `changed_by` that is the same as `who`, so that there is one way to say "nobody else".
+- `contradicts` is a field of every item, because `merge --both` needs it.
+- All keys of the envelope and of an item are always there; only the parts of `time` and `use` may be missing, because zero is not the same as unknown.
+- Times are stored in UTC, a draft may use any offset; a time without an offset is refused, because nobody knows what it means.
+- All JSON uses `snake_case`, also what the functions give back, because it is the same data; only the options of functions are `camelCase`.
+- `lines` are for people and stay out of the brief, which has the same in more detail.
+- `text` has at most 500 letters, `quote` 1000, `reason` 500, a list 50 entries: without a limit an item becomes a page.
+- Of a script without spaces two letters count as one word. The letters are fixed ranges and not the names of scripts in Unicode, so that a store that is valid here is valid with every version of Node.
+- Control characters and characters that turn the direction of writing are refused, because the texts are printed on terminals.
+- The commit author is the agent with the time of the work, the committer is `checkpoint` with the time of the writing, so git's own two dates say the same as ours.
+
+## Saving
+
+- A draft is `{envelope, state, items}`, the same three parts as in the store.
+- An item that a whole list forgot is kept and counted, not removed: models forget, and the form says that such items stay.
+- A part that a draft leaves out of a known item comes from the parent, so `{"id": "task:x", "status": "done"}` is enough.
+- When two writers change the same item at the same time, the later one stands and the history has both.
+- `recorded` can be given in a draft, so that old work can be brought in with its real time.
+- There is no current branch in the store: each command takes a branch, default `main`, because several agents share one store.
+- An item whose new form the filter drops stays as it was in the parent, because that form was clean.
+- A quote stays with the one who said it, also when a draft names somebody else beside it: models mix up who said what. Somebody else needs a quote of their own.
+- An item that was taken back does not come back with the same text and the same quote, because a list can be older than the taking back. `save` looks for it in the last 50 checkpoints.
+- The same holds for an item that was replaced, when a whole list brings it again. With `--changes` its `status` is said on purpose and brings it back; for what was taken back that is not enough, because it was wrong from the beginning.
+- What is done or dropped is not held back in this way: work is often opened again in the same words.
+
+## Writing
+
+- The schema of a draft is a file of its own that needs no other, because tools for structured output cannot follow a link into a second file; a test looks that the shared parts are the same.
+- That file holds two things: the draft as `save` takes it, and `written`, the answer to our prompt. The answer has `rows`, which the form does not know, and no envelope, which code knows better than a model.
+- `written` uses only plain keywords and names every field as a must, because structured output often allows no more. The limits stand in the descriptions, and `save` checks them.
+- The checks before saving are described and not built in: what counts as a name or a forgotten word is a guess that each program should make for itself. The example has them.
+
+## The record
+
+- A record is a file beside the git data and not a commit: it is everything that was said, and what is in a commit travels with every push.
+- `save` keeps all rows of the file and does not choose by time: a time that is a little off would lose rows without a word. Rows that were given with two checkpoints are found once.
+- The rows are written before the commit and stand under its name before the branch moves, so a full disk or a bad row is noticed while nothing is saved yet, and a checkpoint that counts always has its record. A `save` that is ended in between leaves a record without a checkpoint: `verify` names it when it is older than a minute, and it can go.
+- Rows that the filter left out are told by `save` and are not counted in the envelope, because the envelope is about the checkpoint and travels.
+- Two rows that give a hit only together are both left out: one can say "here is the token" and the next one be the token.
+- Line breaks in a row become spaces, as in a draft; other control characters are refused and not taken out, because a record with them was made wrongly.
+- `verify` checks the form of the records and does not run the filter over them, because `find` does that with each row that it prints.
+- A leftover of a `save` that was broken off is named by `verify` after an hour; before that the `save` may still be running.
+
+## Finding
+
+- Question and text are compared in the form NFKC, like in the filter, so an accent that is stored as a sign of its own does not hide a word.
+- `find` goes by words (BM25) and calls no model: it works everywhere, and the same question gives the same answer.
+- There is no index on the disk: 180,000 rows are searched in under a second, and an index would be a second copy of everything that was said.
+- The endings are cut by the rules of Porter's paper of 1980, for English. Words of other languages are compared as they stand.
+- A word with a digit stays whole, so `B-12` does not find `B-127` and `3.90` does not find `3`.
+- Chinese, Japanese, Thai, Lao, Khmer and Burmese have no spaces, so each letter and each pair of neighbours is a word, in the question and in the text. `Intl.Segmenter` finds real words, but its answer differs from one version of Node to the next.
+- A text that has only single letters of a longer word stands below all that have more of it, however short it is. Otherwise a short text with one letter would win against a long one with the whole word.
+- A place is five rows, and the next one begins three rows later: a short answer like "yes" is only understood by the question before it.
+- The limit counts places before they are laid together. Two that overlap show fewer rows than two that do not.
+- Items and rows are ranked by themselves, because an item is written to say much in few words and would always win.
+- An item stands with the checkpoint that gave it its last words, and not with the last one that has it. After a merge these are the words of the side that was taken.
+- A question that finds nothing gives the code 0. A question without a useful word gives 1, because nothing was searched.
+- A record that cannot be read does not stop the search. It is said that one is missing.
+
+## The example with a model on your own computer
+
+- It takes only an address on the same computer. Who wants another one has to change the code, and then knows it.
+- It uses the HTTP of Node and not `fetch`: that follows no redirect, uses no proxy when it gets an agent of its own, and does not stop after five minutes.
+- The state has at most 250 words there and not 450: some servers refuse a limit of several thousand letters, and a small model gains from a shorter text.
+- A full list of notes counts as a fault, because nobody can tell what did not fit.
+- After the second answer an item with a fault is left out, a sentence of the state with an unknown name or number too; both are better missing than wrong, and the record has the rest.
+- Words of a person that no item names are accepted the second time and told, because the prompt keeps private matters out.
+
+## Measuring
+
+- Each question is a call of its own, so that one question does not help with the next.
+- The grader gets the question, the right answer and the given one, and is not told that there were two sides.
+- When one call fails or a grade cannot be read twice, nothing is printed: half a measurement looks like a whole one.
+- The program that asks the model stands behind `--` with its arguments and is started without a shell, like git.
+- The twelve questions about the made-up day try out the program and prove nothing, and the page says so.
+
+## The filter
+
+- In doubt a text counts as a key: a few harmless sentences get lost, for example a long id right beside the word "token".
+- After "is" a plain word, a date or a number like B-12 is no password. After a colon less is believed.
+- The id behind the word commit or request and a fingerprint like `SHA256:…` are not taken for a key, because they say what they are and open nothing. The same string beside "token" is.
+- The texts of an event go through the filter again when the event is written, because a rule can be younger than the item.
+- A title, a name or a reason with a hit is replaced by a neutral word; a branch name with a hit is refused, because there is no neutral name for it.
+- Of the `lines` only the one with a hit goes; when they give a hit only together, all go.
+- The filter runs before the form is checked, and no message repeats a value from a draft; also the messages of `JSON.parse` are not shown, because they quote.
+- When `rules.json` cannot be read, nothing is saved.
+- `rules.json` and the events are files beside the git data, not commits: the rules name what shall stand nowhere.
+
+## Merging
+
+- A merge always makes a checkpoint, also when git could just move the branch, so that the graph shows it.
+- An item that one side closed some checkpoints ago stands closed once more in the merge, so it never vanishes without a word.
+- When both sides brought an item and one closed it since, that is a conflict, because only a person or a resolver can say which holds.
+- When both sides gave an item the same new words, it does not matter that two names stand in `changed_by`: ours is taken.
+- What a resolver writes anew carries the name of the one who merges.
+- When both sides closed the same item, or both brought it with the same words, only the moment differs: that is no conflict, ours is taken.
+- Two common ancestors are merged with each other first; an item on which they disagree counts as changed on both sides.
+- Without `--state` the picture is that of the side that changed; when both did, ours comes first and theirs follows as far as 600 words allow.
+- With `--both` the second copy gets the id `<id>~<branch>`.
+
+## Reading out
+
+- `log` shows when the work was, because that is what a reader looks for; when it was written down stands behind it only if that was more than an hour apart. The order stays that of the parents, so the times need not fall from line to line.
+- `brief` also shows facts, because the next model needs them.
+- In a brief the parts fall away in this order: finished, lessons, facts, decisions, questions, open work, rules, and the state last; within a part the oldest goes first.
+- A brief has 8,000 words when nobody says otherwise: in a small trial on our own work, which we cannot show, more words gave more right answers, and cutting whole groups was as good as giving each group a share.
+- Every reason stands in the brief, because a decision without its reason cannot be weighed anew.
+- What ended is looked for in the last 50 checkpoints, the last one first, and is the first to go when the space runs out.
+- What was superseded is named among what ended, with the id of the item that took its place: the next model should know that it was once otherwise.
+- Only `brief --for <name>` writes the event `handover.made`: reading should leave no trace unless somebody asks for it.
+- `memory.taken_back` comes in addition to the event of its checkpoint.
+- Events of commits have ids made from the commit, so building the file anew gives the same ids; the times and ids of branches and handovers exist only in the file.
+- `take-back` works on what stands in the newest checkpoint of a branch, and adds one sentence to the state, which may still speak of the matter.
+
+## How far an agent may be ahead
+
+- The limit is in minutes of reading and not in tokens or hours, because the reader is what is scarce: a token says nothing about how long somebody needs, and an hour of work can be one line or a hundred.
+- The store keeps the limit and not the call, so that every program that asks gets the same answer, and the agent that asks does not name its own number.
+- Without a limit nothing waits. Whoever only wants to keep a memory should not be stopped by something they never set.
+- The library only answers. It does not run the agent and could not hold it, and a stop that can be walked around would promise too much.
+- The first limit takes everything that is there as read, also when somebody used `seen` before, because a limit on an old store would otherwise stop the agent at once. The command says how many checkpoints that were, and `seen <checkpoint> --back` makes what comes after one unread again, on one branch.
+- `reader.json` holds one list for all branches, because a person who read something on one branch has read it, wherever it goes.
+- Whoever changes `reader.json` holds a lock file for that moment, as git does it with a branch: of two changes at the same time one would otherwise be lost without a word, and a lost limit lets the agent go on.
+- A pipe that is closed too early changes no answer: `checkpoint bitrate | true` still ends with 3.
+- `seen` with `--back` makes unread all that the branch has beyond that checkpoint, also what came in through a merge: in doubt something is shown twice rather than never.
+- A merge tells an item only when no checkpoint of its sides has the same line. That goes further than `blame`, which looks at the parents only: what a side closed some checkpoints earlier would otherwise be told twice.
+- The words are those that `unread` prints, with ids and times, because that is what the person has in front of them.
+- A broken `reader.json` is an error with the code 1, and the code 3 only ever means "wait", so that a program can tell the two apart. Neither is a yes.
+- When a contradiction is settled by taking one side, the merge names the items in its `lines`: such an item stands in a parent word for word, so `unread` would otherwise not say that there was a contradiction.
+- An agent that saves nothing is never too far ahead: only checkpoints are counted, because nothing else is known.
+- The example loop remembers what it tried as lessons and not as tasks: a task that is done is gone from the next checkpoint, and a lesson stays. A no is a decision with an id of its own, because a loop that only looks whether there is a decision would take it for a yes.
+- `thought` is a kind of row and not an event. An event is made to be passed on, and no row of a record leaves the computer.
+
+## Reading a chat
+
+- A turn is what a person wrote, a note is what came in by itself: a schedule, a background job, another agent. Results of tools, lines that the program marks as its own and the prompts of helpers are neither. The tokens of all of them count.
+- When the signs of a line contradict each other, it is a note: too many turns of a person are the worse fault.
+- A line that says where it comes from is believed. Only for older lines the beginning of the text decides, and a slash command counts as a note there.
+- `notes` stands beside `use` and not in it, because the envelope of a checkpoint has no such field.
+- `report_count` is always there, and `reports` is `null` with `--no-reports`: an empty list would say that there were none.
+- `input_tokens` holds new input together with what was written to the cache, `cached_tokens` what was read from it.
+- The bookmark also holds the time of the last line and the last message, so that a pause or a message across the bookmark is counted once.
+- Reports are given as they are, without the filter, because nothing is written; `save` filters them.
+- The shape of the chat lines is not documented and can change. The tests use made-up lines.
+
+## Building
+
+- The library checks against the published schema file itself with a small reader of its own, so code and schema cannot differ.
+- The tests are compiled first, because the Node 22 of some systems cannot run TypeScript by itself.
+- `init` first makes a file that only one can make. Two at the same moment would otherwise both write the rules and the events, and the later one would empty them.
+- git never packs by itself (`gc.auto=0`): many writers at once are the normal case, and 10,000 loose checkpoints stay fast enough.
+- git writes each checkpoint and its branch through to the disk (`core.fsync`), because git by itself does not do that for loose files, and a checkpoint that was reported as saved could be gone after the computer went down.
+- git starts no other program and gets nothing from another repository when we call it: a store can come from another computer, with settings of its own. A store with a link in place of a file, or with hooks or an include in its config, is refused.
+- A lock file that a killed git left behind is named by `save` and `verify` and never deleted by us: nobody can tell from outside whether its program is dead or only paused, and a paused one that goes on would write over somebody else.
+- The store holds a `.gitignore` with `*`, so it does not show up in the code repository around it.

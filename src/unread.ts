@@ -1,0 +1,130 @@
+import { findLine } from './blame.ts';
+import { CheckpointError } from './errors.ts';
+import { countWords, envelopeFault } from './form/check.ts';
+import { readEnvelope, shownItem } from './form/read.ts';
+import type { Item, LeftOut, Span } from './form/types.ts';
+import { loadCheckpoint, readMany } from './git/objects.ts';
+import { gitText } from './git/run.ts';
+import type { Store } from './git/store.ts';
+import { isClosed } from './items/compare.ts';
+import { loadReader } from './reader.ts';
+import { tipOf } from './seen.ts';
+
+export interface UnreadCheckpoint {
+  id: string;
+  title: string;
+  branch: string;
+  agent: string;
+  happened: Span;
+  recorded: string;
+  lines: string[];
+  /** What it brought itself, as it left it. A merge does not repeat what a parent says. */
+  new: Item[];
+  changed: Item[];
+  closed: Item[];
+  taken_back: Item[];
+  left_out: LeftOut;
+}
+export interface Unread {
+  branch: string;
+  /** The oldest first. */
+  checkpoints: UnreadCheckpoint[];
+  /** The picture of the newest one, or null when nothing is unread. */
+  state: string | null;
+  /** The words of `text`, and 0 when nothing is unread. */
+  words: number;
+  /** What `checkpoint unread` prints. */
+  text: string;
+}
+
+type Told = 'new' | 'changed' | 'closed' | 'taken_back';
+
+/** What a person has not read yet on a branch, made to be read by a person. */
+export async function unread(store: Store, options: { branch?: string } = {}): Promise<Unread> {
+  const branch = options.branch ?? 'main';
+  const { seen } = await loadReader(store);
+  const tip = await tipOf(store, branch);
+  const list = tip === null ? '' : await gitText(store.dir, ['rev-list', '--date-order', '--reverse', '--parents', tip, ...seen.map((id) => `^${id}`), '--']);
+  const commits = list.split('\n').filter(Boolean).map((line) => line.split(' ') as [string, ...string[]]);
+  if (tip === null || commits.length === 0) return { branch, checkpoints: [], state: null, words: 0, text: `Nothing is unread on ${branch}.\n` };
+
+  const checkpoints: UnreadCheckpoint[] = [];
+  const blobs = readMany(store, commits.flatMap(([id, ...parents]) => [`${id}:checkpoint.json`, `${id}:items.jsonl`, ...parents.map((parent) => `${parent}:items.jsonl`)]), 100);
+  const next = async (): Promise<string> => {
+    const { value } = await blobs.next();
+    if (!value) throw new CheckpointError('FORM', 'The history holds a commit that is not a checkpoint; `checkpoint verify` names it.');
+    return value.text;
+  };
+  for (const [id, ...parents] of commits) {
+    const envelope = readEnvelope(await next());
+    if (envelopeFault(envelope)) throw new CheckpointError('FORM', 'The history holds a checkpoint that does not keep the form; `checkpoint verify` names it.');
+    const items = await next();
+    const before: string[] = [];
+    for (const _ of parents) before.push(await next());
+    const { title, agent, happened, recorded, lines, left_out } = envelope;
+    const told = await brought(store, items, before, parents);
+    checkpoints.push({ id, title, branch: envelope.branch, agent: agent.name, happened, recorded, lines, ...told, left_out });
+  }
+  const { state } = await loadCheckpoint(store, tip);
+  const text = write(checkpoints, state);
+  return { branch, checkpoints, state, words: countWords(text), text };
+}
+
+/** The items whose line stands in no parent, as `blame` sees it. */
+async function brought(store: Store, items: string, before: string[], parents: string[]): Promise<Record<Told, Item[]>> {
+  const told: Record<Told, Item[]> = { new: [], changed: [], closed: [], taken_back: [] };
+  const known = new Set(before.flatMap((text) => text.split('\n')));
+  let fresh = items.split('\n').filter((line) => line !== '' && !known.has(line));
+  // What a side closed some checkpoints ago stands closed once more in the merge, and that side has told it already.
+  if (parents.length > 1 && fresh.length > 0) {
+    const sides = await Promise.all(parents.slice(1).map((other) => gitText(store.dir, ['rev-list', `${parents[0]}...${other}`, '--'])));
+    const ids = [...new Set(sides.flatMap((side) => side.split('\n').filter(Boolean)))];
+    for await (const blob of readMany(store, ids.map((id) => `${id}:items.jsonl`), 50)) {
+      const there = new Set(blob?.text.split('\n'));
+      fresh = fresh.filter((line) => !there.has(line));
+      if (fresh.length === 0) break;
+    }
+  }
+  for (const line of fresh) {
+    const now = shownItem(line);
+    const old = before.map((text) => findLine(text, now.id)).filter((found) => found !== null).map(shownItem);
+    told[verb(old, now)].push(now);
+  }
+  return told;
+}
+
+function verb(old: Item[], now: Item): Told {
+  if (now.status === 'taken_back' && !old.some((item) => item.status === 'taken_back')) return 'taken_back';
+  if (isClosed(now) && (old.length === 0 || !old.every(isClosed))) return 'closed';
+  return old.length === 0 ? 'new' : 'changed';
+}
+
+function writeItem(did: string, item: Item): string {
+  const more = [`  ${did}  ${item.id}  ${item.text}`];
+  if (item.reason !== null) more.push(`      Why: ${item.reason}`);
+  if (item.quote !== null) more.push(`      ${item.who}: "${item.quote}"`);
+  if (item.changed_by !== null) more.push(`      Words last changed by ${item.changed_by}, not by ${item.who}.`);
+  if (item.contradicts.length > 0) more.push(`      Contradicts ${item.contradicts.join(', ')}.`);
+  return more.join('\n');
+}
+
+function writeCheckpoint(c: UnreadCheckpoint): string {
+  const pieces = c.left_out.keys + c.left_out.rules;
+  const items = [
+    ...c.new.map((item) => writeItem('new', item)),
+    ...c.changed.map((item) => writeItem('changed', item)),
+    ...[...c.closed, ...c.taken_back].map((item) => writeItem(item.status.replace('_', ' '), item)),
+  ];
+  return [
+    `${c.id.slice(0, 10)}  ${c.happened.to.slice(0, 16).replace('T', ' ')}  ${c.branch}  ${c.title}`,
+    ...c.lines.map((line) => `  ${line}`),
+    ...(pieces > 0 ? [`  The filter left out ${pieces === 1 ? '1 piece' : `${pieces} pieces`}.`] : []),
+    ...(items.length > 0 ? ['', ...items] : []),
+  ].join('\n');
+}
+
+/** Each checkpoint, and the newest picture once at the end: the older ones it has taken the place of. */
+function write(checkpoints: UnreadCheckpoint[], state: string): string {
+  const { id } = checkpoints.at(-1)!;
+  return `${checkpoints.map(writeCheckpoint).join('\n\n')}\n\nHow things stand at ${id.slice(0, 10)}:\n\n${state || '(no state)\n'}`;
+}
