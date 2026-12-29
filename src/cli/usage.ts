@@ -4,6 +4,7 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
   checkpoint save [draft.json]            save a draft from a file or stdin
       --changes                           the items are only what is new and changed
       --branch <name>                     default: the branch in the draft, or main
+      --written <file>|-                  the answer of a model to the prompt of docs/WRITING.md, as it came
       --record <file>                     keep the record of the work too, only on this computer
   checkpoint log [ref]                    the history of a branch
       --graph  --limit <n>                with lines, over all branches
@@ -39,8 +40,9 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
       --no-reports                        only how many reports there are, not their texts
 
   --store <folder>   the store; otherwise CHECKPOINT_STORE, or .checkpoint here or above
-  --agent <name>     who merges or takes back
+  --agent <name>     who merges or takes back, and who wrote what --written reads
   --json             data instead of text
+  --version          the version of this program
 
 A ref is a branch, an id, the beginning of an id, or one of these with ~1 behind it.
 All times are UTC.

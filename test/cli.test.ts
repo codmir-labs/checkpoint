@@ -21,6 +21,19 @@ test('wrong use gives code 2 and one sentence, a refusal gives code 1', async ()
   assert.match((await cli(['help'])).out, /checkpoint save/);
 });
 
+test('brief before the first checkpoint says so and is no fault, and --version is that of the package', async () => {
+  const cwd = folder();
+  await cli(['init'], { cwd });
+  const sentence = 'There is no checkpoint yet, so there is nothing to hand over.';
+  for (const args of [['brief'], ['brief', 'main'], ['brief', '--for', 'reviewer']]) assert.deepEqual(await cli(args, { cwd }), { code: 0, out: `${sentence}\n`, err: '' });
+  assert.deepEqual(JSON.parse((await cli(['brief', '--json'], { cwd })).out), { note: sentence, checkpoint: null });
+  assert.equal((await cli(['events'], { cwd })).out, '');
+  assert.equal((await cli(['brief', 'side'], { cwd })).code, 1);
+  assert.equal((await cli(['brief'], { cwd: folder() })).code, 1);
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string };
+  assert.deepEqual(await cli(['--version']), { code: 0, out: `${version}\n`, err: '' });
+});
+
 test('the store is found from a folder below, and --json gives data', async () => {
   const cwd = folder();
   await cli(['init'], { cwd });

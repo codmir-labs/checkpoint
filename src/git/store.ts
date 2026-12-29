@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
+import { CLAIM, claimFolder, giveBack, sayEmpty, takeOver } from './claim.ts';
 import { git } from './run.ts';
 
 export interface Store {
@@ -14,40 +15,46 @@ export interface Store {
 export const STORE_FORMAT = 'checkpoint-store/0.1';
 export const STORE_NAME = '.checkpoint';
 
-const CLAIM = 'init.lock';
+/** What the making of a store puts into the folder before `store.json` is there. */
+const PARTS = ['HEAD', 'HEAD.lock', 'config', 'config.lock', 'objects', 'refs', 'branches', 'hooks', 'info', 'description', '.gitignore', 'rules.json', 'events.jsonl'];
 const isThere = (): CheckpointError => new CheckpointError('EXISTS', 'There is a store already.');
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? '';
 
 /** Makes an empty store in a folder that is empty or not there yet. Of several at the same moment one makes it. */
 export async function initStore(path: string): Promise<Store> {
   const dir = resolve(path);
-  const claim = join(dir, CLAIM);
   try {
     if (existsSync(join(dir, 'store.json'))) throw isThere();
     mkdirSync(dir, { recursive: true });
     // Only one can make this file, and only the one who made it writes the others.
-    writeFileSync(claim, '', { flag: 'wx' });
+    claimFolder(dir);
   } catch (error) {
     // Not a look whether the claim is there: whoever made it may have finished and taken it away since.
-    if (codeOf(error) === 'EEXIST' && (error as NodeJS.ErrnoException).path === claim) return waitForOther(dir);
-    if (['EACCES', 'EPERM', 'EROFS'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: there is no right to write in this folder.');
-    if (['EEXIST', 'ENOTDIR'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: a file is in the way of the folder.');
-    throw error;
+    if (codeOf(error) === 'EEXIST' && (error as NodeJS.ErrnoException).path === join(dir, CLAIM)) {
+      const { empty } = await waitForOther(dir);
+      if (empty) for (const name of PARTS) rmSync(join(dir, name), { recursive: true, force: true });
+    } else if (['EACCES', 'EPERM', 'EROFS'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: there is no right to write in this folder.');
+    else if (['EEXIST', 'ENOTDIR'].includes(codeOf(error))) throw new CheckpointError('STORE', 'The store cannot be made here: a file is in the way of the folder.');
+    else throw error;
   }
   try {
     // Somebody may have finished between our look and our claim.
     if (existsSync(join(dir, 'store.json'))) throw isThere();
-    if (readdirSync(dir).length > 1) throw new CheckpointError('EXISTS', 'The folder for the store is not empty.');
+    // Another one who wants to take over puts a file with a longer name beside the claim for a moment.
+    if (readdirSync(dir).some((name) => !name.startsWith(CLAIM))) throw new CheckpointError('EXISTS', 'The folder for the store is not empty.');
+    sayEmpty(dir);
     return await fillStore(dir);
   } finally {
-    rmSync(claim, { force: true });
+    giveBack(dir);
   }
 }
 
-/** Whoever was second is told that there is a store when there really is one. */
-async function waitForOther(dir: string): Promise<never> {
+/** Whoever was second is told that there is a store when there really is one. When the first one is gone, its work is taken over. */
+async function waitForOther(dir: string): Promise<{ empty: boolean }> {
   for (let tries = 0; tries < 100; tries++) {
     if (existsSync(join(dir, 'store.json'))) throw isThere();
+    const taken = takeOver(dir);
+    if (taken) return taken;
     await wait(50);
   }
   throw new CheckpointError('BUSY', 'Another `checkpoint init` began in this folder and did not finish. If none is running, delete what it left there: the folder was empty before.');

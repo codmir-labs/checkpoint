@@ -3,11 +3,10 @@
 // Needs `npm run build` first.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { countWords, log, openStore, readRecord, save, show } from '../../dist/index.js';
+import { countWords, log, openStore, readRecord, readWritten, save, show } from '../../dist/index.js';
 import { ask, Hopeless, localAddress, onlyModel } from './ask.mjs';
 import { makeChecks } from './check.mjs';
 import { checkpointForm, misfit, NOTES_PROMPT, notesForm, PROMPT } from './forms.mjs';
-import { toDraft } from './to-draft.mjs';
 
 const USE = 'Use: node examples/own-computer/write.mjs <record.jsonl> --store <folder> [--address http://127.0.0.1:11434] [--model <name>] [--words 3000]';
 /** So many rows of a piece stand at the head of the next one, because a matter does not end where a piece ends. */
@@ -112,9 +111,8 @@ async function main(args) {
   }
   const answer = await writeCheckpoint(model, read, memory, notes);
 
-  const times = rows.map(({ time }) => time).toSorted((a, b) => Date.parse(a) - Date.parse(b));
-  const envelope = { agent: { name: 'writer', model: model.model }, happened: { from: times[0], to: times.at(-1) } };
-  const saved = await save(store, toDraft(answer, rows, envelope), { changes: true, record: rows });
+  const draft = readWritten(answer, { envelope: { agent: { name: 'writer', model: model.model } }, record: rows });
+  const saved = await save(store, draft, { changes: true, record: rows });
   console.log(`Saved ${saved.id.slice(0, 10)}: ${saved.title} (${answer.items.length} items, ${saved.record.rows} rows of record)`);
 }
 

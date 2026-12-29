@@ -12,6 +12,7 @@ const options = {
   store: { type: 'string' },
   json: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
+  version: { type: 'boolean' },
   changes: { type: 'boolean' },
   branch: { type: 'string' },
   graph: { type: 'boolean' },
@@ -31,6 +32,7 @@ const options = {
   from: { type: 'string' },
   'no-reports': { type: 'boolean' },
   record: { type: 'string' },
+  written: { type: 'string' },
   items: { type: 'boolean' },
   rows: { type: 'boolean' },
   back: { type: 'boolean' },
@@ -105,10 +107,15 @@ const commands: Record<string, Command> = {
   },
   save: {
     words: [0, 1],
-    flags: ['changes', 'branch', 'record'],
+    flags: ['changes', 'branch', 'record', 'written', 'agent'],
     async run([file], flags) {
-      const record = flags.record === undefined ? undefined : readRecordFile(flags.record);
-      said(flags, await checkpoint.save(store(flags), readInput(file), { changes: flags.changes ?? false, ...given('branch', flags.branch), ...given('record', record) }));
+      if (flags.written === undefined && flags.agent !== undefined) throw new UsageError('--agent goes with --written. A draft names its agent itself.');
+      if (flags.written !== undefined && file !== undefined) throw new UsageError('--written takes the place of the draft, so only one file can be read.');
+      const record = flags.record === undefined ? undefined : checkpoint.readRecord(readRecordFile(flags.record));
+      const written = flags.written === undefined ? undefined : checkpoint.readWritten(readInput(flags.written), { envelope: { agent: { name: flags.agent ?? 'agent' } }, ...given('record', record) });
+      // The prompt asks only for what is new, changed or ended.
+      const changes = written !== undefined || (flags.changes ?? false);
+      said(flags, await checkpoint.save(store(flags), written ?? readInput(file), { changes, ...given('branch', flags.branch), ...given('record', record) }));
     },
   },
   log: {
@@ -159,7 +166,13 @@ const commands: Record<string, Command> = {
     words: [0, 1],
     flags: ['words', 'for'],
     async run([ref], flags) {
-      const { text, ...data } = await checkpoint.brief(store(flags), { ...given('ref', ref), ...given('words', number(flags.words, 'words')), ...given('for', flags.for) });
+      const where = store(flags);
+      // A script may call this before the first piece of work.
+      if ((ref ?? 'main') === 'main' && (await checkpoint.branches(where)).length === 0) {
+        const sentence = 'There is no checkpoint yet, so there is nothing to hand over.';
+        return flags.json ? json({ note: sentence, checkpoint: null }) : out(`${sentence}\n`);
+      }
+      const { text, ...data } = await checkpoint.brief(where, { ...given('ref', ref), ...given('words', number(flags.words, 'words')), ...given('for', flags.for) });
       if (flags.json) json(data);
       else out(text);
     },
@@ -326,6 +339,10 @@ async function main(args: string[]): Promise<number> {
   }
   const { values, positionals } = parsed;
   const [name, ...words] = positionals;
+  if (values.version && name === undefined) {
+    out(`${checkpoint.VERSION}\n`);
+    return 0;
+  }
   if (values.help || name === undefined || name === 'help') {
     out(USAGE);
     return name === undefined && !values.help ? 2 : 0;

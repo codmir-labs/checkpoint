@@ -1,6 +1,6 @@
 # How a model writes a checkpoint
 
-Checkpoint calls no model. This page has an instruction for one, tried in a small trial on our own work, which we cannot show, and says what stands around it: a record goes in, an answer comes out, your code checks it, and `checkpoint save --changes --record` stores it.
+Checkpoint calls no model. This page has an instruction for one, tried in a small trial on our own work, which we cannot show, and says what stands around it: a record goes in, an answer comes out, your code checks it, and `checkpoint save --written --record` stores it.
 
 [`examples/own-computer/`](../examples/own-computer/README.md) is a program that does all of this with a model on your own computer.
 
@@ -85,45 +85,39 @@ const file = new URL(import.meta.resolve('@codmir/checkpoint/draft-schema'));
 export const answerSchema = JSON.parse(readFileSync(file, 'utf8')).$defs.written;
 ```
 
-`rows` belongs to the writing and not to the form. The model names the rows that prove an item, your code looks them up, and what is saved is `source`, the places where the rows came from:
+Save the answer as it came, inside a code fence or not, also with words before or after it:
 
-```js
-// Null and [] mean that this stretch says nothing about it. Left out of the draft, a known item keeps what it has.
-const isSaid = ([, value]) => value !== null && value.length > 0;
-
-/** Turns the answer of a model into a draft for `save --changes`. `record` is the list of rows that the model was given. */
-export function toDraft({ title, state, items }, record, envelope) {
-  const places = new Map(record.map((row) => [row.n, row.source]));
-  // Several rows often come from the same turn, and a row may have no source.
-  const sources = (rows) => [...new Set(rows.map((n) => places.get(n)).filter(Boolean))];
-  return {
-    envelope: { ...envelope, title },
-    state,
-    items: items.map(({ rows, ...item }) => Object.fromEntries(Object.entries({ ...item, source: sources(rows) }).filter(isSaid))),
-  };
-}
+```
+checkpoint save --written answer.txt --record record.jsonl --agent builder
 ```
 
-`envelope` is what your code knows better than the model: at least `agent`, and `happened` with the time of the first and the last row.
+`-` in place of the file reads it from stdin. `rows` belongs to the writing and not to the form. The model names the rows that prove an item, `save` looks them up in the record, and what is saved is `source`, the places where the rows came from. The time of the work is that of the first and the last row. Without `--record` the numbers are dropped. `null` and `[]` mean that this stretch says nothing about it, so a known item keeps what it has. The items are always taken as with `--changes`.
+
+What cannot be read is refused, with the line and the letter where the JSON breaks, or with the field, like `answer.items[3].status`. In a program `readWritten(answer, { envelope, record })` gives the draft for `save`; `envelope` is what your code knows better than the model, at least `agent`.
 
 The prompt does not ask since when an item holds, and nothing is lost by it: `save` gives a new item, a new quote and a new text without a quote the time at which `happened` ends, and a new text beside the old quote keeps the date of the quote.
+
+## By hand
+
+A draft that you or a script write is a JSON object with an envelope, a picture and items, as in the first example of the [README](../README.md#begin). What is asked most:
+
+| Question | Answer |
+| --- | --- |
+| What does a new item need? | `id`, `text` and `who`. All else has a default. Give a decision its `reason` too. |
+| How does a task end? | `{"id": "task:invite-mail", "status": "done"}` with `--changes`. When it ends without being done: `"status": "dropped"` and a `reason`. |
+| Is a list of changes enough? | No. `--changes` is only about the items. Every draft needs a `state`, the whole picture as it is now. |
+| Who may `who` be? | Any name of at most 100 letters: a person, an agent, a team. Nobody has to be made known before. |
 
 ## What your code checks before it saves
 
 A model makes mistakes that code finds without another model:
 
-- Each row that an item names exists.
+- Each row that an item names exists. `save --written` looks at this one itself.
 - Each quote stands letter for letter in a row of the kind `asked`. Only line breaks may differ. When the row says who speaks, `who` names the same person.
 - Each number and each name in the answer was met before, in the record or in the memory.
 - Every `asked` row is covered: at least one item names it. A word of a person that no item names was forgotten, or the prompt keeps it out because it is private. Ask once, and accept the second answer.
 
 What fails goes back to the model once, with one sentence for each fault. Do the same when `save` refuses the draft: its message says what is wrong. What fails a second time does not belong in the memory.
-
-Then save it:
-
-```
-checkpoint save --changes --record record.jsonl draft.json
-```
 
 What the model forgot is not lost: `checkpoint find` still finds it in the record.
 

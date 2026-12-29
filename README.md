@@ -59,9 +59,9 @@ checkpoint log
 checkpoint brief
 ```
 
-The last command prints the text that you give to the next model.
+The last command prints the text that you give to the next model. In a store without a checkpoint it says so and ends with 0, so a script can call it before the first piece of work.
 
-Usually a model writes the draft. [`docs/WRITING.md`](docs/WRITING.md) has a prompt for it, and says what your code should check. We tried it on our own work, which we cannot show. Measure it on yours with [`bench/`](bench/README.md). After the first checkpoint it only needs to give what is new and changed, for `checkpoint save --changes`.
+Usually a model writes the draft. [`docs/WRITING.md`](docs/WRITING.md) has a prompt for it, and says what your code should check. We tried it on our own work, which we cannot show. Measure it on yours with [`bench/`](bench/README.md). `checkpoint save --written` takes the answer as the model gives it. After the first checkpoint a draft only needs to give what is new and changed, with `--changes`.
 
 The day at the top is in [`examples/`](examples): `node examples/load.mjs` puts it into a store of its own and says how to look at it.
 

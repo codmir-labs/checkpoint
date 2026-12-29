@@ -46,6 +46,10 @@ What could have gone another way, and why it went this way, one line each.
 - `written` uses only plain keywords and names every field as a must, because structured output often allows no more. The limits stand in the descriptions, and `save` checks them.
 - The checks before saving are described and not built in: what counts as a name or a forgotten word is a guess that each program should make for itself. The example has them.
 
+- `save --written` reads the answer strictly: it looks for the one JSON object in the text and mends nothing in it, because a mended answer could say something else. Only parts that say "nothing" may be missing.
+- Two answers in one text are refused, because nobody can tell which one the model means. So is a row that the record does not have, because it proves nothing.
+- `save --written` is always `--changes`: the prompt asks for no whole list.
+
 ## The record
 
 - A record is a file beside the git data and not a commit: it is everything that was said, and what is in a commit travels with every push.
@@ -151,6 +155,7 @@ What could have gone another way, and why it went this way, one line each.
 - Only `brief --for <name>` writes the event `handover.made`: reading should leave no trace unless somebody asks for it.
 - `memory.taken_back` comes in addition to the event of its checkpoint.
 - Events of commits have ids made from the commit, so building the file anew gives the same ids; the times and ids of branches and handovers exist only in the file.
+- `brief` on a store without a checkpoint is no fault for the command. In the library it stays an error, because there is no checkpoint that it could give.
 - `take-back` works on what stands in the newest checkpoint of a branch, and adds one sentence to the state, which may still speak of the matter.
 
 ## How far an agent may be ahead
@@ -189,8 +194,9 @@ What could have gone another way, and why it went this way, one line each.
 - The library checks against the published schema file itself with a small reader of its own, so code and schema cannot differ.
 - The tests are compiled first, because the Node 22 of some systems cannot run TypeScript by itself.
 - `init` first makes a file that only one can make. Two at the same moment would otherwise both write the rules and the events, and the later one would empty them.
+- The lock of an `init` holds the number of its process. When that process is gone on the same computer, the next `init` takes the lock over and begins anew. It deletes only what `init` makes, and only when the lock says that the folder was empty before.
 - git never packs by itself (`gc.auto=0`): many writers at once are the normal case, and 10,000 loose checkpoints stay fast enough.
 - git writes each checkpoint and its branch through to the disk (`core.fsync`), because git by itself does not do that for loose files, and a checkpoint that was reported as saved could be gone after the computer went down.
 - git starts no other program and gets nothing from another repository when we call it: a store can come from another computer, with settings of its own. A store with a link in place of a file, or with hooks or an include in its config, is refused.
-- A lock file that a killed git left behind is named by `save` and `verify` and never deleted by us: nobody can tell from outside whether its program is dead or only paused, and a paused one that goes on would write over somebody else.
+- A lock file that a killed git left behind is named by `save` and `verify` and never deleted by us: git writes no name into it, so nobody can tell from outside whether its program is dead or only paused, and a paused one that goes on would write over somebody else.
 - The store holds a `.gitignore` with `*`, so it does not show up in the code repository around it.

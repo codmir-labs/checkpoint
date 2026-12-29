@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
-import { blame, branches, diff, drawnLog, graph, initStore, log, save, show, startBranch, takeBack, verify } from '../src/index.ts';
+import { blame, branches, diff, drawnLog, graph, initStore, log, openStore, save, show, startBranch, takeBack, verify } from '../src/index.ts';
 import { at, cli, draft, folder, newStore, refusal, run, task } from './help.ts';
 
 const ids = (items: { id: string }[]): string[] => items.map((item) => item.id);
@@ -229,6 +231,39 @@ test('of several that make a store at the same moment one makes it, and nothing 
   writeFileSync(join(other, 'notes.txt'), 'mine');
   assert.match((await refusal(initStore(other))).message, /not empty/);
   assert.equal((await run('ls', ['-A', other])).out, 'notes.txt\n');
+});
+
+test('the lock of an init that is gone is taken over by one, and that of a running one is not', async () => {
+  const lock = (pid: number, more: object = {}): string =>
+    JSON.stringify({ id: randomUUID(), host: createHash('sha256').update(hostname()).digest('hex').slice(0, 16), pid, empty: true, ...more });
+  const gone = Number((await run(process.execPath, ['-p', 'process.pid'])).out);
+  const left = (text: string, files: string[]): string => {
+    const dir = folder();
+    writeFileSync(join(dir, 'init.lock'), text);
+    for (const name of files) writeFileSync(join(dir, name), 'half');
+    return dir;
+  };
+  for (let round = 0; round < 5; round++) {
+    // What a killed one left behind: a HEAD that is not whole, and the rules.
+    const dir = left(lock(gone), ['HEAD', 'rules.json']);
+    const all = await Promise.all(Array.from({ length: 4 }, () => cli(['init', dir])));
+    assert.deepEqual(all.map(({ code }) => code).toSorted(), [0, 1, 1, 1]);
+    assert.deepEqual(new Set(all.map(({ err }) => err)), new Set(['', 'There is a store already.\n']));
+    assert.equal((await run('ls', ['-A', dir])).out.includes('init.lock'), false);
+    await save(openStore(dir), draft('First', [task('a')]));
+    assert.equal((await verify(openStore(dir))).ok, true);
+  }
+  // Nothing of somebody else is deleted, also when a file has a name that a store uses.
+  for (const [text, name] of [[lock(gone), 'notes.txt'], [lock(gone, { empty: false }), 'HEAD']] as const) {
+    const dir = left(text, [name]);
+    assert.match((await refusal(initStore(dir))).message, /not empty/);
+    assert.equal((await run('ls', ['-A', dir])).out, `${name}\n`);
+  }
+  await Promise.all([lock(process.pid), lock(gone, { host: 'another' }), ''].map(async (text) => {
+    const dir = left(text, []);
+    assert.equal((await refusal(initStore(dir))).code, 'BUSY');
+    assert.equal(readFileSync(join(dir, 'init.lock'), 'utf8'), text);
+  }));
 });
 
 test('a folder without the right to write and a store.json that cannot be read are named', { skip: process.getuid?.() === 0 }, async () => {
