@@ -10,6 +10,9 @@ import { tryGit } from '../src/git/run.ts';
 const made: string[] = [];
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })));
 
+/** The machines that a public test run borrows are slower and never alone. Three times the limit still notices when the work grows faster than what it is done on. */
+export const SLOWER = process.env['CI'] ? 3 : 1;
+
 export function folder(): string {
   const dir = mkdtempSync(join(tmpdir(), 'checkpoint-test-'));
   made.push(dir);

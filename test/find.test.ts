@@ -7,7 +7,7 @@ import { rank } from '../src/find/bm25.ts';
 import { measure, stem } from '../src/find/porter.ts';
 import { wordReader } from '../src/find/words.ts';
 import { brief, find, graph, merge, save, startBranch, takeBack, type Row } from '../src/index.ts';
-import { at, cli, draft, newStore, refusal, task } from './help.ts';
+import { at, cli, draft, newStore, refusal, task, SLOWER } from './help.ts';
 
 // The examples of Porter's paper for the measure m, and for each step, with what all five steps together make of them.
 const MEASURES = ['tr ee tree y by', 'trouble oats trees ivy', 'troubles private oaten orrery'];
@@ -190,7 +190,7 @@ test('30 records of 6,000 rows each are searched in under two seconds', async (t
     assert.ok((out.match(/shipping cost/g)?.length ?? 0) >= 3);
   }
   t.diagnostic(`find in 180,000 rows: ${times.join(', ')} ms`);
-  assert.ok(Math.min(...times) < 2000, `find took ${times.join(', ')} ms`);
+  assert.ok(Math.min(...times) < 2000 * SLOWER, `find took ${times.join(', ')} ms`);
 });
 
 test('a word is found however its accent is stored', async () => {

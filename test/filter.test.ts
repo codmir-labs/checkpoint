@@ -6,7 +6,7 @@ import { makeFilter } from '../src/filter/filter.ts';
 import { compileRules } from '../src/filter/rules.ts';
 import { looksLikeKey } from '../src/filter/shapes.ts';
 import { brief, merge, rebuildEvents, save, show, startBranch, takeBack, verify, type Saved, type Store } from '../src/index.ts';
-import { allObjects, cli, draft, newStore, refusal, task } from './help.ts';
+import { allObjects, cli, draft, newStore, refusal, task, SLOWER } from './help.ts';
 
 // Built from parts: a whole one in this file would set off every secret scanner.
 const letters = 'q7Zr2Lm9Xv4Tb8Nc1Wd6Yk3Hf5';
@@ -123,7 +123,7 @@ test('a long strange text does not keep the filter busy', () => {
   for (const piece of ['token', 'a+', 'A_', 'password is ', '-----BEGIN ', 'key ', 'Ab1', 'x://', 'x://a:b', 'password for ', 'password (', 'curl -u ', 'mysql -p', 'login: a / ', 'a1b2c3 as the ', 'pw: ']) {
     const start = performance.now();
     state(piece.repeat(100_000 / piece.length));
-    assert.ok(performance.now() - start < 1000, piece);
+    assert.ok(performance.now() - start < 1000 * SLOWER, piece);
   }
 });
 

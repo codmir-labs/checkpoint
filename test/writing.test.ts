@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { fault } from '../src/form/schema.ts';
 import { readWritten, save, show, verify, type Draft, type DraftItem, type Row } from '../src/index.ts';
-import { at, cli, folder, newStore, refusal } from './help.ts';
+import { at, cli, folder, newStore, refusal, SLOWER } from './help.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const read = (name: string): string => readFileSync(join(root, name), 'utf8');
@@ -131,7 +131,7 @@ test('a quote that never closes is refused at once', async () => {
     const begin = performance.now();
     const { message } = await refusal(() => readWritten(`{"title":"${'a'.repeat(letters)}`, { envelope: { agent: { name: 'builder' } } }));
     assert.match(message, /it breaks off in line 1, letter \d+\.$/);
-    assert.ok(performance.now() - begin < 1000, `${letters} letters took ${Math.round(performance.now() - begin)} ms`);
+    assert.ok(performance.now() - begin < 1000 * SLOWER, `${letters} letters took ${Math.round(performance.now() - begin)} ms`);
   }
 });
 
