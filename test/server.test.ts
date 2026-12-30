@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +15,8 @@ import { key, longStore, quick, saveMany, storeAt } from './two-computers.ts';
 const ADDRESS = 'https://checkpoints.example/tea-shop';
 
 test('a server is kept beside the git data, with the path of the key file and not the key', async () => {
-  const cwd = folder();
+  // On a Mac the folder for temporary files is a link, and a program that starts in it hears the real path.
+  const cwd = realpathSync(folder());
   await cli(['init'], { cwd });
   const file = keyFile(cwd, key);
   const added = await cli(['remote', 'add', 'home', `${ADDRESS}/`, '--key-file', 'key'], { cwd });
