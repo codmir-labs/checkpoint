@@ -52,7 +52,7 @@ export async function blame(store: Store, item: string, ref = 'main'): Promise<B
     const [date, agent, message] = messages[at]!.split('\x01');
     const now = shownItem(line);
     const old = before.filter((entry) => entry !== null).map(shownItem);
-    if (/[\p{Cc}\p{Bidi_Control}]/u.test(agent!)) throw new CheckpointError('FORM', `The checkpoint ${id} has control characters in the name of its author.`);
+    if (/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(agent!)) throw new CheckpointError('FORM', `The checkpoint ${id} has control characters in the name of its author.`);
     const { title, branch, happened, recorded } = readMessage(message!.trimEnd());
     return { id, did: verb(old, now), agent: agent!, title, branch, happened, recorded, offset: offsetIn(date!), item: now };
   });

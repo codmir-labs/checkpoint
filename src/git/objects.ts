@@ -38,6 +38,15 @@ export async function readObjects(store: Store, names: string[]): Promise<(Blob 
   return found;
 }
 
+/** Which of these commits the store has. */
+export async function commitsHere(store: Store, ids: Iterable<string>): Promise<Set<string>> {
+  const names = [...new Set(ids)];
+  if (names.length === 0) return new Set();
+  const out = await gitText(store.dir, ['cat-file', '--batch-check=%(objecttype)'], `${names.join('\n')}\n`);
+  const types = out.split('\n');
+  return new Set(names.filter((_, index) => types[index] === 'commit'));
+}
+
 /** The same in portions, so that a long history does not have to fit into memory. */
 export async function* readMany(store: Store, names: string[], portion = 500): AsyncGenerator<Blob | null> {
   for (let at = 0; at < names.length; at += portion) yield* await readObjects(store, names.slice(at, at + portion));

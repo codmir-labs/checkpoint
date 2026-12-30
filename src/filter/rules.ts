@@ -32,9 +32,9 @@ function wordPattern(words: string): RegExp {
   return new RegExp(`${first ? '' : `(?<!${LETTER})`}${pattern}${last ? '' : `(?!${LETTER})`}`, 'iu');
 }
 
-/** Undoes what hides a word from a plain comparison: invisible letters, other widths, line breaks. */
+/** Undoes what hides a word from a plain comparison: all letters that nobody sees, as in form/shown.ts, other widths, line breaks. */
 export function plain(text: string): string {
-  return text.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/gu, '').replace(/\s+/gu, ' ');
+  return text.normalize('NFKC').replace(/[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu, '').replace(/\s+/gu, ' ');
 }
 
 /** Errors here give the number of a rule and never its words. */
@@ -53,7 +53,7 @@ export function compileRules(value: unknown): RegExp[] {
     if (typeof name !== 'string' || name === '') return bad(`${which} has no name`);
     if (Object.keys(rest).length > 0) return bad(`${which} has an unknown field`);
     if (!isTexts(words) || !isTexts(patterns) || words.length + patterns.length === 0) return bad(`${which} needs a list of words or patterns`);
-    if (words.some((word) => !/[\p{L}\p{N}]/u.test(word))) return bad(`${which} has a word without letters`);
+    if (words.some((word) => !/[\p{L}\p{N}]/u.test(plain(word)))) return bad(`${which} has a word without letters`);
     try {
       return [...words.map(wordPattern), ...patterns.map((pattern) => new RegExp(pattern, 'iu'))];
     } catch {

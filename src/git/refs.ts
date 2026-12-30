@@ -1,6 +1,7 @@
 import { basename, isAbsolute, relative, resolve } from 'node:path';
 import { CheckpointError } from '../errors.ts';
 import { branchFault } from '../form/check.ts';
+import { endOf, nameOfEnd, readEndName } from '../remote/ends.ts';
 import { gitText, tryGit } from './run.ts';
 import type { Store } from './store.ts';
 
@@ -22,13 +23,15 @@ export async function branches(store: Store): Promise<{ name: string; id: string
   return text.split('\n').filter(Boolean).map((line) => ({ id: line.slice(0, line.indexOf(' ')), name: line.slice(line.indexOf(' ') + 1) }));
 }
 
-/** Finds the commit for a branch, an id, the beginning of an id, or one of these with `~2` or `^2` behind it. */
+/** Finds the commit for a branch, an id, the beginning of an id, `home:main` for a line of a server, or one of these with `~2` or `^2` behind it. */
 export async function resolveRef(store: Store, ref: string): Promise<string> {
-  const parts = /^([A-Za-z0-9][A-Za-z0-9._/-]*?)((?:[~^]\d{0,6})*)$/.exec(ref);
+  const parts = /^([A-Za-z0-9][A-Za-z0-9._/:-]*?)((?:[~^]\d{0,6})*)$/.exec(ref);
   const missing = new CheckpointError('NOT_FOUND', parts ? `There is no checkpoint "${ref}".` : 'This is not the name of a branch or a checkpoint.');
   if (!parts) throw missing;
   const [, name, steps] = parts as unknown as [string, string, string];
-  let start = branchFault(name) === null ? await branchTip(store, name) : null;
+  const end = readEndName(name);
+  let start = end ? await endOf(store, end) : branchFault(name) === null ? await branchTip(store, name) : null;
+  if (end && start === null) throw new CheckpointError('NOT_FOUND', `Nothing is known here of ${nameOfEnd(end)}. \`checkpoint fetch ${end.remote}${end.whose === 'shared' ? ' --shared' : ''}\` brings what the server has.`);
   if (start === null && /^[0-9a-f]{4,64}$/.test(name)) start = name;
   if (start === null) throw missing;
   const { code, out } = await tryGit(store.dir, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${start}${steps}^{commit}`]);
@@ -77,4 +80,11 @@ export async function mergeBases(store: Store, a: string, b: string): Promise<st
   const { code, out, err } = await tryGit(store.dir, ['merge-base', '--all', a, b]);
   if (code !== 0 && err) throw new CheckpointError('GIT', 'git could not find the common ancestor.');
   return out.toString('utf8').split('\n').filter(Boolean);
+}
+
+/** Whether `b` is `a` or was built on it. */
+export async function comesAfter(store: Store, b: string, a: string): Promise<boolean> {
+  const { code, err } = await tryGit(store.dir, ['merge-base', '--is-ancestor', a, b]);
+  if (code > 1) throw new CheckpointError('GIT', `git could not compare two checkpoints: ${err.split('\n')[0] || `code ${code}`}`);
+  return code === 0;
 }

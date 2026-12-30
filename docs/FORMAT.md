@@ -6,7 +6,7 @@ This page says what a checkpoint is made of, so that another program can read an
 
 A store is a bare git repository of its own. A branch of memory is a git branch (`refs/heads/<name>`), the first one is `main`. A checkpoint is a commit. A merge is a commit with two parents.
 
-Four files and a folder lie beside the git data. They are not part of any commit and do not travel with a `git push` or a clone:
+Four files and two folders lie beside the git data. They are not part of any commit and do not travel with a `git push` or a clone:
 
 | File | What it is |
 | --- | --- |
@@ -15,6 +15,9 @@ Four files and a folder lie beside the git data. They are not part of any commit
 | `events.jsonl` | The events, one per line. |
 | `reader.json` | How far a person has read, and how far an agent may be ahead: see [The reader](#the-reader). Not there until somebody says so. |
 | `records/` | What happened in full, one file for a checkpoint: see [The record](#the-record). |
+| `servers/` | The servers that the store talks to, one file for each: see [The servers](#the-servers). Not there until one is added. |
+
+For a moment there can be `events.writing`: whoever adds the events of what came from a server, builds them anew or takes a server away holds this file and gives it a new time each second. One that nobody has touched for five seconds was left by a program that was killed, and the next one takes it over.
 
 ## The tree of a checkpoint
 
@@ -153,7 +156,11 @@ With `--json`, `log`, `graph`, `show`, `diff`, `brief`, `blame`, `unread` and `f
 
 - An unknown field is an error, it is never silently dropped.
 - A `format` with a higher number is refused with one sentence that says so, before anything else is looked at.
-- Text without control characters, without characters that turn the direction of writing, and without halves of a surrogate pair.
+- Text without control characters, without halves of a surrogate pair, and without the characters that turn the direction of the text around them: U+202A to U+202E and U+2066 to U+2069. In a text of one line U+2028 and U+2029 are refused too.
+- Other letters that nobody sees are taken, because some languages need them. A model reads them and a person does not, so whatever is made to be read (what the commands print, the text of `brief` and of `unread`) has them written out, like `<U+200F>`. `--json`, `graph` and `events` give the text as it is stored.
+  - Written out is each letter that has the property `Default_Ignorable_Code_Point` in Unicode, and U+FFF9 to U+FFFB. Among them are U+00AD, U+034F, U+061C, U+200B, U+200E, U+200F, U+2060 to U+206F, U+3164, U+FEFF, U+FFA0 and, apart from the variation signs, U+E0000 to U+E0FFF.
+  - Never written out are U+200C, U+200D and the variation signs: U+180B to U+180D, U+180F, U+FE00 to U+FE0F and U+E0100 to U+E01EF.
+  - Some stay only where they do their work: behind the black flag U+1F3F4 the three to seven tag letters and digits of a place with U+E007F at their end; U+115F and U+1160 in an old Korean syllable, for the part that it lacks; U+180E between a Mongolian letter and a last U+1820 or U+1821; one U+200B between two Khmer letters; and up to four of U+1D173 to U+1D17A at a note, those that begin something before it and those that end something behind it.
 
 ## The draft
 
@@ -243,6 +250,18 @@ There is one reader for a store and one list for all branches: what was read on 
 The minutes are the words that `checkpoint unread` prints, counted as [above](#what-a-word-is), divided by `speed` and rounded up. For a record the words of each `text` count. An agent has to wait when the minutes are more than `ahead`.
 
 A file that cannot be read, has an unknown field, or names a commit that the store does not have is an error. It never means that nothing is unread.
+
+## The servers
+
+`checkpoint remote add` writes `servers/<name>.json`, readable for the owner only (0600). A name has 1 to 40 small letters, digits and `-`.
+
+```json
+{"format": "checkpoint-remote/0.1", "address": "https://checkpoints.example/api/v1/project/tea-shop/checkpoints", "key_file": "/home/ingrid/.keys/tea-shop", "file": "1311041"}
+```
+
+`key_file` is the path of the key and never the key. `file` is the number (inode) that the file system gave to this file. When it is another one, the store is a copy, and the server is not used until it is added again.
+
+Where a line of a server ended at the last look stands in `refs/remotes/<name>/own/<line>` or `refs/remotes/<name>/shared/<line>`, with a `+` for each `/` of the line and a `=` and the small letter for each capital: `Mail/main` is `=mail+main`. So two lines never have one file, also where the disk does not tell capitals apart. These refs lead to whole checkpoints, and they are no branches: `log`, `graph` and `verify` go by the branches. How a store and a server talk stands in [`SERVER.md`](SERVER.md).
 
 ## The owner's rules
 

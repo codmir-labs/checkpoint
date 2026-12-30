@@ -35,6 +35,16 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
       --since <id>  --follow  --rebuild
   checkpoint graph                        all checkpoints as JSON, for drawing
   checkpoint verify                       look whether the store is whole
+  checkpoint remote add <name> <address>  say where a server is; also: remote list, remote remove <name>
+      --key-file <file>                   the file of yours that holds the key; the store keeps only its path
+  checkpoint push [server]                send what the server lacks of one branch
+      --branch <name>                     default: main
+      --shared                            everybody in the project can read it; otherwise only you
+      --dry-run                           only say how much would go where
+  checkpoint fetch [server]               bring what is new there, and move no branch
+      --shared                            what everybody in the project can read, also for pull
+  checkpoint pull [server]                fetch, and move your branch when nothing is lost by it
+      --branch <name>                     default: main
   checkpoint read claude-code <file>      read a chat file; stores nothing
       --from <bookmark>                   JSON, or a file with it
       --no-reports                        only how many reports there are, not their texts
@@ -45,6 +55,7 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
   --version          the version of this program
 
 A ref is a branch, an id, the beginning of an id, or one of these with ~1 behind it.
+home:main is the line main as the server home had it at the last fetch; home:shared:main the shared one.
 A time stands by the clock of its checkpoint, with the offset from UTC.
 In --json, graph and events all times are UTC.
 `;

@@ -183,7 +183,7 @@ Make it executable, and name it in `.claude/settings.json`. `onFailure` also ref
 }
 ```
 
-**The lines in a chat.** Checkpoint sends nothing itself. This sends the lines of each new checkpoint to an address, and they leave your computer with it:
+**The lines in a chat.** Checkpoint writes to no chat itself. This sends the lines of each new checkpoint to an address, and they leave your computer with it:
 
 ```js
 // chat.mjs

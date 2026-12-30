@@ -8,6 +8,7 @@ import type { Counts, Envelope, Item, Span } from './form/types.ts';
 import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { compareItems, countChanges, type Comparison } from './items/compare.ts';
+import { inTurn } from './turn.ts';
 import { walk } from './walk.ts';
 import { utc } from './times.ts';
 
@@ -94,6 +95,14 @@ export function appendEvents(store: Store, events: CheckpointEvent[]): void {
   appendFileSync(fileOf(store), `${endsInALine(fileOf(store)) ? '' : '\n'}${writeEvents(events)}`);
 }
 
+/** Adds those that are not there yet. It belongs into a turn, or two that do so at once write the same ones. */
+export function addMissing(store: Store, events: CheckpointEvent[]): void {
+  if (events.length === 0) return;
+  const known = new Set(readEvents(store).map(({ id }) => id));
+  const missing = events.filter(({ id }) => !known.has(id));
+  if (missing.length > 0) appendEvents(store, missing);
+}
+
 /** A program that died while writing, or a full disk, leaves half a line. The next event must not be glued to it. */
 function endsInALine(file: string): boolean {
   const size = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
@@ -178,23 +187,32 @@ export async function* followEvents(store: Store, options: { since?: string; sig
   }
 }
 
-/** Builds the file anew from the history. Events that are not commits are carried over from the old file. */
+/**
+ * Builds the file anew from the history. Events that are not commits are carried over from the old file. A `fetch` adds
+ * its events and moves its ends in one turn, and this writes in one too, so nothing that came in is left out.
+ */
 export async function rebuildEvents(store: Store): Promise<number> {
   const filter = openFilter(store);
   for (;;) {
     const before = await refsNow(store);
-    const events: CheckpointEvent[] = readEvents(store).filter((event) => event.type === 'branch.started' || event.type === 'handover.made');
+    const built: CheckpointEvent[] = [];
     for await (const step of walk(store)) {
-      events.push(...commitEvents(store, step.checkpoint.id, step.checkpoint.envelope, compareItems(step.parentItems, step.checkpoint.items), filter));
+      built.push(...commitEvents(store, step.checkpoint.id, step.checkpoint.envelope, compareItems(step.parentItems, step.checkpoint.items), filter));
     }
-    const at = new Map(events.map((event) => [event, Date.parse(event.time)]));
-    events.sort((a, b) => at.get(a)! - at.get(b)!);
-    const fresh = `${fileOf(store)}.${randomUUID()}`;
-    writeFileSync(fresh, writeEvents(events));
-    renameSync(fresh, fileOf(store));
-    // Somebody saved in the meantime, and that event may have gone into the old file.
-    if ((await refsNow(store)) === before) return events.length;
+    const count = await inTurn(store, async (still) => {
+      if ((await refsNow(store)) !== before) return null;
+      const events = [...readEvents(store).filter((event) => event.type === 'branch.started' || event.type === 'handover.made'), ...built];
+      const at = new Map(events.map((event) => [event, Date.parse(event.time)]));
+      events.sort((a, b) => at.get(a)! - at.get(b)!);
+      const fresh = `${fileOf(store)}.${randomUUID()}`;
+      writeFileSync(fresh, writeEvents(events));
+      still();
+      renameSync(fresh, fileOf(store));
+      // Somebody saved in the meantime, and that event may have gone into the old file.
+      return (await refsNow(store)) === before ? events.length : null;
+    });
+    if (count !== null) return count;
   }
 }
 
-const refsNow = (store: Store): Promise<string> => gitText(store.dir, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads/']);
+const refsNow = (store: Store): Promise<string> => gitText(store.dir, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads/', 'refs/remotes/']);

@@ -37,7 +37,7 @@ export function openStore(path: string): Store {
 
 /** A store can come from another computer. It must not lead our writing to another place, nor git to another program. */
 function checkFiles(dir: string): void {
-  for (const name of ['events.jsonl', 'records', 'rules.json', 'reader.json', 'config', 'config.worktree']) {
+  for (const name of ['events.jsonl', 'records', 'rules.json', 'reader.json', 'servers', 'refs', 'refs/remotes', 'config', 'config.worktree']) {
     const about = lstatSync(join(dir, name), { throwIfNoEntry: false });
     if (about?.isSymbolicLink()) throw new CheckpointError('STORE', `"${name}" in the store is a link, and that is not allowed.`);
     // Newer versions of git take hooks from the config too. They have names, so no setting of ours can switch them all off.

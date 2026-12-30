@@ -1,12 +1,37 @@
 # Changelog
 
-## Not in a version yet
+## 0.1.5 (not on npm yet)
 
+The form `checkpoint/0.1` stays as it is. A store gets a folder `servers/` when you add a server.
+
+**What an agent saved on one computer can be there for the next one on another.** You need a server for it, and [`docs/SERVER.md`](docs/SERVER.md) says all that one has to do.
+
+- `checkpoint remote add home <address> --key-file <file>` says where your server is. The key stays in your own file. `remote list` and `remote remove` go with it.
+- `checkpoint push` sends what the server lacks of one branch. Before that it says how many checkpoints go where and who can read them there: only you, or with `--shared` everybody in the project. `--dry-run` only says it. When the line breaks, call it again, and it goes on where it was.
+- `checkpoint fetch` brings what is new at the server and moves none of your branches. `home:main` is then the name of the line `main` there, for `log`, `diff`, `show`, `brief` and `merge`.
+- `checkpoint pull` does the same and moves your branch when nothing is lost by it. When both sides went on, it names the command that brings them together: `checkpoint merge home:main`.
+- Everything that comes in is checked like with `verify` before it is stored. A checkpoint that fails, whose answer is longer than 5 MB, or that the server cannot read itself, keeps its own line away and no other: `fetch` names it, ends with 1, and asks for it again the next time. A record never leaves your computer.
+- All other commands never ask a server and never wait for one.
+- When a `fetch` or a `pull` ends early, for whatever reason, what came until then is kept, from the first checkpoint on, and the next call goes on behind it. That holds for Ctrl-C too: the call says so and ends with 130. No name leads to a part of a line before the rest is there. In a program `signal` stops a call in the same way.
+- When the server lets your key ask only so often, `push`, `fetch` and `pull` wait and go on by themselves. At a terminal they say for how long, and how far a long call is.
+- A checkpoint of more than 4 MB does not fit into one request. Everything before it goes, and then `push` names it and a way around it. `save` says it already when it writes such a one.
+- Two `fetch` at the same moment in one store write each event once. When one is killed, the next one waits for at most some seconds.
+- What the store remembers of a server does not go back by a late answer, and `remote remove` leaves nothing of it behind.
+- A merge of two lines with the same name has the title "Merge what others saved on main". Until now it was "Merge main into main".
+- Your key does not go to a proxy when `no_proxy` is set and empty, whatever `NO_PROXY` says. The message names the one of the two that Node reads on your computer.
+- A message about a server says what is the matter: a key that may only read, a computer that has no network for certain or perhaps, a server that speaks `http` where `https` was asked for, and how long a server wants to be left alone when that is longer than three minutes.
+- [`docs/SERVER.md`](docs/SERVER.md) asks a server to look at the form of each checkpoint before it keeps it.
+- A server whose list comes in more than 5,000 pieces is not read to its end.
+- A `fetch` works also when the store remembers an end of the server that a damaged disk took away. When something of a branch of your own is missing, `fetch` and `pull` say so, name `checkpoint verify` and the way out, move no line and end with 1.
+- A store with a link in place of `refs` is refused.
+
+And beside it:
+
+- A letter that a model reads and a person does not see is written out wherever a text is made to be read, like `<U+200F>`: at the terminal, and in the text of `brief` and `unread`. Which letters those are is taken from Unicode. The joiners and the variation signs stay, and the flags, Korean, Mongolian, Khmer and music keep what they need. [`docs/FORMAT.md`](docs/FORMAT.md) names all of them, and [`SECURITY.md`](SECURITY.md) says what still can hide something. The store and `--json` keep the text as it is, and nothing new is refused. A program that prints texts itself can do the same with `shown`.
+- `blame` refused a checkpoint whose agent has a name with a mark of direction like U+200F in it, which `save` had taken.
 - When several agents saved at once and one of them packed the store at that moment, another `save` could end with `git commit-tree failed: fatal: … is not a valid object`. It was rare, nothing was lost, and the same `save` again worked. Now it writes again by itself. (git's `mktree` ends well also when it could not write, so the fault showed only one step later.)
-
-## Not in a version yet
-
 - On a Mac, when several `init` ran at the same moment, one could say that the folder is not empty where it should say that there is a store already. git puts a file with the name `ä` into its folder for a moment, and `init` took it for one of yours.
+- `init` waited for ever when a named pipe lay in the folder under the name `rules.json` or `store.json`. Now it says that the folder is not empty, or that there is a store.
 
 ## 0.1.4 (not on npm yet)
 

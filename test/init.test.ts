@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -122,6 +122,15 @@ test('a folder with anything else in it is refused, and nothing in it is touched
     const { mtimeMs } = statSync(dir);
     const { code, message } = await refusal(initStore(dir));
     assert.deepEqual([code, message, look(dir), statSync(dir).mtimeMs], ['EXISTS', FULL, was, mtimeMs], JSON.stringify(files));
+  }
+});
+
+test('a named pipe under one of our names keeps nobody waiting', { skip: process.platform === 'win32' }, () => {
+  for (const [name, says] of [['rules.json', FULL], ['store.json', THERE]] as const) {
+    const dir = folder();
+    assert.equal(spawnSync('mkfifo', [join(dir, name)]).status, 0);
+    const { status, stderr } = spawnSync(process.execPath, [cliFile, 'init', dir], { encoding: 'utf8', timeout: 10_000 });
+    assert.deepEqual([name, status, stderr, readdirSync(dir)], [name, 1, `${says}\n`, [name]]);
   }
 });
 

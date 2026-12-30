@@ -2,6 +2,7 @@ import { findLine } from './blame.ts';
 import { CheckpointError } from './errors.ts';
 import { countWords, envelopeFault } from './form/check.ts';
 import { readEnvelope, shownItem } from './form/read.ts';
+import { shown } from './form/shown.ts';
 import type { Item, LeftOut, Span } from './form/types.ts';
 import { loadCheckpoint, offsetOfCommit, readMany, type Blob } from './git/objects.ts';
 import { gitText } from './git/run.ts';
@@ -135,5 +136,5 @@ function writeCheckpoint(c: UnreadCheckpoint): string {
 /** Each checkpoint, and the newest picture once at the end: the older ones it has taken the place of. */
 function write(checkpoints: UnreadCheckpoint[], emptyMerges: number, tip: string, state: string): string {
   const left = emptyMerges === 0 ? [] : [emptyMerges === 1 ? '1 merge that brought nothing of its own is left out.' : `${emptyMerges} merges that brought nothing of their own are left out.`];
-  return `${[...checkpoints.map(writeCheckpoint), ...left, `How things stand at ${tip.slice(0, 10)}:`].join('\n\n')}\n\n${state || '(no state)\n'}`;
+  return shown(`${[...checkpoints.map(writeCheckpoint), ...left, `How things stand at ${tip.slice(0, 10)}:`].join('\n\n')}\n\n${state || '(no state)\n'}`);
 }

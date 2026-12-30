@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { accessSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync, type Dirent } from 'node:fs';
+import { accessSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
@@ -33,8 +33,11 @@ const isThere = (): CheckpointError => new CheckpointError('EXISTS', 'There is a
 const isFull = (): CheckpointError => new CheckpointError('EXISTS', 'The folder for the store is not empty.');
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? '';
 
+/** Only of a file: whoever opens a named pipe waits until somebody writes into it. */
+const textOf = (file: string): string | undefined => (statSync(file).isFile() ? readFileSync(file, 'utf8') : undefined);
+
 /** Null when the file is not there, undefined when it is and cannot be read. */
-function read(file: string, how = (one: string): string => readFileSync(one, 'utf8')): string | null | undefined {
+function read(file: string, how: (one: string) => string | undefined = textOf): string | null | undefined {
   try {
     return how(file);
   } catch (error) {

@@ -72,7 +72,7 @@ export async function merge(store: Store, other: string, options: MergeOptions =
     return {
       envelope: {
         format: FORMAT,
-        title: filter.line(options.title ?? clip(`Merge ${theirs.envelope.branch} into ${into}`), NO_TITLE),
+        title: filter.line(options.title ?? clip(theirs.envelope.branch === into ? `Merge what others saved on ${into}` : `Merge ${theirs.envelope.branch} into ${into}`), NO_TITLE),
         lines: tellSettled(settled, { ours: into, theirs: theirs.envelope.branch }).map((line) => filter.line(line, NO_LINE)),
         branch: into,
         parents: [tip, theirId],

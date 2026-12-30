@@ -18,9 +18,9 @@ export async function listCommits(store: Store, tips: string[] = ['--all']): Pro
   });
 }
 
-/** Goes through the whole history, the oldest first, and gives each checkpoint beside the items of its first parent. */
-export async function* walk(store: Store): AsyncGenerator<Step> {
-  const commits = await listCommits(store);
+/** Goes through the whole history or a part of it, the oldest first, and gives each checkpoint beside the items of its first parent. */
+export async function* walk(store: Store, tips?: string[]): AsyncGenerator<Step> {
+  const commits = await listCommits(store, tips);
   const names = commits.flatMap(({ id, parents }) => [
     `${id}:checkpoint.json`,
     `${id}:state.md`,

@@ -5,6 +5,7 @@ import { openFilter, refuseHit } from './filter/filter.ts';
 import { countWords } from './form/check.ts';
 import type { Agent, Item, Kind, Span, Status } from './form/types.ts';
 import { readItems, shownItem } from './form/read.ts';
+import { shown } from './form/shown.ts';
 import { loadCheckpoint, readObjects } from './git/objects.ts';
 import { resolveRef } from './git/refs.ts';
 import { gitText } from './git/run.ts';
@@ -123,7 +124,7 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
     const offers = importance.map((group) => ({
       share: SHARES[group],
       heading: countWords(headingOf(group)),
-      costs: groups[group].map((item) => countWords(writeLine(item, offset, since(item)))),
+      costs: groups[group].map((item) => countWords(shown(writeLine(item, offset, since(item))))),
     }));
     const split = (forNames: number): { kept: Record<Group, Item[]>; gone: [Group, string[]][] } => {
       const chosen = choose(offers, room - forNames);
@@ -230,7 +231,7 @@ export function writeBrief(b: Brief): string {
     if (b[group].length > 0) parts.push(`${headingOf(group)}\n\n${b[group].map((item) => writeLine(item, offset, since.get(item.id))).join('\n')}`);
   }
   if (b.omitted.items > 0 || b.omitted.state) parts.push(writeOmitted(b));
-  return `${parts.join('\n\n')}\n`;
+  return shown(`${parts.join('\n\n')}\n`);
 }
 
 const ended: Partial<Record<Status, string>> = { done: 'Done.', dropped: 'Dropped.', superseded: 'Superseded.', taken_back: 'Taken back.' };

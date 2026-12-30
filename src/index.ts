@@ -1,8 +1,9 @@
 export { CheckpointError, type ErrorCode } from './errors.ts';
 export { FORMAT } from './form/types.ts';
 /** The version of this program, as in package.json. */
-export const VERSION = '0.1.4';
+export const VERSION = '0.1.5';
 export { countWords } from './form/check.ts';
+export { shown } from './form/shown.ts';
 export type * from './form/types.ts';
 export { initStore } from './git/init.ts';
 export { openStore, findStore, STORE_NAME, type Store } from './git/store.ts';
@@ -28,3 +29,10 @@ export { brief, writeBrief, type Brief, type BriefOptions } from './brief.ts';
 export { readEvents, followEvents, rebuildEvents, type CheckpointEvent, type EventType } from './events.ts';
 export { verify, type Verified } from './verify.ts';
 export { readClaudeCode, isBookmark, type Bookmark, type ChatStretch } from './read/claude-code.ts';
+export { addRemote, remotes, removeRemote, type Remote } from './remote/servers.ts';
+export type { Whose } from './remote/ends.ts';
+export type { Limits, News } from './remote/ask.ts';
+export { tooLargeToPush, type TooLarge } from './remote/size.ts';
+export { push, type Before, type Pushed, type PushOptions } from './remote/push.ts';
+export { fetchFrom, type Fetched, type FetchedLine, type FetchOptions } from './remote/fetch.ts';
+export { pull, type Pulled, type PullOptions } from './remote/pull.ts';

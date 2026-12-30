@@ -2,7 +2,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import * as print from './cli/print.ts';
+import * as told from './cli/server.ts';
 import { USAGE } from './cli/usage.ts';
+import { shown } from './form/shown.ts';
 import * as checkpoint from './index.ts';
 import { CheckpointError, type Store } from './index.ts';
 import { spanOf } from './record/rows.ts';
@@ -39,6 +41,9 @@ const options = {
   back: { type: 'boolean' },
   ahead: { type: 'string' },
   speed: { type: 'string' },
+  'key-file': { type: 'string' },
+  shared: { type: 'boolean' },
+  'dry-run': { type: 'boolean' },
 } as const;
 type Values = ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>['values'];
 
@@ -50,9 +55,12 @@ interface Command {
   run(words: string[], flags: Values): Promise<number | void>;
 }
 
-const out = (text: string): void => void process.stdout.write(text);
-const json = (value: unknown): void => out(`${JSON.stringify(value, null, 2)}\n`);
-const note = (text: string): void => void process.stderr.write(text);
+/** For people, and for a model that reads along. */
+const out = (text: string): void => void process.stdout.write(shown(text));
+const note = (text: string): void => void process.stderr.write(shown(text));
+/** For programs: every text as it is stored. */
+const data = (text: string): void => void process.stdout.write(text);
+const json = (value: unknown): void => data(`${JSON.stringify(value, null, 2)}\n`);
 
 function store(flags: Values): Store {
   const dir = flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.findStore(process.cwd());
@@ -80,20 +88,33 @@ function readRecordFile(file: string): string {
   }
 }
 
+/** The first Ctrl-C ends a call in good order, so that what came is stored. The second one ends the program at once. */
+function onStop(): AbortSignal {
+  const stop = new AbortController();
+  process.once('SIGINT', () => stop.abort());
+  return stop.signal;
+}
+
+/** Only for a person who looks on: beside the answer, and not when a program reads. */
+const during = (flags: Values): Pick<checkpoint.FetchOptions, 'during'> => (process.stderr.isTTY && !flags.json ? { during: told.makeTeller(note) } : {});
+
 /** The exit code when the agent has to wait. No fault has it: 1 is a refusal, 2 is wrong use. */
 const WAIT = 3;
 
 const agent = (flags: Values): { agent?: { name: string } } => (flags.agent === undefined ? {} : { agent: { name: flags.agent } });
 const given = <K extends string, V>(key: K, value: V | undefined): { [key in K]?: V } => (value === undefined ? {} : ({ [key]: value } as { [key in K]?: V }));
 
-function said(flags: Values, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'kept' | 'still_taken_back' | 'still_superseded'>>): void {
-  if (flags.json) return json(value);
+/** Tells what was written. The checkpoint is there by now, so nothing in here may fail because of a server. */
+async function said(flags: Values, where: Store, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'kept' | 'still_taken_back' | 'still_superseded'>>): Promise<void> {
+  const large = await checkpoint.tooLargeToPush(where, value.id).catch(() => null);
+  if (flags.json) return json({ ...value, ...(large && { too_large_to_push: { bytes: large.bytes, most: large.most } }) });
   out(`Saved ${print.short(value.id)} on ${value.branch}: ${value.title} (${print.writeShortCounts(value.counts)})\n`);
   if (value.kept) out(`${value.kept} ${value.kept === 1 ? 'item was' : 'items were'} not in the list and still ${value.kept === 1 ? 'holds' : 'hold'}, so ${value.kept === 1 ? 'it was' : 'they were'} kept.\n`);
   out(print.writeStillTakenBack(value.still_taken_back ?? []));
   out(print.writeStillSuperseded(value.still_superseded ?? []));
   out(print.writeLeftOut(value.left_out));
   if (value.record) out(print.writeRecord(value.record));
+  if (large) out(told.writeTooLarge(value.id, large));
 }
 
 const commands: Record<string, Command> = {
@@ -117,7 +138,8 @@ const commands: Record<string, Command> = {
       const written = flags.written === undefined ? undefined : checkpoint.readWritten(readInput(flags.written), { envelope: { agent: { name: flags.agent ?? 'agent' }, ...given('happened', text === undefined ? undefined : spanOf(text)) }, ...given('record', record) });
       // The prompt asks only for what is new, changed or ended.
       const changes = written !== undefined || (flags.changes ?? false);
-      said(flags, await checkpoint.save(store(flags), written ?? readInput(file), { changes, ...given('branch', flags.branch), ...given('record', record) }));
+      const where = store(flags);
+      await said(flags, where, await checkpoint.save(where, written ?? readInput(file), { changes, ...given('branch', flags.branch), ...given('record', record) }));
     },
   },
   log: {
@@ -197,7 +219,8 @@ const commands: Record<string, Command> = {
     flags: ['into', 'take', 'both', 'title', 'state', 'agent'],
     async run([other], flags) {
       const { take, takeItems } = readTake(flags);
-      const merged = await checkpoint.merge(store(flags), other!, {
+      const where = store(flags);
+      const merged = await checkpoint.merge(where, other!, {
         ...agent(flags),
         ...given('into', flags.into),
         ...given('take', take),
@@ -210,7 +233,7 @@ const commands: Record<string, Command> = {
         else note(print.writeConflicts(merged.conflicts));
         return 1;
       }
-      if (merged.result === 'merged') said(flags, merged);
+      if (merged.result === 'merged') await said(flags, where, merged);
       else if (flags.json) json(merged);
       else out('There is nothing to merge.\n');
     },
@@ -259,7 +282,8 @@ const commands: Record<string, Command> = {
     flags: ['reason', 'branch', 'agent'],
     async run([item], flags) {
       if (flags.reason === undefined) throw new UsageError('take-back needs --reason.');
-      said(flags, await checkpoint.takeBack(store(flags), item!, { ...agent(flags), reason: flags.reason, ...given('branch', flags.branch) }));
+      const where = store(flags);
+      await said(flags, where, await checkpoint.takeBack(where, item!, { ...agent(flags), reason: flags.reason, ...given('branch', flags.branch) }));
     },
   },
   events: {
@@ -268,15 +292,15 @@ const commands: Record<string, Command> = {
     async run(_, flags) {
       const where = store(flags);
       if (flags.rebuild) return out(`Built ${await checkpoint.rebuildEvents(where)} events.\n`);
-      if (!flags.follow) return out(checkpoint.readEvents(where, flags.since).map((event) => `${JSON.stringify(event)}\n`).join(''));
-      for await (const event of checkpoint.followEvents(where, given('since', flags.since))) out(`${JSON.stringify(event)}\n`);
+      if (!flags.follow) return data(checkpoint.readEvents(where, flags.since).map((event) => `${JSON.stringify(event)}\n`).join(''));
+      for await (const event of checkpoint.followEvents(where, given('since', flags.since))) data(`${JSON.stringify(event)}\n`);
     },
   },
   graph: {
     words: [0, 0],
     flags: ['limit'],
     async run(_, flags) {
-      out(`${JSON.stringify(await checkpoint.graph(store(flags), given('limit', number(flags.limit, 'limit'))))}\n`);
+      data(`${JSON.stringify(await checkpoint.graph(store(flags), given('limit', number(flags.limit, 'limit'))))}\n`);
     },
   },
   verify: {
@@ -292,6 +316,63 @@ const commands: Record<string, Command> = {
         out(found.ok ? `The store is whole: ${there}.\n` : `${print.many(found.problems.length, 'problem')} in ${there}.\n`);
       }
       return found.ok ? 0 : 1;
+    },
+  },
+  remote: {
+    words: [1, 3],
+    flags: ['key-file'],
+    async run([what, name, address], flags) {
+      const where = store(flags);
+      if (what !== 'add' && flags['key-file'] !== undefined) throw new UsageError('--key-file goes with remote add.');
+      if (what === 'list' && name === undefined) {
+        const all = checkpoint.remotes(where);
+        return flags.json ? json(all) : out(told.writeRemotes(all));
+      }
+      if (what === 'remove' && name !== undefined && address === undefined) {
+        await checkpoint.removeRemote(where, name);
+        return flags.json ? json({ removed: name }) : out(`Removed the server ${name}. Your key file and all checkpoints stay.\n`);
+      }
+      // What stands in the wrong place could be the key, so nothing of it is repeated.
+      if (what !== 'add' || name === undefined || address === undefined || flags['key-file'] === undefined) throw new UsageError('Use remote add <name> <address> --key-file <file>, remote list, or remote remove <name>.');
+      const added = checkpoint.addRemote(where, name, address, flags['key-file']);
+      if (flags.json) json(added);
+      else out(told.writeAdded(added));
+    },
+  },
+  push: {
+    words: [0, 1],
+    flags: ['branch', 'shared', 'dry-run'],
+    async run([remote], flags) {
+      // With --json the sentence goes beside the data, because it is a must before anything leaves.
+      const tell = (about: checkpoint.Before): void => (flags.json ? note : out)(told.writeBefore(about));
+      const pushed = await checkpoint.push(store(flags), { ...given('remote', remote), ...given('branch', flags.branch), shared: flags.shared ?? false, dryRun: flags['dry-run'] ?? false, tell, ...during(flags) });
+      if (flags.json) json(pushed);
+      else (pushed.result === 'behind' ? note : out)(told.writePushed(pushed));
+      return pushed.result === 'behind' ? 1 : 0;
+    },
+  },
+  fetch: {
+    words: [0, 1],
+    flags: ['shared'],
+    async run([remote], flags) {
+      const fetched = await checkpoint.fetchFrom(store(flags), { ...given('remote', remote), shared: flags.shared ?? false, signal: onStop(), ...during(flags) });
+      if (flags.json) json(fetched);
+      else {
+        out(told.writeFetched(fetched));
+        note(told.writeIncomplete(fetched) + told.writeRefused(fetched));
+      }
+      return fetched.lines.some(({ state }) => state === 'incomplete' || state === 'refused') ? 1 : 0;
+    },
+  },
+  pull: {
+    words: [0, 1],
+    flags: ['branch', 'shared'],
+    async run([remote], flags) {
+      const pulled = await checkpoint.pull(store(flags), { ...given('remote', remote), ...given('branch', flags.branch), shared: flags.shared ?? false, signal: onStop(), ...during(flags) });
+      const stopped = ['apart', 'incomplete', 'refused'].includes(pulled.result);
+      if (flags.json) json(pulled);
+      else (stopped ? note : out)(told.writePulled(pulled));
+      return stopped ? 1 : 0;
     },
   },
   read: {
@@ -373,5 +454,5 @@ try {
     note('Something went wrong inside checkpoint. CHECKPOINT_DEBUG=1 shows what.\n');
     if (process.env['CHECKPOINT_DEBUG']) note(`${(error as Error).stack}\n`);
   }
-  process.exitCode = error instanceof UsageError ? 2 : 1;
+  process.exitCode = error instanceof UsageError ? 2 : error instanceof CheckpointError && error.code === 'STOPPED' ? 130 : 1;
 }

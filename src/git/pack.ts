@@ -26,9 +26,21 @@ function clearHalfPacks(store: Store): void {
  * and that no branch reaches yet, and deletes only what the new pack has. It never throws: what was saved is saved.
  */
 export async function packWhenMany(store: Store): Promise<void> {
+  if (isMany(store)) await packNow(store);
+}
+
+function isMany(store: Store): boolean {
+  try {
+    return countLoose(store) > LOOSE;
+  } catch {
+    return false;
+  }
+}
+
+/** The same at once. A `fetch` stores its checkpoints whole, and git can say in a pack how little one differs from the next. */
+export async function packNow(store: Store): Promise<void> {
   const busy = join(store.dir, BUSY);
   try {
-    if (countLoose(store) <= LOOSE) return;
     // Only to save work. Two at the same time would do no harm, so a file that somebody left behind is simply old some day.
     const about = statSync(busy, { throwIfNoEntry: false });
     if (about && Date.now() - about.mtimeMs > STALE) rmSync(busy, { force: true });

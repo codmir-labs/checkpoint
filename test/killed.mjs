@@ -20,6 +20,11 @@ let words = 0;
 const count = {};
 const tell = (what) => (count[what] = (count[what] ?? 0) + 1);
 
+// Whatever ends this script takes its processes along, also those that it had stopped: nobody else would ever wake them.
+const alive = new Set();
+process.on('exit', () => alive.forEach((stop) => stop(true)));
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(1));
+
 /** The leader of a group of its own, so that it can be killed with its git or without. */
 function init(dir) {
   // Its words go into a file: a pipe can be read too late, and a git that lives on would hold it open.
@@ -27,17 +32,16 @@ function init(dir) {
   const out = openSync(file, 'w');
   const child = spawn(process.execPath, [cli, 'init', dir], { detached: true, stdio: ['ignore', 'ignore', out] });
   closeSync(out);
-  const ended = new Promise((resolve) => child.on('exit', (code, signal) => resolve({ code, signal, err: readFileSync(file, 'utf8') })));
-  return {
-    ended,
-    kill(group, signal = 'SIGKILL') {
-      try {
-        process.kill(group ? -child.pid : child.pid, signal);
-      } catch {
-        // It had ended.
-      }
-    },
+  const kill = (group, signal = 'SIGKILL') => {
+    try {
+      process.kill(group ? -child.pid : child.pid, signal);
+    } catch {
+      // It had ended.
+    }
   };
+  alive.add(kill);
+  const ended = new Promise((resolve) => child.on('exit', (code, signal) => (alive.delete(kill), resolve({ code, signal, err: readFileSync(file, 'utf8') }))));
+  return { ended, kill };
 }
 const storeFile = (dir) => join(dir, 'store.json');
 const isMade = (dir) => existsSync(storeFile(dir));

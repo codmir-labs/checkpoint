@@ -34,6 +34,7 @@ const keys: [string, string][] = [
   ['a long string beside a word', join2('the to', 'ken we got was ', letters)],
   ['a long string before the word', join2(letters, ' (api ', 'key)')],
   ['hidden by an invisible letter', join2('gh\u200bp_', letters)],
+  ['hidden by a letter that few know', join2('gh\u2063p_', letters)],
 ];
 const word = join2('Tr0ub', '4dor&3');
 /** The ways in which people write a password. */
@@ -131,6 +132,13 @@ test("the owner's words match whole words, in any case and across line breaks", 
   const { hit } = makeFilter(compileRules({ rules: [{ name: 'client', words: [secretMatter, 'Ada'], patterns: ['project-\\d{4}'] }] }));
   for (const text of ['We work for BLUE HERON.', 'blue-heron.example', 'blue\nheron', 'blue_heron_mail', 'ＢＬＵＥ heron', 'blue\u200b heron', 'Ada said so', 'project-1234']) assert.equal(hit(text), 'rules', text);
   for (const text of ['Canada is far.', 'A blue bird and a heron.', 'project-12']) assert.equal(hit(text), null, text);
+});
+
+test("a letter that nobody sees hides none of the owner's words", () => {
+  const { hit } = makeFilter(compileRules({ rules: [{ name: 'client', words: [secretMatter] }] }));
+  for (const unseen of ['\u00ad', '\u034f', '\u061c', '\u180e', '\u200b', '\u200d', '\u202e', '\u2063', '\u206a', '\u3164', '\ufe0f', '\ufeff', '\ufff9', '\u{1d173}', '\u{e0061}', '\u{e0100}']) {
+    assert.equal(hit(`We work for blue her${unseen}on.`), 'rules', unseen.codePointAt(0)!.toString(16));
+  }
 });
 
 test("the owner's words are found where no space stands beside them", () => {
@@ -271,4 +279,8 @@ test('verify finds what a rule of today forbids in a checkpoint of yesterday, wi
   const { problems } = await verify(store);
   assert.match(problems[0]!.problem, /The filter finds 1 piece in it/);
   noTrace(problems[0]!.problem, 'the problem');
+});
+
+test('a word of nothing but letters that nobody sees is no word, because it would stand in every text', () => {
+  for (const word of ['\u3164', '\u115f\u1160', '\uffa0']) assert.throws(() => compileRules({ rules: [{ name: 'x', words: [word] }] }), /has a word without letters/);
 });

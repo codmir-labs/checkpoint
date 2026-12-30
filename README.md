@@ -31,7 +31,7 @@ It is for people who let agents work for hours or days, and for programs that ha
 
 ## Begin
 
-You need Node 22 or newer and git 2.45 or newer. The package is not on npm yet. In a copy of this repository, this gives you the command `checkpoint`:
+You need Node 22 or newer and git 2.45 or newer. Nobody has tried it on Windows yet. The package is not on npm yet. In a copy of this repository, this gives you the command `checkpoint`:
 
 ```
 npm ci && npm run build && npm link
@@ -83,6 +83,50 @@ The work was from Monday, March 2, 2026, 09:10 to 10:30 (UTC-8). It was written 
 
 It says when the words are not those of the person they come from, and marks an open task, a fact or a lesson that nobody touched for more than a week: "(unchanged since 2026-03-02)", or "since at least" when it is more than 50 checkpoints ago. The text has room for 8,000 words, and `--words` changes that. When it gets too long, each group keeps a share: first the items with a person's own words, then what changed last. The end names what was left out.
 
+## On several computers
+
+An agent on your desktop saves something, and the one on your laptop goes on with it. For that you need a server that keeps your checkpoints. It gives you an address and a key. Put the key into a file that only you can read, and say once on each computer where both are. A computer without a store needs `checkpoint init` first, also the second one:
+
+```
+checkpoint init
+chmod 600 ~/.keys/tea-shop
+checkpoint remote add home https://checkpoints.example/api/v1/project/tea-shop/checkpoints --key-file ~/.keys/tea-shop
+```
+
+On the desktop:
+
+```
+$ checkpoint push
+3 checkpoints of main go to home (https://checkpoints.example/api/v1/project/tea-shop/checkpoints). Only you can read them there.
+Sent 3 checkpoints.
+```
+
+On the laptop:
+
+```
+$ checkpoint pull
+3 new checkpoints on main. It stands at e33c00e5a2 now.
+```
+
+When both went on in the meantime, nothing is lost, and you are told what to do:
+
+```
+$ checkpoint push
+The server has something newer on main: `checkpoint pull home` comes first.
+$ checkpoint pull
+Both sides went on: 2 checkpoints of main came from home, and 1 is only here. `checkpoint merge home:main` brings them together.
+$ checkpoint merge home:main && checkpoint push
+```
+
+- `push --shared` sends to a second place, which everybody in the project can read. The whole history of the branch goes there. `pull --shared` gets it.
+- `push --dry-run` only says how many would go where.
+- `fetch` brings what is new and moves none of your branches. Then `checkpoint log home:main` shows it.
+- One checkpoint that is not right, for example from somebody else in the shared place, keeps only its own line away. `fetch` names it and ends with 1.
+- When the line breaks, or you stop the command with Ctrl-C, call the same one again. It goes on where it was.
+- A long memory can take some minutes to come to a new computer, because a server may let a key ask only so often: the command says how long it waits and goes on by itself.
+
+There is no server in this repository. [`docs/SERVER.md`](docs/SERVER.md) says all that one has to do, so that you can write your own.
+
 ## How far an agent may be ahead of you
 
 An agent writes faster than you read. `checkpoint unread` prints what you have not read yet, and `checkpoint seen` says that you have. This lets the agent be at most 15 minutes of reading ahead of you:
@@ -105,8 +149,9 @@ The first limit counts what is there as read, so look at `checkpoint unread` bef
 | `unread`, `seen`, `bitrate` | What you have not read yet, that you have read it, and whether the agent has to wait for you. |
 | `take-back` | Says that an item was wrong. It is gone from then on, the history keeps it. |
 | `branch`, `merge` | Memory on several lines, merged item by item. When both sides changed the same item in different ways, nothing is merged until you settle it: `--take ours:<id>` for one, `--take theirs` for the rest. One matter under two names is not noticed. Both items stand after the merge, until somebody ends one of them. |
-| `events` | One JSON line (CloudEvents) for each thing that happens. Checkpoint sends nothing anywhere: whoever wants a message in a chat reads this stream. |
-| `verify` | Looks whether the store is whole, and names what a program that was killed left behind. |
+| `remote`, `push`, `fetch`, `pull` | Bring a memory to a server and from there to your other computers. No other command asks a server or waits for one. |
+| `events` | One JSON line (CloudEvents) for each thing that happens, also for what came from a server. Checkpoint writes to nobody: whoever wants a message in a chat reads this stream. |
+| `verify` | Looks whether the store is whole and the filter finds nothing in it. Of what a killed program left behind it names what needs you: a lock file that is older than a minute, and a record without a checkpoint. It says nothing about what does no harm: half a pack, a small file that the next command clears or takes over, or checkpoints that no branch leads to. |
 | `read claude-code` | Reads a chat file of Claude Code: turns of a person, notes that came in by themselves, tokens, working and waiting time, and its own reports. Stores nothing. |
 
 `checkpoint help` shows all options. The same is there as a library:
@@ -128,7 +173,7 @@ A checkpoint says how things stand. The record says the rest: each question, ans
 2026-03-02 09:54 UTC  asked  5643a9ac00  53  Osman: Most orders above 40 earn enough to carry it. Below that we would lose money on each parcel.
 ```
 
-The records, your rules, the events and how far you have read are files beside the git data. No `git push` and no clone takes them along.
+The records, your rules, the events, how far you have read and the servers you know are files beside the git data. No push and no clone takes them along.
 
 A checkpoint does travel with a push, and like every git commit it carries the offset of a clock from UTC, which says roughly where somebody lives. Times with a `Z` in the draft and in the record keep it out. For a draft without times `TZ=UTC` does. A merge and a `take-back` add nothing from your computer: they keep the offset of the checkpoint they build on.
 
@@ -151,6 +196,7 @@ You are told how many pieces were left out, never which. The filter cannot know 
 ## More
 
 - [`docs/FORMAT.md`](docs/FORMAT.md): the form, so that other programs can read and write it.
+- [`docs/SERVER.md`](docs/SERVER.md): how a store and a server talk to each other, so that you can write one.
 - [`docs/WRITING.md`](docs/WRITING.md): how a model writes a checkpoint, with the prompt to copy.
 - [`docs/BITRATE.md`](docs/BITRATE.md): how to look inside the work of an agent, set how far it may be ahead, and build on top. With a loop that keeps its goal, measures, asks and learns.
 - [`bench/`](bench/README.md): how to measure whether your checkpoint lets another model go on.

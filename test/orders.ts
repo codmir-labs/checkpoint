@@ -208,6 +208,8 @@ const model: Record<string, (...how: any[]) => unknown> = {
     }
   },
   readdirSync: (path: string, how?: { recursive?: boolean }) => (how?.recursive ? listAll(path) : entries(path, step('list', path))),
+  // No step of its own: only a named pipe is no file, and there is none here. All else the reading right behind it sees too.
+  statSync: () => ({ isFile: () => true }),
   readFileSync: (path: string) => step('read', path),
   readlinkSync: (path: string) => step('readlink', path),
   writeFileSync: (path: string, text: string, how?: { mode?: number }) => step('write', step('open', path, how?.mode), text),
