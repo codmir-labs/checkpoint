@@ -1,5 +1,9 @@
 # Changelog
 
+## Not in a version yet
+
+- On a Mac, when several `init` ran at the same moment, one could say that the folder is not empty where it should say that there is a store already. git puts a file with the name `ä` into its folder for a moment, and `init` took it for one of yours.
+
 ## 0.1.4 (not on npm yet)
 
 The form `checkpoint/0.1` and the files of a store stay as they are.

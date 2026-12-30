@@ -194,6 +194,7 @@ const rules = [
   { rule: 'But beside other files it stays, and is one.', file: 'src/git/init.ts', old: "throw existsSync(join(dir, 'store.json')) ? isThere() : isFull();", now: 'throw isFull();', tests: ['init'] },
   { rule: 'In a folder of git there is no file yet.', file: 'src/git/init.ts', old: '.every((inside) => inside.isDirectory())', now: '.length >= 0', tests: ['init'] },
   { rule: 'A config with more in it than git writes is of somebody else.', file: 'src/git/init.ts', old: 'const CONFIG = /^(?:\\[core\\]\\n[\\t\\n\\w =]*)?$/;', now: 'const CONFIG = /^(?:\\[core\\]\\n[^]*)?$/;', tests: ['init'] },
+  { rule: 'What git tries out on a Mac is not of somebody else.', file: 'src/git/init.ts', old: '|\\u00e4|a\\u0308', now: '', tests: ['init'] },
   { rule: 'What an older git left there goes.', file: 'src/git/init.ts', old: ' || OLD_TRY.test(entry.name) ||', now: ' ||', tests: ['init'] },
   { rule: 'The disk can be full.', file: 'src/git/init.ts', old: "['ENOSPC', 'EDQUOT']", now: "['EDQUOT']", tests: ['init'] },
   { rule: 'Also when it takes folders and no files.', file: 'src/git/init.ts', old: '  if (inWords(last) !== last) throw inWords(last);\n', now: '', tests: ['init'] },

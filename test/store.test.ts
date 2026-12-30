@@ -242,12 +242,11 @@ test('of several that make a store at the same moment one makes it, and nothing 
     assert.deepEqual(all.map(({ code, err }) => `${code} ${err}`).toSorted(), ['0 ', ...Array.from({ length: 3 }, () => '1 There is a store already.\n')]);
     assert.equal((await run('ls', ['-A', dir])).out.includes('init.'), false);
   }
-  // In one process they meet more closely. The one that made it goes on at once.
+  // In one process they meet more closely. Whichever made it goes on at once.
   const dir = join(folder(), 'store');
   const rules = '{"rules": [{"name": "client", "words": ["Blue Heron"]}]}';
-  const first = initStore(dir).then(() => writeFileSync(join(dir, 'rules.json'), rules));
-  assert.equal((await refusal(initStore(dir))).message, 'There is a store already.');
-  await first;
+  const both = await Promise.allSettled([1, 2].map(() => initStore(dir).then(() => writeFileSync(join(dir, 'rules.json'), rules))));
+  assert.deepEqual(both.map((one) => (one.status === 'rejected' ? one.reason.message : 'made')).toSorted(), ['There is a store already.', 'made']);
   assert.equal(readFileSync(join(dir, 'rules.json'), 'utf8'), rules);
   const other = folder();
   writeFileSync(join(other, 'notes.txt'), 'mine');

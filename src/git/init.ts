@@ -22,9 +22,10 @@ const HEAD = 'ref: refs/heads/main\n';
 /** git decides by the file system what stands in it, and only simple settings. */
 const CONFIG = /^(?:\[core\]\n[\t\n\w =]*)?$/;
 
-/** Versions up to 0.1.3 had a lock, and let git work in the folder itself: it leaves two locks and a file with which it tries out links. */
+/** Versions up to 0.1.3 had a lock, and let git work in the folder itself. */
 const OLD_LOCK = /^init\.lock(?:(?:\.(?:[0-9a-f-]{36}|cut))*|\.new\.[0-9a-f.-]+)$/;
-const OLD_TRY = /^t[A-Za-z0-9]{6}$/;
+/** With these files git tries out what the disk can do: links, and on a Mac how it keeps the letter ä, as one sign or as two. They are there for a moment. */
+const OLD_TRY = /^(?:t[A-Za-z0-9]{6}|\u00e4|a\u0308)$/;
 /** What else lies in the own folder of an `init`. */
 const PIECE = /^(?:store\.json|objects|refs|(?:HEAD|config)(?:\.lock)?)$/;
 

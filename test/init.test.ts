@@ -52,6 +52,9 @@ test('a new store holds what git makes and our files, and nothing else', async (
 test('what a killed init left holds nobody up, and nothing of it stays', async () => {
   const states: Record<string, Files> = {
     'its own folder': { [`${OWN}/HEAD.lock`]: 'ref', [`${OWN}/objects/`]: '' },
+    'its own folder, while git tried out what the disk can do': { [`${OWN}/tAb3dE9`]: '', [`${OWN}/\u00e4`]: '' },
+    'the same on a disk that keeps ä as two signs': { [`${OWN}/a\u0308`]: '' },
+    '0.1.3: killed while git tried out the ä': { 'init.lock': lock(), HEAD, '\u00e4': '' },
     'some pieces': { 'rules.json': RULES, '.gitignore': '*\n', 'objects/info/': '', HEAD, [`${OWN}/config`]: '' },
     'all but store.json': { 'rules.json': RULES, '.gitignore': '*\n', 'events.jsonl': '', 'objects/info/': '', 'refs/tags/': '', HEAD, config: '[core]\n\tbare = true\n' },
     '0.1.3: a lock, also when its maker lives by its number': { 'init.lock': lock({ empty: false }) },
@@ -109,6 +112,8 @@ test('a folder with anything else in it is refused, and nothing in it is touched
     { HEAD, 'refs/heads/': '', 'init.lock': '' },
     { HEAD, 'init.lock': lock({ empty: false }) },
     { tAb3dE9: '' },
+    { '\u00e4': '' },
+    { ...ours, '\u00e4': 'Mine.\n' },
   ];
   if (process.platform !== 'win32') states.push({ ...ours, 'config.lock': '->/elsewhere' }, { ...ours, objects: '->/elsewhere' }, { ...ours, tAb3dE9: '->/elsewhere' });
   for (const files of states) {
