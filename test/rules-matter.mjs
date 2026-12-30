@@ -1,6 +1,8 @@
 // Takes one rule after another out of a copy of the source and looks whether a test turns red.
 // A rule that can go without a red test is not tested. Run it with `npm run test:rules`.
-// `node test/rules-matter.mjs 2/3` looks at the second of three parts, so that several can run side by side.
+// `orders` names the one start of `test/orders.test.ts` that shows the rule, when the first two do not.
+// `node test/rules-matter.mjs 2/3` looks at the second of three parts, so that several can run side by side, and
+// `node test/rules-matter.mjs 1/1 src/git/init.ts` only at the rules of one file.
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const rules = [
-  { rule: '(nothing taken out)', tests: ['store', 'items', 'form', 'merge', 'filter', 'brief', 'read', 'writing', 'bench', 'record', 'find', 'foreign', 'events', 'own-computer', 'lock', 'claim', 'spaceless', 'reader', 'bitrate-page', 'clock'] },
+  { rule: '(nothing taken out)', tests: ['store', 'items', 'form', 'merge', 'filter', 'brief', 'read', 'writing', 'bench', 'record', 'find', 'foreign', 'events', 'own-computer', 'lock', 'init', 'orders', 'spaceless', 'reader', 'bitrate-page', 'clock'] },
   { rule: 'A title that begins like the message is a title.', file: 'src/form/message.ts', old: '/^[^\\n]*\\n\\nFormat: (\\S+)(?:\\n|$)/.exec', now: '/^Format: (\\S+)$/m.exec', tests: ['form'] },
   { rule: 'A merge tells nothing twice.', file: 'src/unread.ts', old: "new Set(before.flatMap((text) => text.split('\\n')));\n  let fresh = items.split('\\n').filter((line) => line !== '' && !known.has(line));", now: "new Set(before[0]?.split('\\n'));\n  let fresh = items.split('\\n').filter((line) => line !== '' && !known.has(line));\n  parents = parents.slice(0, 1);", tests: ['reader'] },
   { rule: 'Nor what a side closed some checkpoints ago.', file: 'src/unread.ts', old: 'if (parents.length > 1 && fresh', now: 'if (parents.length > 9 && fresh', tests: ['reader'] },
@@ -103,11 +105,6 @@ const rules = [
   { rule: 'An answer names no row that the record does not have.', file: 'src/written.ts', old: 'if (strange !== undefined)', now: 'if (strange === -1)', tests: ['writing'] },
   { rule: 'An answer that breaks off in a quote does not take for ever.', file: 'src/written.ts', old: 'if (!pass(OPEN_STRING) ||', now: "if (!pass(new RegExp(`${OPEN_STRING.source}(?=\")`, 'y')) ||", tests: ['writing'] },
   { rule: 'Two answers in one text are refused.', file: 'src/written.ts', old: 'if (found.length > 1)', now: 'if (found.length > 9)', tests: ['writing'] },
-  { rule: 'An init that is gone holds nobody up.', file: 'src/git/claim.ts', old: "=== 'ESRCH'", now: "=== 'EPERM'", tests: ['store'] },
-  { rule: 'Only what a killed init left is deleted.', file: 'src/git/store.ts', old: 'if (empty && onlyLeftOvers(dir)) for', now: 'if (onlyLeftOvers(dir)) for', tests: ['claim'] },
-  { rule: 'And nothing that somebody put there since.', file: 'src/git/store.ts', old: 'if (empty && onlyLeftOvers(dir)) for', now: 'if (empty) for', tests: ['store'] },
-  { rule: 'Also not under a name that a store uses.', file: 'src/git/store.ts', old: "return text === '' || FILES[name]!.test(text);", now: 'return text.length >= 0;', tests: ['store'] },
-  { rule: 'Nor in a folder of git.', file: 'src/git/store.ts', old: '.every((inside) => inside.isDirectory())', now: '.length >= 0', tests: ['store'] },
   { rule: 'verify looks again before it names a fault.', file: 'src/verify.ts', old: 'tries < 2', now: 'tries < 0', tests: ['store'] },
   { rule: 'The half pack of a killed packing goes.', file: 'src/git/pack.ts', old: '    clearHalfPacks(store);\n', now: '', tests: ['store'] },
   { rule: 'That of a running one stays.', file: 'src/git/pack.ts', old: 'if (about && Date.now() - about.mtimeMs > STALE) rmSync(join(packs', now: 'if (about) rmSync(join(packs', tests: ['store'] },
@@ -138,7 +135,6 @@ const rules = [
   { rule: 'In a script without spaces a pair of letters is a word.', file: 'src/find/words.ts', old: 'if (index > 0) words.push', now: 'if (index < 0) words.push', tests: ['spaceless'] },
   { rule: 'A single letter of a longer word comes second.', file: 'src/find.ts', old: 'const weak = onlyLetters(words);', now: 'const weak = onlyLetters([]);', tests: ['spaceless'] },
   { rule: 'find says the same as the brief when both sides ended an item.', file: 'src/find/items.ts', old: 'if (ours !== undefined && ours !== theirs', now: 'if (ours !== undefined && ours === theirs', tests: ['find'] },
-  { rule: 'Of two that make a store only one writes it.', file: 'src/git/claim.ts', old: 'linkSync(own, file);', now: 'renameSync(own, file);', tests: ['store'] },
   { rule: 'The record stands before the branch moves.', file: 'src/commit.ts', old: 'beside?.before(id);', now: '', tests: ['record'] },
   { rule: 'A record without a branch behind it goes again.', file: 'src/commit.ts', old: '&& !(await isReached(store, id))) beside.missed(id);', now: '&& !(await isReached(store, id))) seen = tip;', tests: ['record'] },
   { rule: 'An event is never glued to half a line.', file: 'src/events.ts', old: 'return end[0] === 10;', now: 'return end[0] !== 0;', tests: ['events'] },
@@ -171,42 +167,53 @@ const rules = [
   { rule: 'And blame.', file: 'src/blame.ts', old: 'offset: offsetIn(date!)', now: "offset: offsetIn(date ? '' : '')", tests: ['clock'] },
   { rule: 'And diff, to the second.', file: 'src/cli/print.ts', old: 'clock(value, offset, true)', now: 'clock(value, offset)', tests: ['clock'] },
   { rule: 'An answer keeps the offset of its record.', file: 'src/cli.ts', old: 'text === undefined ? undefined : spanOf(text)', now: 'text === undefined || spanOf(text) ? undefined : spanOf(text)', tests: ['clock'] },
-  { rule: 'The number of a dead maker can belong to another program.', file: 'src/git/claim.ts', old: '&& start !== now;', now: "&& start === '';", tests: ['claim'] },
-  { rule: 'A lock that does not say when its maker started is judged as before.', file: 'src/git/claim.ts', old: 'return start !== undefined &&', now: 'if (start === undefined) return true;\n  return', tests: ['claim'] },
-  { rule: 'In another space of processes a different start says nothing.', file: 'src/git/claim.ts', old: "start.split('-')[0] === now.split('-')[0] && ", now: '', tests: ['claim'] },
-  { rule: 'The name of a program can have brackets.', file: 'src/git/claim.ts', old: "stat.lastIndexOf(')')", now: "stat.indexOf(')')", tests: ['claim'] },
-  { rule: 'A lock is never half there.', file: 'src/git/claim.ts', old: 'const own = writeOwn(dirname(file), claim);\n  try {\n    linkSync(own, file);', now: "const own = `${file}.none`;\n  try {\n    writeFileSync(file, JSON.stringify(claim), { flag: 'wx' });", tests: ['claim'] },
-  { rule: 'Also not when it is written anew.', file: 'src/git/claim.ts', old: 'renameSync(writeOwn(dir, mine(true)), join(dir, CLAIM))', now: 'writeFileSync(join(dir, CLAIM), JSON.stringify(mine(true)))', tests: ['claim'] },
-  { rule: 'An old cut lock holds nobody up.', file: 'src/git/claim.ts', old: 'return Date.now() - cut > CUT_IS_OLD;', now: 'return cut < 0;', tests: ['claim'] },
-  { rule: 'A young one does.', file: 'src/git/claim.ts', old: 'return Date.now() - cut > CUT_IS_OLD;', now: 'return cut > 0;', tests: ['claim'] },
-  { rule: 'One full of zeros is cut too.', file: 'src/git/claim.ts', old: String.raw`.replace(/\0+$/, '')`, now: '', tests: ['claim'] },
-  { rule: 'Foreign words are no cut lock.', file: 'src/git/claim.ts', old: 'BEGIN.startsWith(text.slice(0, BEGIN.length))', now: 'text.length >= 0', tests: ['claim'] },
-  { rule: 'A taker that is gone holds nobody up.', file: 'src/git/claim.ts', old: ' && !takeFile(turn, from.empty)', now: '', tests: ['claim'] },
-  { rule: 'Whoever has the turn looks at the lock again.', file: 'src/git/claim.ts', old: 'if (still?.id !== old.id || !isGone(still))', now: 'if (!still)', tests: ['claim'] },
-  { rule: 'init clears what a dead maker left beside the lock.', file: 'src/git/store.ts', old: '    clearDead(dir);\n', now: '', tests: ['claim'] },
-  { rule: 'But not what a living one has there.', file: 'src/git/claim.ts', old: 'if (maker && isGone(maker))', now: 'if (maker)', tests: ['claim'] },
-  { rule: 'Nor what is not ours.', file: 'src/git/claim.ts', old: 'if (maker && isGone(maker))', now: 'if (!maker || isGone(maker))', tests: ['claim'] },
-  { rule: 'Beside other files a lock that says nothing is somebody else\'s.', file: 'src/git/store.ts', old: "if (holdsMore(dir) && !saysEmpty(dir)) throw existsSync(join(dir, 'store.json')) ? isThere() : isFull();", now: '', tests: ['claim'] },
-  { rule: 'The folder is looked at before the lock.', file: 'src/git/store.ts', old: 'holdsMore(dir) && !saysEmpty(dir)', now: '!saysEmpty(dir) && holdsMore(dir)', tests: ['claim'] },
-  { rule: 'And the store after both.', file: 'src/git/store.ts', old: "throw existsSync(join(dir, 'store.json')) ? isThere() : isFull();", now: 'throw isFull();', tests: ['claim'] },
-  { rule: 'A refusal clears nothing.', file: 'src/git/store.ts', old: '    if (holdsMore(dir)) throw isFull();\n    clearDead(dir);\n', now: '    clearDead(dir);\n    if (holdsMore(dir)) throw isFull();\n', tests: ['claim'] },
-  { rule: 'Whoever takes over passes on that the folder was empty.', file: 'src/git/claim.ts', old: 'put(turn, from.empty)', now: 'put(turn, false)', tests: ['claim'] },
-  { rule: 'A file system can be without hard links.', file: 'src/git/claim.ts', old: "if (codeOf(error) !== 'EEXIST') writeFileSync(file, JSON.stringify(claim), { flag: 'wx' });", now: "if (codeOf(error) !== 'EEXIST') throw error;", tests: ['claim'] },
-  { rule: 'The refusal names the files of the lock.', file: 'src/git/store.ts', old: '(isOurs(entry.name) || isLeftOver(dir, entry))', now: 'isLeftOver(dir, entry)', tests: ['claim'] },
-  { rule: 'And the others that are there.', file: 'src/git/store.ts', old: '(isOurs(entry.name) || isLeftOver(dir, entry))', now: 'isOurs(entry.name)', tests: ['claim'] },
-  { rule: 'But none of somebody else.', file: 'src/git/store.ts', old: '(isOurs(entry.name) || isLeftOver(dir, entry))', now: "entry.name !== ''", tests: ['claim'] },
+  { rule: 'What a slow init still has is taken away before the store is made.', file: 'src/git/init.ts', old: '  await takeAway(dir, own);\n', now: '', tests: ['orders'] },
+  { rule: 'Until a look finds nothing more.', file: 'src/git/init.ts', old: 'if (others.length === 0) return;', now: 'if (others.length === 0 || tries > 0) return;', tests: ['orders'], orders: '7/12' },
+  { rule: 'Whoever finds a piece that is not whole looks whether the store is made.', file: 'src/git/init.ts', old: "  // After the look: whoever has a finished store can take a piece out of it, or be writing one anew just now.\n  if (isMade(dir)) throw isThere();\n", now: '', tests: ['orders'] },
+  { rule: 'And it does that after it looked at the piece.', file: 'src/git/init.ts', old: "  const now = read(to);\n  if (now !== null && now === read(from)) return false;\n  // After the look: whoever has a finished store can take a piece out of it, or be writing one anew just now.\n  if (isMade(dir)) throw isThere();\n", now: "  if (isMade(dir)) throw isThere();\n  const now = read(to);\n  if (now !== null && now === read(from)) return false;\n", tests: ['orders'] },
+  { rule: 'store.json comes last.', file: 'src/git/init.ts', old: "['HEAD', 'config']) putInPlace", now: "['HEAD', 'store.json', 'config']) putInPlace", tests: ['init'] },
+  { rule: 'A store that no look has shown is not replaced.', file: 'src/git/init.ts', old: 'linkSync(from, to);', now: 'renameSync(from, to);', tests: ['init'] },
+  { rule: 'A file system can be without hard links.', file: 'src/git/init.ts', old: "if (codeOf(error) === 'EEXIST') return false;", now: "if (codeOf(error) === 'EEXIST') return false;\n      throw error;", tests: ['init'] },
+  { rule: 'git makes a folder again that was taken away, and then it is not ours.', file: 'src/git/init.ts', old: "existsSync(join(own, 'store.json'));", now: 'existsSync(own);', tests: ['orders'] },
+  { rule: 'Whoever lost its folder begins again.', file: 'src/git/init.ts', old: 'if (began && !isStillOurs(own)) continue;', now: '', tests: ['orders'] },
+  { rule: 'But not for ever.', file: 'src/git/init.ts', old: "for (let tries = 0; tries < 100; tries++) {\n    const own", now: "for (let tries = 0; tries < 1e9; tries++) {\n    if (tries > 200) process.exit(7);\n    const own", tests: ['init'] },
+  { rule: 'Who comes too late hears that there is a store, whatever went wrong.', file: 'src/git/init.ts', old: 'throw isMade(dir) ? isThere() : inWords(error);', now: 'throw inWords(error);', tests: ['orders'] },
+  { rule: 'An init leaves nothing of its own.', file: 'src/git/init.ts', old: 'if (began) clear(own);', now: '', tests: ['init'] },
+  { rule: 'A folder with something of somebody else is not touched.', file: 'src/git/init.ts', old: '      lookAt(dir);\n', now: '', tests: ['init'] },
+  { rule: 'The folder is looked at before anything is made in it.', file: 'src/git/init.ts', old: '      lookAt(dir);\n      mkdirSync(own);\n      began = true;\n', now: '      mkdirSync(own);\n      began = true;\n      lookAt(dir);\n', tests: ['init'] },
+  { rule: 'The empty repository of somebody else is not ours.', file: 'src/git/init.ts', old: 'return fromInit && isBegun(name, text);', now: 'return isBegun(name, text);', tests: ['init'] },
+  { rule: 'Nor is one file that begins like a piece of ours.', file: 'src/git/init.ts', old: 'return fromInit && isBegun(name, text);', now: 'return (fromInit || Object.hasOwn(OURS, name)) && isBegun(name, text);', tests: ['init'] },
+  { rule: 'A folder with the name of ours can hold something of somebody else.', file: 'src/git/init.ts', old: '(OWN.test(name) && isOwn(file))', now: 'OWN.test(name)', tests: ['init'] },
+  { rule: 'Our rules tell it from ours, so they come before what git makes.', file: 'src/git/init.ts', old: "  for (const name of Object.keys(OURS)) putInPlace(dir, own, name);\n  for (const name of FOLDERS) mkdirSync(join(dir, name), { recursive: true });\n", now: "  for (const name of FOLDERS) mkdirSync(join(dir, name), { recursive: true });\n  for (const name of Object.keys(OURS)) putInPlace(dir, own, name);\n", tests: ['orders'] },
+  { rule: 'An old lock says that the pieces beside it are ours.', file: 'src/git/init.ts', old: "?.endsWith('\"empty\":true}')", now: "?.endsWith('none')", tests: ['init'] },
+  { rule: 'Only a lock that says that the folder was empty.', file: 'src/git/init.ts', old: "?.endsWith('\"empty\":true}')", now: "?.startsWith('{')", tests: ['init'] },
+  { rule: 'A file with the name of an old lock can be of somebody else.', file: 'src/git/init.ts', old: "return '{\"id\":\"'.startsWith(cut.slice(0, 7)) &&", now: 'return', tests: ['init'] },
+  { rule: 'Also when it begins like one.', file: 'src/git/init.ts', old: ' && /^[0-9a-f-]{0,36}(?:$|",)/.test(cut.slice(7))', now: '', tests: ['init'] },
+  { rule: 'An old lock can be cut or full of zeros.', file: 'src/git/init.ts', old: "text.replace(/\\0+$/, '')", now: 'text', tests: ['init'] },
+  { rule: 'An empty store.json is no store.', file: 'src/git/init.ts', old: " && read(join(dir, 'store.json')) !== '';", now: ';', tests: ['init'] },
+  { rule: 'But beside other files it stays, and is one.', file: 'src/git/init.ts', old: "throw existsSync(join(dir, 'store.json')) ? isThere() : isFull();", now: 'throw isFull();', tests: ['init'] },
+  { rule: 'In a folder of git there is no file yet.', file: 'src/git/init.ts', old: '.every((inside) => inside.isDirectory())', now: '.length >= 0', tests: ['init'] },
+  { rule: 'A config with more in it than git writes is of somebody else.', file: 'src/git/init.ts', old: 'const CONFIG = /^(?:\\[core\\]\\n[\\t\\n\\w =]*)?$/;', now: 'const CONFIG = /^(?:\\[core\\]\\n[^]*)?$/;', tests: ['init'] },
+  { rule: 'What an older git left there goes.', file: 'src/git/init.ts', old: ' || OLD_TRY.test(entry.name) ||', now: ' ||', tests: ['init'] },
+  { rule: 'The disk can be full.', file: 'src/git/init.ts', old: "['ENOSPC', 'EDQUOT']", now: "['EDQUOT']", tests: ['init'] },
+  { rule: 'Also when it takes folders and no files.', file: 'src/git/init.ts', old: '  if (inWords(last) !== last) throw inWords(last);\n', now: '', tests: ['init'] },
+  { rule: 'And when git is the one that finds out.', file: 'src/git/init.ts', old: '/: (?:No space left on device|Disk quota exceeded)$|', now: '/', tests: ['init'] },
+  { rule: 'Whatever words git has for it.', file: 'src/git/init.ts', old: '|: failed to write new configuration file /', now: '/', tests: ['init'] },
+  { rule: 'The right to write is asked for first.', file: 'src/git/init.ts', old: '      accessSync(dir, constants.W_OK);\n', now: '', tests: ['init'] },
+  { rule: 'The rules are readable for their owner only.', file: 'src/git/init.ts', old: "name === 'rules.json' ? 0o600 : 0o666", now: '0o666', tests: ['init'] },
+  { rule: 'verify looks into no folder of an init.', file: 'src/verify.ts', old: '|init\\.new\\..+|', now: '|', tests: ['init'] },
 ];
 
-function run(program, args, cwd) {
+function run(program, args, cwd, env = {}) {
   return new Promise((resolve) => {
-    const child = spawn(program, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     child.stdout.on('data', (chunk) => (out += chunk));
     child.on('close', (code) => resolve({ code, out }));
   });
 }
 
-async function look({ rule, file, old, now, tests }) {
+async function look({ rule, file, old, now, tests, orders = '' }) {
   const copy = mkdtempSync(join(tmpdir(), 'checkpoint-rule-'));
   try {
     for (const part of ['src', 'test', 'schema', 'docs', 'bench', 'examples', 'package.json', 'tsconfig.json']) cpSync(join(root, part), join(copy, part), { recursive: true });
@@ -221,7 +228,7 @@ async function look({ rule, file, old, now, tests }) {
     if (built.code !== 0) return { rule, result: 'does not compile', good: false, out: built.out };
     cpSync(join(copy, 'schema'), join(copy, 'build/schema'), { recursive: true });
     symlinkSync(join(copy, 'build/src'), join(copy, 'dist'));
-    const { code, out } = await run(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...tests.map((name) => `build/test/${name}.test.js`)], copy);
+    const { code, out } = await run(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...tests.map((name) => `build/test/${name}.test.js`)], copy, { ORDERS: orders });
     // A test that the system stopped, for example for want of memory, says nothing about the rule.
     if (/SIGKILL|SIGTERM/.test(out)) return { rule, result: 'stopped', good: false, out };
     const red = code !== 0;
@@ -233,7 +240,7 @@ async function look({ rule, file, old, now, tests }) {
 
 const [part, parts] = (process.argv[2] ?? '1/1').split('/').map(Number);
 if (!(part >= 1 && part <= parts)) throw new Error('A part is given as 2/3.');
-const waiting = rules.filter((_, index) => index % parts === part - 1);
+const waiting = rules.filter(({ file }) => !process.argv[3] || file === process.argv[3]).filter((_, index) => index % parts === part - 1);
 let bad = 0;
 // Three at a time: each one starts many git processes of its own.
 await Promise.all(

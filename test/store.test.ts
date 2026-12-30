@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
-import { hostname } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
-import { blame, branches, diff, drawnLog, graph, initStore, log, merge, openStore, save, show, startBranch, takeBack, verify, type Store } from '../src/index.ts';
+import { blame, branches, diff, drawnLog, graph, initStore, log, merge, save, show, startBranch, takeBack, verify, type Store } from '../src/index.ts';
 import { at, cli, draft, folder, newStore, refusal, run, task } from './help.ts';
 
 const ids = (items: { id: string }[]): string[] => items.map((item) => item.id);
@@ -242,7 +240,7 @@ test('of several that make a store at the same moment one makes it, and nothing 
     const dir = join(folder(), 'store');
     const all = await Promise.all(Array.from({ length: 4 }, () => cli(['init', dir])));
     assert.deepEqual(all.map(({ code, err }) => `${code} ${err}`).toSorted(), ['0 ', ...Array.from({ length: 3 }, () => '1 There is a store already.\n')]);
-    assert.equal((await run('ls', ['-A', dir])).out.includes('init.lock'), false);
+    assert.equal((await run('ls', ['-A', dir])).out.includes('init.'), false);
   }
   // In one process they meet more closely. The one that made it goes on at once.
   const dir = join(folder(), 'store');
@@ -255,42 +253,6 @@ test('of several that make a store at the same moment one makes it, and nothing 
   writeFileSync(join(other, 'notes.txt'), 'mine');
   assert.match((await refusal(initStore(other))).message, /not empty/);
   assert.equal((await run('ls', ['-A', other])).out, 'notes.txt\n');
-});
-
-test('the lock of an init that is gone is taken over by one, and that of a running one is not', async () => {
-  const lock = (pid: number, more: object = {}): string =>
-    JSON.stringify({ id: randomUUID(), host: createHash('sha256').update(hostname()).digest('hex').slice(0, 16), pid, empty: true, ...more });
-  const gone = Number((await run(process.execPath, ['-p', 'process.pid'])).out);
-  const left = (text: string, files: Record<string, string> = {}, folders: string[] = []): string => {
-    const dir = folder();
-    for (const name of [...folders, ...Object.keys(files).map(dirname)]) mkdirSync(join(dir, name), { recursive: true });
-    for (const [name, words] of Object.entries({ ...files, 'init.lock': text })) writeFileSync(join(dir, name), words);
-    return dir;
-  };
-  for (let round = 0; round < 5; round++) {
-    // What a killed one left behind: the empty folders, a file of git, one of ours and one that has nothing in it yet.
-    const dir = left(lock(gone), { HEAD: 'ref: refs/heads/main\n', '.gitignore': '*\n', 'rules.json': '' }, ['objects/pack', 'refs/heads']);
-    const all = await Promise.all(Array.from({ length: 4 }, () => cli(['init', dir])));
-    assert.deepEqual(all.map(({ code }) => code).toSorted(), [0, 1, 1, 1]);
-    assert.deepEqual(new Set(all.map(({ err }) => err)), new Set(['', 'There is a store already.\n']));
-    assert.equal((await run('ls', ['-A', dir])).out.includes('init.lock'), false);
-    await save(openStore(dir), draft('First', [task('a')]));
-    assert.equal((await verify(openStore(dir))).ok, true);
-  }
-  // Nothing of somebody else is deleted, also when a file has a name that a store uses.
-  const theirs = ['notes.txt', 'config/app.json', 'hooks/mine.sh', 'objects/note.txt', '.gitignore', 'config', 'rules.json'].map((name) => [lock(gone), { HEAD: '', [name]: '*\nmine\n' }] as const);
-  for (const [text, files] of [...theirs, [lock(gone, { empty: false }), { HEAD: '' }] as const]) {
-    const dir = left(text, files);
-    assert.match((await refusal(initStore(dir))).message, /not empty/);
-    for (const [name, words] of Object.entries(files)) assert.equal(readFileSync(join(dir, name), 'utf8'), words);
-    // Beside other files a lock that does not say that the folder was empty is left alone too.
-    assert.equal(existsSync(join(dir, 'init.lock')), !(JSON.parse(text) as { empty: boolean }).empty);
-  }
-  await Promise.all([lock(process.pid), lock(gone, { host: 'another' })].map(async (text) => {
-    const dir = left(text);
-    assert.equal((await refusal(initStore(dir))).code, 'BUSY');
-    assert.equal(readFileSync(join(dir, 'init.lock'), 'utf8'), text);
-  }));
 });
 
 const loose = async (store: Store): Promise<number> => Number(/^count: (\d+)$/m.exec((await tryGit(store.dir, ['count-objects', '-v'])).out.toString())![1]);

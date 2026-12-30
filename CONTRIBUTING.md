@@ -11,6 +11,7 @@ npm ci
 npm run check        # types
 npm test             # everything, in some seconds
 npm run test:rules   # takes one rule after another out of the source and looks whether a test notices
+npm run test:orders  # every order in which two `init` can meet, from every start, in some minutes
 ```
 
 What we look for in a change:

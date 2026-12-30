@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.4 (not on npm yet)
+
+The form `checkpoint/0.1` and the files of a store stay as they are.
+
+- When `init` was killed, at whatever moment, the next `init` of the same user makes the store. You do not have to delete anything first, and it does not wait. Until now three rare cases were left in which somebody had to delete the folder by hand, and one of them said "There is a store already." when there was none.
+- That also holds for what a killed `init` of the versions 0.1.1 to 0.1.3 left in the folder.
+- The message that another `init` "began in this folder and did not finish" is gone, because nobody has to wait for another one any more.
+- `init` says so when the disk is full. Until now it said that something went wrong inside checkpoint.
+- A folder in which a file with a name like `init.lock.notes` lies is not empty any more, so `init` refuses it. A file of yours with the name `init.lock` stays too, unless it is empty or begins like the lock of an older version. `init` says at once that the folder is not empty, also when nothing else lies there. Until now it waited for five seconds.
+- An `init` that is killed when the store is just made can leave a small folder `init.new.…` in it. It does no harm, and you can delete it.
+
 ## 0.1.3 (not on npm yet)
 
 The form `checkpoint/0.1` stays as it is.

@@ -102,8 +102,8 @@ function lookForLocks(store: Store): Verified['problems'] {
   const files = (place: string): string[] =>
     readdirSync(join(store.dir, place), { withFileTypes: true }).flatMap((entry) => {
       const file = place === '' ? entry.name : `${place}/${entry.name}`;
-      // The objects lie in 256 folders of their own, and git locks nothing there.
-      if (entry.isDirectory()) return /^(?:records|objects\/[0-9a-f]{2})$/.test(file) ? [] : files(file);
+      // The objects lie in 256 folders of their own, and git locks nothing there. An `init` that came too late has a folder of its own for a moment.
+      if (entry.isDirectory()) return /^(?:records|init\.new\..+|objects\/[0-9a-f]{2})$/.test(file) ? [] : files(file);
       const about = file.endsWith('.lock') ? statSync(join(store.dir, file), { throwIfNoEntry: false }) : undefined;
       return about && Date.now() - about.mtimeMs > MINUTE ? [file] : [];
     });

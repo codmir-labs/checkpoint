@@ -1,6 +1,6 @@
 {
   "name": "@codmir/checkpoint",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Saves what an AI agent did, decided and learned, in a form that another model can go on from.",
   "license": "Apache-2.0",
@@ -44,6 +44,7 @@
     "build": "tsc && node -e \"require('node:fs').chmodSync('dist/cli.js',0o755)\"",
     "check": "tsc --noEmit && tsc --noEmit -p test",
     "test": "node --test 'build/test/*.test.js'",
+    "test:orders": "npm run -s pretest && ORDERS=1/1 node --test build/test/orders.test.js",
     "test:rules": "node test/rules-matter.mjs",
     "example": "node examples/load.mjs",
     "pretest": "npm run -s build && tsc -p test && node -e \"require('node:fs').cpSync('schema','build/schema',{recursive:true})\""

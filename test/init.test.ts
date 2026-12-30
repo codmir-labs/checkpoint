@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { initStore, openStore, save, verify } from '../src/index.ts';
+import { cli, cliFile, draft, folder, refusal, run, task } from './help.ts';
+
+const NAMES = ['.gitignore', 'HEAD', 'config', 'events.jsonl', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags', 'rules.json', 'store.json'];
+const HEAD = 'ref: refs/heads/main\n';
+const RULES = '{\n  "rules": []\n}\n';
+const THERE = 'There is a store already.';
+const FULL = 'The folder for the store is not empty.';
+/** The lock of versions up to 0.1.3. */
+const lock = (more: object = {}): string => JSON.stringify({ id: '11111111-1111-4111-8111-111111111111', host: '0123456789abcdef', pid: process.pid, start: '1-0123456789abcdef', empty: true, ...more });
+const NEW_LOCK = 'init.lock.new.0123456789abcdef.7.1-0123456789abcdef.33333333-3333-4333-8333-333333333333';
+const OWN = 'init.new.22222222-2222-4222-8222-222222222222';
+
+type Files = Record<string, string>;
+/** A name that ends with "/" is a folder, and "->" begins a link. */
+function left(files: Files): string {
+  const dir = folder();
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(name.endsWith('/') ? join(dir, name) : dirname(join(dir, name)), { recursive: true });
+    if (text.startsWith('->')) symlinkSync(text.slice(2), join(dir, name));
+    else if (!name.endsWith('/')) writeFileSync(join(dir, name), text);
+  }
+  return dir;
+}
+const names = (dir: string): string[] => (readdirSync(dir, { recursive: true }) as string[]).toSorted();
+const look = (dir: string): unknown[] => names(dir).map((name) => {
+  const about = lstatSync(join(dir, name));
+  return [name, about.mode, about.mtimeMs, about.isFile() ? readFileSync(join(dir, name), 'utf8') : about.isSymbolicLink() ? readlinkSync(join(dir, name)) : ''];
+});
+
+/** What a process does first, so that it finds a file system that can do less. */
+const before = (steps: string): string[] => ['--import', `data:text/javascript,${encodeURIComponent(`import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const no = (code) => { throw Object.assign(new Error('Not here.'), { code }); }; ${steps}; syncBuiltinESMExports();`)}`];
+const NO_LINKS = "fs.linkSync = () => no('EPERM')";
+
+test('a new store holds what git makes and our files, and nothing else', async () => {
+  const [dir, plain] = [join(folder(), 'store'), folder()];
+  const store = await initStore(dir);
+  assert.deepEqual(names(dir), NAMES);
+  await run('git', ['init', '--quiet', '--bare', '--template=', '--initial-branch=main', plain]);
+  assert.deepEqual(names(plain), NAMES.filter((name) => !/^(?:\.gitignore|events\.jsonl|rules\.json|store\.json)$/.test(name)));
+  for (const name of ['HEAD', 'config']) assert.equal(readFileSync(join(dir, name), 'utf8'), readFileSync(join(plain, name), 'utf8'));
+  assert.deepEqual(['.gitignore', 'rules.json', 'events.jsonl', 'store.json'].map((name) => readFileSync(join(dir, name), 'utf8')), ['*\n', RULES, '', `{"format":"checkpoint-store/0.1","id":"${store.id}"}\n`]);
+  if (process.platform !== 'win32') assert.deepEqual([statSync(join(dir, 'rules.json')).mode & 0o777, statSync(join(dir, 'HEAD')).mode], [0o600, statSync(join(plain, 'HEAD')).mode]);
+});
+
+test('what a killed init left holds nobody up, and nothing of it stays', async () => {
+  const states: Record<string, Files> = {
+    'its own folder': { [`${OWN}/HEAD.lock`]: 'ref', [`${OWN}/objects/`]: '' },
+    'some pieces': { 'rules.json': RULES, '.gitignore': '*\n', 'objects/info/': '', HEAD, [`${OWN}/config`]: '' },
+    'all but store.json': { 'rules.json': RULES, '.gitignore': '*\n', 'events.jsonl': '', 'objects/info/': '', 'refs/tags/': '', HEAD, config: '[core]\n\tbare = true\n' },
+    '0.1.3: a lock, also when its maker lives by its number': { 'init.lock': lock({ empty: false }) },
+    '0.1.3: a lock that names nobody': { 'init.lock': '' },
+    '0.1.3: a lock that was cut': { 'init.lock': lock().slice(0, 30), [NEW_LOCK]: '\0\0\0' },
+    '0.1.3: pieces, and two that took over': { 'init.lock': lock(), 'init.lock.cut': lock(), 'init.lock.11111111-1111-4111-8111-111111111111': lock(), [NEW_LOCK]: '', HEAD, 'rules.json': '', 'refs/heads/': '' },
+    '0.1.3: killed between the opening and the writing of store.json': { 'init.lock': lock(), HEAD, config: '[core]\n', 'objects/pack/': '', 'refs/heads/': '', '.gitignore': '*\n', 'rules.json': RULES, 'events.jsonl': '', 'store.json': '' },
+    '0.1.3: the same, and the lock is gone': { HEAD, 'rules.json': RULES, 'store.json': '' },
+    '0.1.3: killed together with its git': { 'init.lock': lock(), HEAD, 'HEAD.lock': 'ref: ', 'config.lock': '[core]\n\tba', 'refs/': '', tAb3dE9: '', ...(process.platform === 'win32' ? {} : { tXy7zQ1: '->testing' }) },
+  };
+  for (const [what, files] of Object.entries(states)) {
+    const dir = left(files);
+    const { code, err } = await cli(['init', dir]);
+    assert.deepEqual([code, err, names(dir)], [0, '', NAMES], what);
+    assert.deepEqual([readFileSync(join(dir, 'HEAD'), 'utf8'), readFileSync(join(dir, 'rules.json'), 'utf8')], [HEAD, RULES], what);
+    assert.match(readFileSync(join(dir, 'config'), 'utf8'), /repositoryformatversion = 0\n[^]*bare = true/, what);
+    await save(openStore(dir), draft('First', [task('a')]));
+    assert.equal((await verify(openStore(dir))).ok, true, what);
+  }
+});
+
+test('a folder with anything else in it is refused, and nothing in it is touched', async () => {
+  const ours = { 'init.lock': lock(), 'rules.json': RULES, HEAD };
+  const states: Files[] = [
+    { 'notes.txt': 'Mine.\n' },
+    { ...ours, 'notes.txt': 'Mine.\n' },
+    { ...ours, config: '[core]\n\tbare = true\n[user]\n\tname = me\n' },
+    { ...ours, 'config/app.json': '{}' },
+    { ...ours, HEAD: 'ref: refs/heads/trunk\n' },
+    { ...ours, '.gitignore': 'build/\n' },
+    { ...ours, 'rules.json': '{}' },
+    { ...ours, 'events.jsonl': '{}\n' },
+    { ...ours, 'objects/vase.txt': 'Mine.\n' },
+    { ...ours, 'refs/heads/main': `${'0'.repeat(40)}\n` },
+    { ...ours, 'hooks/': '' },
+    { ...ours, tAb3dE9: 'Mine.\n' },
+    { ...ours, [OWN]: 'Mine.\n' },
+    { ...ours, 'init.new.notes/': '' },
+    // A folder with the name of ours in which somebody put something.
+    { [`${OWN}/notes.txt`]: 'Mine.\n' },
+    { ...ours, [`${OWN}/HEAD`]: HEAD, [`${OWN}/notes.txt`]: 'Mine.\n' },
+    // One file that begins like a piece of ours.
+    { '.gitignore': '' },
+    { '.gitignore': '*' },
+    { 'rules.json': '' },
+    { 'events.jsonl': '' },
+    // Names like those of the old lock.
+    { 'init.lock': 'Mine.\n' },
+    { 'init.lock': '{"id":"Mine."}\n' },
+    { 'init.lock.notes': '' },
+    { 'init.lock.cut': 'Mine.\n' },
+    { 'init.lock/': '' },
+    // The empty repository of somebody else has the same files as ours.
+    { HEAD, config: '[core]\n\tbare = true\n', 'objects/info/': '', 'refs/heads/': '' },
+    { HEAD, 'refs/heads/': '', 'init.lock': '' },
+    { HEAD, 'init.lock': lock({ empty: false }) },
+    { tAb3dE9: '' },
+  ];
+  if (process.platform !== 'win32') states.push({ ...ours, 'config.lock': '->/elsewhere' }, { ...ours, objects: '->/elsewhere' }, { ...ours, tAb3dE9: '->/elsewhere' });
+  for (const files of states) {
+    const dir = left(files);
+    const was = look(dir);
+    const { mtimeMs } = statSync(dir);
+    const { code, message } = await refusal(initStore(dir));
+    assert.deepEqual([code, message, look(dir), statSync(dir).mtimeMs], ['EXISTS', FULL, was, mtimeMs], JSON.stringify(files));
+  }
+});
+
+test('where a store.json lies there is a store, also a broken one, and it stays as it is', async () => {
+  for (const files of [{ 'store.json': '{"for' }, { 'store.json': '', 'notes.txt': 'Mine.\n' }, { 'store.json': '', HEAD, 'rules.json': RULES, 'objects/aa/bb': 'A checkpoint.' }, { 'store.json/': '' }] as Files[]) {
+    const dir = left(files);
+    const was = look(dir);
+    assert.deepEqual(await refusal(initStore(dir)), { code: 'EXISTS', message: THERE });
+    assert.deepEqual(look(dir), was);
+  }
+});
+
+test('without the right to write and with a file in the way, the sentence says so', async () => {
+  const place = folder();
+  writeFileSync(join(place, 'file'), '');
+  for (const path of ['file', 'file/store']) assert.deepEqual(await refusal(initStore(join(place, path))), { code: 'STORE', message: 'The store cannot be made here: a file is in the way of the folder.' });
+  if (process.getuid?.() === 0 || process.platform === 'win32') return;
+  for (const files of [{}, { 'notes.txt': 'Mine.\n' }] as Files[]) {
+    const dir = left(files);
+    chmodSync(dir, 0o500);
+    for (const path of [dir, join(dir, 'store')]) assert.deepEqual(await refusal(initStore(path)), { code: 'STORE', message: 'The store cannot be made here: there is no right to write in this folder.' });
+    chmodSync(dir, 0o700);
+    assert.deepEqual(names(dir), Object.keys(files));
+  }
+});
+
+test('a disk that is full at any step leaves nothing that stops the next try', async () => {
+  const full = "const { mkdirSync: mkdir, writeFileSync: write, linkSync: link } = fs; let steps = 0; const late = () => ++steps > Number(process.env.STEPS) && no('ENOSPC'); fs.mkdirSync = (path, how) => { if (!fs.existsSync(path)) late(); return mkdir(path, how); }; fs.writeFileSync = (path, text, how) => { try { late(); } catch (error) { write(path, '', how); throw error; } write(path, text, how); }; fs.linkSync = (from, to) => { late(); link(from, to); }";
+  for (const links of ['', `; ${NO_LINKS}`]) {
+    let steps = 0;
+    for (; ; steps++) {
+      const dir = folder();
+      const ran = await run(process.execPath, [...before(full + links), cliFile, 'init', dir], { env: { STEPS: `${steps}` } });
+      if (ran.code === 0) break;
+      assert.deepEqual([ran.code, ran.err], [1, 'The store cannot be made here: the disk is full.\n']);
+      assert.equal(existsSync(join(dir, 'store.json')), false);
+      assert.equal((await cli(['init', dir])).code, 0);
+      assert.deepEqual(names(dir), NAMES);
+    }
+    assert.ok(steps > 8);
+  }
+  // It takes folders, and no file at all.
+  const dir = folder();
+  const ran = await run(process.execPath, [...before("fs.writeFileSync = () => no('ENOSPC')"), cliFile, 'init', dir]);
+  assert.deepEqual([ran.code, ran.err, names(dir)], [1, 'The store cannot be made here: the disk is full.\n', []]);
+  if (process.platform === 'win32') return;
+  // Or git is the one that finds out.
+  const tools = folder();
+  for (const words of ['could not write config file config: No space left on device', 'failed to write new configuration file config.lock']) {
+    writeFileSync(join(tools, 'git'), `#!/bin/sh\necho "error: ${words}" >&2\nexit 128\n`);
+    chmodSync(join(tools, 'git'), 0o755);
+    const second = await run(process.execPath, [cliFile, 'init', dir], { env: { PATH: `${tools}${delimiter}${process.env['PATH']}` } });
+    assert.deepEqual([second.code, second.err, names(dir)], [1, 'The store cannot be made here: the disk is full.\n', []], words);
+  }
+});
+
+test('a store that no look has shown is not replaced', async () => {
+  const dir = join(folder(), 'store');
+  // As on a network drive: another one was faster, and only the server knows.
+  const ran = await run(process.execPath, [...before("const { linkSync: link } = fs; fs.linkSync = (from, to) => { if (`${to}`.endsWith('store.json')) fs.writeFileSync(to, 'Theirs.'); link(from, to); }"), cliFile, 'init', dir]);
+  assert.deepEqual([ran.code, ran.err, readFileSync(join(dir, 'store.json'), 'utf8')], [1, `${THERE}\n`, 'Theirs.']);
+});
+
+test('a git that outlives its init writes nothing into the next store', { skip: process.platform === 'win32' }, async () => {
+  const [tools, dir] = [folder(), join(folder(), 'store')];
+  const git = (await run('sh', ['-c', 'command -v git'])).out.trim();
+  // It waits until the test lets it go, and says when it is through.
+  writeFileSync(join(tools, 'git'), `#!/bin/sh\necho > "${tools}/began"\nwhile [ ! -e "${tools}/go" ]; do sleep 0.02; done\n"${git}" "$@"\necho > "${tools}/done"\n`);
+  chmodSync(join(tools, 'git'), 0o755);
+  const until = async (name: string): Promise<void> => {
+    while (!existsSync(join(tools, name))) await wait(10);
+  };
+  const child = spawn(process.execPath, [cliFile, 'init', dir], { env: { ...process.env, PATH: `${tools}${delimiter}${process.env['PATH']}` }, stdio: 'ignore' });
+  await until('began');
+  child.kill('SIGKILL');
+  await initStore(dir);
+  assert.deepEqual(names(dir), NAMES);
+  const was = look(dir);
+  writeFileSync(join(tools, 'go'), '');
+  await until('done');
+  assert.deepEqual(look(dir), was);
+});
+
+test('whoever is always too late stops after a while', async () => {
+  // Its own folder is gone each time as soon as it was made.
+  const ran = await run(process.execPath, [...before("const { mkdirSync: mkdir } = fs; fs.mkdirSync = (path, how) => (`${path}`.includes('init.new.') ? undefined : mkdir(path, how))"), cliFile, 'init', join(folder(), 'store')]);
+  assert.deepEqual([ran.code, ran.err], [1, 'Many `checkpoint init` are at work in this folder at the same moment. Try it again.\n']);
+});
+
+test('verify looks into no folder of an init that came too late', async () => {
+  const store = await initStore(join(folder(), 'store'));
+  mkdirSync(join(store.dir, OWN));
+  writeFileSync(join(store.dir, OWN, 'config.lock'), '');
+  const old = new Date(Date.now() - 120_000);
+  utimesSync(join(store.dir, OWN, 'config.lock'), old, old);
+  assert.equal((await verify(store)).ok, true);
+});
+
+test('eight at once, with hard links and without, in a new folder and on what others left: one makes the store and uses it at once', async () => {
+  const half = { 'init.lock': lock(), HEAD, 'rules.json': '', 'objects/pack/': '', 'store.json': '' };
+  for (let round = 0; round < 6; round++) {
+    for (const links of [true, false]) {
+      for (const files of [null, half]) {
+        const dir = files ? left(files) : join(folder(), 'store');
+        const all = await Promise.all(Array.from({ length: 8 }, async () => {
+          const ran = await run(process.execPath, [...(links ? [] : before(NO_LINKS)), cliFile, 'init', dir]);
+          if (ran.code === 0) await save(openStore(dir), draft('First', [task('tea')]));
+          return `${ran.code} ${ran.err}`;
+        }));
+        assert.deepEqual(all.toSorted(), ['0 ', ...Array.from({ length: 7 }, () => `1 ${THERE}\n`)]);
+        assert.deepEqual([(await verify(openStore(dir))).checkpoints, readdirSync(dir).toSorted()], [1, NAMES.filter((name) => !name.includes('/'))]);
+      }
+    }
+  }
+});
