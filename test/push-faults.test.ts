@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { push, remotes, verify } from '../src/index.ts';
-import { cli, folder, refusal } from './help.ts';
+import { fetchFrom, merge, NotRemembered, pull, push, remotes, save, startBranch, verify, type Store } from '../src/index.ts';
+import { cli, draft, folder, refusal, task } from './help.ts';
 import { keyFile, madeUpKey, smallServer, type Trouble } from './small-server.ts';
 import { endAt, key, longStore, own, quick, saveMany, storeAt, tip } from './two-computers.ts';
 
@@ -148,4 +148,111 @@ test('after a place was shut, the sentence leads to a new key, in the same file 
   assert.match((await refusal(push(second, { ...quick, branch: 'main' }))).message, /has shut your checkpoints/);
   writeFileSync(remotes(second)[0]!.key_file, `${fresh}\n`);
   assert.equal((await push(second, quick)).result, 'behind');
+});
+
+const NO_NAME = 'The disk of this computer does not take a file with its name, or something else stands in its place.';
+/** A folder where the file of the line belongs. */
+const wayOf = (store: Store, line = 'main'): string => join(store.dir, 'refs/remotes/home/own', line);
+const block = (store: Store, line?: string): unknown => mkdirSync(join(wayOf(store, line), 'x'), { recursive: true });
+const NO_END = `But this store cannot remember where it ends there. ${NO_NAME}`;
+
+test('a store that cannot remember the end sends everything, and then says so each time', async () => {
+  const server = await smallServer(key);
+  const { store, ids } = await longStore(server, 60);
+  block(store);
+  const at = ['push', '--store', store.dir];
+  const err = `All of the line main is on the server. ${NO_END}\n`;
+  const first = await cli(at);
+  assert.deepEqual([first.code, first.err, own(server).all.size, endAt(server)], [1, err, 60, ids[59]]);
+  assert.match(first.out, /^60 checkpoints of main go to home .*\nSent 60 checkpoints\.\n$/);
+  assert.equal(server.pushes().length, 2);
+  assert.deepEqual(await cli(at), { code: 1, out: 'home has all of main already.\n', err });
+  assert.equal(server.pushes().length, 2);
+  // For a program the error holds what would have come back.
+  const error = await push(store, quick).catch((one: unknown) => one);
+  assert.ok(error instanceof NotRemembered);
+  assert.deepEqual([error.code, error.pushed.result, error.pushed.checkpoints], ['STORE', 'nothing to send', 0]);
+  const other = await push(store, { ...quick, shared: true });
+  assert.deepEqual([other.result, other.checkpoints], ['sent', 60]);
+  await saveMany(store, 3);
+  const dry = await cli([...at, '--dry-run', '--json']);
+  assert.deepEqual([dry.code, JSON.parse(dry.out).checkpoints, dry.err.split('\n')[1]], [1, 3, `3 checkpoints would go to the line main. ${NO_END}`]);
+  assert.equal(own(server).all.size, 60);
+  rmSync(wayOf(store), { recursive: true });
+  assert.equal((await cli(at)).code, 0);
+  assert.deepEqual(await cli(at), { code: 0, out: 'home has all of main already.\n', err: '' });
+  assert.equal(own(server).all.size, 63);
+});
+
+test('a side that the store cannot remember is named, also by the next call', async () => {
+  const server = await smallServer(key);
+  server.most.count = 3;
+  const store = await storeAt(server);
+  await saveMany(store, 1, 'root');
+  await startBranch(store, 'mail');
+  await saveMany(store, 4, 'mail', 'mail');
+  await saveMany(store, 2, 'main');
+  await merge(store, 'mail');
+  // The same side has the same name in each place.
+  const { side_lines } = await push(store, { ...quick, shared: true });
+  const [side] = side_lines as [string];
+  assert.equal(side_lines.length, 1);
+  const only = `All of the line main is on the server. But this store cannot remember where the line ${side}, with a part of a merge, ends there. ${NO_NAME}`;
+  const both = `All of the line main is on the server. ${NO_END} The same goes for ${side}, with a part of a merge.`;
+  const at = ['push', '--store', store.dir];
+  block(store, side);
+  assert.deepEqual([(await cli(at)).err, own(server).all.size, endAt(server), endAt(server, side)], [`${only}\n`, 8, await tip(store), await tip(store, 'mail')]);
+  const sent = server.pushes().length;
+  assert.deepEqual(await cli(at), { code: 1, out: 'home has all of main already.\n', err: `${only}\n` });
+  rmSync(wayOf(store));
+  block(store);
+  assert.deepEqual(await refusal(push(store, quick)), { code: 'STORE', message: both });
+  rmSync(wayOf(store), { recursive: true });
+  rmSync(wayOf(store, side), { recursive: true });
+  assert.equal((await cli(at)).code, 0);
+  assert.equal(server.pushes().length, sent);
+  assert.equal((await verify(store)).ok, true);
+});
+
+test('what is worse is said first, and then it is true how far the push came', async () => {
+  const server = await smallServer(key);
+  const { store, ids } = await longStore(server, 60);
+  block(store);
+  let posts = 0;
+  server.trouble = ({ method }) => (method === 'POST' && ++posts === 2 ? { do: 'answer', status: 413, body: { code: 'place-full' } } : null);
+  assert.match((await refusal(push(store, quick))).message, /no room left for this project, so nothing of this request was stored/);
+  assert.equal(endAt(server), ids[49]);
+  // The list goes wrong behind a request that was taken.
+  const lists = server.seen.filter(({ method }) => method === 'GET').length;
+  server.trouble = ({ method }) => {
+    const wrong = method === 'GET' && server.seen.filter((one) => one.method === 'GET').length > lists + 1;
+    if (method === 'POST') return { do: 'change', body: (body) => ({ ...body, end: ids[0] }) };
+    return wrong ? { do: 'change', body: (body) => ({ ...body, lines: [{ name: 'main', end: null }] }) } : null;
+  };
+  assert.match((await refusal(push(store, quick))).message, /wrong about the line main, so nothing more was sent\. /);
+  assert.equal(endAt(server), ids[59]);
+  server.trouble = () => null;
+  server.most.bytes = 200_000;
+  const [before] = await saveMany(store, 1);
+  await save(store, draft('Large', Array.from({ length: 600 }, (_, n) => task(`large-${n}`, `${n} ${'tea '.repeat(110)}`.trim()))), { changes: true });
+  const { code, message } = await refusal(push(store, quick));
+  assert.deepEqual([code, /"Large" takes .* Everything before it is on the server\./.test(message), endAt(server)], ['SERVER', true, before]);
+});
+
+test('behind stays behind, whatever the store can remember', async () => {
+  const server = await smallServer(key);
+  const { store, ids } = await longStore(server, 3);
+  await assert.doesNotReject(push(store, quick));
+  const other = await storeAt(server);
+  await pull(other, quick);
+  await saveMany(other, 1, 'other');
+  await saveMany(store, 1, 'mine');
+  await push(other, quick);
+  rmSync(wayOf(store));
+  block(store);
+  assert.equal((await push(store, quick)).result, 'behind');
+  // The server went on from what is here, and here it went on in another way.
+  await fetchFrom(store, quick);
+  assert.deepEqual([(await push(store, quick)).result, own(server).all.size, ids.length], ['behind', 4, 3]);
+  assert.match((await cli(['push', '--store', store.dir])).err, /^The server has something newer on main: `checkpoint pull home` comes first\.\n$/);
 });

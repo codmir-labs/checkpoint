@@ -121,10 +121,17 @@ export async function planRequests(wanted: Wanted): Promise<Plan> {
 }
 
 const NAME_LETTERS = 100;
+const NAME_OF_SIDE = 10;
 
 /** The same side gets the same name each time, so that a push that was cut off finds its line again. */
 export function sideName(line: string, side: string, count = 1): string {
-  const end = `side-${side.slice(0, 10)}${count > 1 ? `-${count}` : ''}`;
+  const end = `side-${side.slice(0, NAME_OF_SIDE)}${count > 1 ? `-${count}` : ''}`;
   const name = `${line}.${end}`;
   return name.length <= NAME_LETTERS ? name : end;
+}
+
+/** Whether a side of this line went there, all of it: then its name says where it ends. A side can have sides of its own. */
+export function isSideOf(line: string, name: string, end: string): boolean {
+  const start = sideName(line, end).slice(0, -NAME_OF_SIDE);
+  return name.startsWith(start) && /side-([0-9a-f]{10})(?:-\d+)?$/.exec(name)?.[1] === end.slice(0, NAME_OF_SIDE);
 }

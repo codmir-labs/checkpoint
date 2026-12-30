@@ -1,7 +1,7 @@
 import { CheckpointError } from '../errors.ts';
 import type { Filter } from '../filter/filter.ts';
 import { isRealTime } from '../form/check.ts';
-import { fault } from '../form/schema.ts';
+import { fault, storedFault } from '../form/schema.ts';
 import type { LeftOut, Span } from '../form/types.ts';
 import { toUtc } from '../times.ts';
 
@@ -22,8 +22,11 @@ export function rowFault(row: unknown, where: string): string | null {
   return fault('row', row, where) ?? (isRealTime((row as Row).time) ? null : `${where} has a time that does not exist.`);
 }
 
+/** Of a record that is in a store already. */
+export const readStored = (record: string): Row[] => readRecord(record, (row, where) => storedFault((one) => rowFault(one, where), row));
+
 /** Checks every row. No message holds a piece of the record. */
-export function readRecord(record: string | Row[]): Row[] {
+export function readRecord(record: string | Row[], look: typeof rowFault = rowFault): Row[] {
   const lines: unknown[] = typeof record === 'string' ? record.replace(/^\ufeff/, '').split('\n') : record;
   const seen = new Set<number>();
   const rows: Row[] = [];
@@ -31,7 +34,7 @@ export function readRecord(record: string | Row[]): Row[] {
     if (typeof line === 'string' && line.trim() === '') return;
     const where = `line ${index + 1}`;
     const row = tidy(typeof line === 'string' ? parse(line, where) : line);
-    const found = rowFault(row, where);
+    const found = look(row, where);
     if (found) refuse(found);
     const { n, time, kind, text, source } = row as Row;
     if (seen.has(n)) refuse(`${where} has a number that stood there before.`);

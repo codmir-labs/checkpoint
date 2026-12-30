@@ -234,6 +234,9 @@ What could have gone another way, and why it went this way, one line each.
 - The sentences of a server are not printed: they could hold letters that a terminal obeys, or tell somebody to do something.
 - `line-moved` is told as what it is, something newer, with the next command. It ends with 1, because nothing was sent.
 - Without a name the only server is meant. With several of them one has to be named, because a guess could send something to the wrong place.
+- **The server in `examples/server/` is the one of the tests.** A second one that only the tests knew had let things in that the paper forbids, and nobody saw it. What a server can do wrong on purpose is a line in front of it, in `test/small-server.ts`. It uses the program's own look at a checkpoint, so it says nothing about whether the paper is enough to write one: for that stand the sentences in `test/paper.test.ts`.
+- It lies outside of the package, and `makeLook` is in it, for whoever writes a server in JavaScript.
+- **The cases in `examples/cases/` are files** and not only a test of ours, so that a server in any language can have them among its own tests. A key in them is cut in two, because the ids are those of the whole text and a public folder should set off nobody's alarm. What `fetch` does with each one stands in the file, and a test holds it against the real `fetch`.
 
 ## Reading a chat
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { CheckpointError } from './errors.ts';
 import { makeFilter } from './filter/filter.ts';
 import { envelopeFault, itemFault, itemsFault, stateFault } from './form/check.ts';
-import { writeMessage } from './form/message.ts';
+import { cutEnd, readMessage, writeMessage } from './form/message.ts';
 import { readEnvelope, readItems } from './form/read.ts';
 import type { Content, Item, LeftOut } from './form/types.ts';
 import { writeEnvelope, writeItem, writeState } from './form/write.ts';
@@ -25,8 +25,16 @@ export interface Text {
 }
 /** The same three in the order of `FILES`. */
 export type Texts = [envelope: Text, items: Text, state: Text];
-/** Gives what is wrong with one checkpoint. `before` is the `items.jsonl` of its first parent, or null when it has none. */
-export type Checker = (commit: Commit, texts: Texts, before: string | null) => string[];
+/** `whole`: its texts and its ids do not belong together. `form`: it does not keep the form. `filter`: something in it should not be there. */
+export interface Problem {
+  kind: 'whole' | 'form' | 'filter';
+  problem: string;
+}
+/**
+ * Gives what is wrong with one checkpoint. `before` is the `items.jsonl` of its first parent, or null when it has none.
+ * Without it nobody knows what the parent held, and the counts and what is gone are not looked at.
+ */
+export type Checker = (commit: Commit, texts: Texts, before: string | null | undefined) => Problem[];
 
 interface Look {
   item: Item;
@@ -45,21 +53,21 @@ export function makeChecker(rules: RegExp[]): Checker {
 
   return (commit, texts, before) => {
     const [envelope, list, state] = texts;
-    const problems: string[] = [];
-    if (treeId(texts.map(({ id }) => id)) !== commit.tree) problems.push('The tree holds more than the three files, or a file with other rights.');
+    const problems: Problem[] = [];
+    if (treeId(texts.map(({ id }) => id)) !== commit.tree) problems.push({ kind: 'whole', problem: 'The tree holds more than the three files, or a file with other rights.' });
     try {
       const content: Content = { envelope: readEnvelope(envelope.text), state: state.text, items: items(list.text) };
       const looks = list.text.split('\n').slice(0, -1).map((line) => lines(line));
       const wrong = envelopeFault(content.envelope) ?? stateFault(content.state) ?? itemsFault(content.items, () => looks.find((look) => look.fault)?.fault ?? null);
       if (wrong) throw new CheckpointError('FORM', wrong);
-      const parentItems = commit.parents[0] && before !== null ? items(before) : [];
+      const parentItems = before === undefined ? undefined : commit.parents[0] && before !== null ? items(before) : [];
       const fault = against(content, commit, parentItems, envelope.text) ?? (looks.every((look) => look.oneForm) ? null : 'items.jsonl is not written in the one form.');
-      if (fault) problems.push(fault);
+      if (fault) problems.push({ kind: 'form', problem: fault });
       const found = count({ envelope: content.envelope }) + inState(state.text) + looks.reduce((all, look) => all + look.hits, 0);
-      if (found > 0) problems.push(`The filter finds ${found} ${found === 1 ? 'piece' : 'pieces'} in it that should not be there.`);
+      if (found > 0) problems.push({ kind: 'filter', problem: `The filter finds ${found} ${found === 1 ? 'piece' : 'pieces'} in it that should not be there.` });
     } catch (error) {
       if (!(error instanceof CheckpointError)) throw error;
-      problems.push(error.message);
+      problems.push({ kind: 'form', problem: error.message });
     }
     return problems;
   };
@@ -71,13 +79,14 @@ function lookAtLine(line: string, count: (draft: object) => number): Look {
   return { item, fault, hits: count({ items: [item] }), oneForm: fault === null && writeItem(item) === line };
 }
 
-function against(content: Content, commit: Commit, parentItems: Item[], written: string): string | null {
+function against(content: Content, commit: Commit, parentItems: Item[] | undefined, written: string): string | null {
   const { envelope, state, items } = content;
   if (envelope.parents.join() !== commit.parents.join()) return 'The envelope names other parents than the commit.';
   if (writeEnvelope(envelope) !== written) return 'checkpoint.json is not written in the one form.';
   if (writeState(state) !== state) return 'state.md is not written in the one form.';
-  const comparison = compareItems(parentItems, items);
-  if (writeMessage(envelope, countChanges(comparison)).trimEnd() !== commit.message.trimEnd()) return 'The commit message does not say the same as the tree.';
+  const comparison = compareItems(parentItems ?? [], items);
+  const counts = parentItems ? countChanges(comparison) : readMessage(commit.message).counts;
+  if (Object.values(counts).some((many) => !Number.isSafeInteger(many)) || cutEnd(writeMessage(envelope, counts)) !== cutEnd(commit.message)) return 'The commit message does not say the same as the tree.';
   const lost = comparison.gone.filter((item) => !isClosed(item)).length;
   return lost > 0 ? `${lost} ${lost === 1 ? 'item' : 'items'} of the parent disappeared without being closed.` : null;
 }

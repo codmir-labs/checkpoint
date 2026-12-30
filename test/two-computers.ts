@@ -70,6 +70,11 @@ export async function longStore(server: SmallServer, count: number): Promise<{ s
 /** Puts such a chain on main of an empty store. */
 export async function putChain(store: Store, count: number): Promise<string[]> {
   const chain = makeChain(count);
+  return putSent(store, chain);
+}
+
+/** Puts these on main without a look at their form. */
+export async function putSent(store: Store, chain: Sent[]): Promise<string[]> {
   await storeSent(store, chain.map((sent) => ({ sent, looked: { blobs: blobsOf(sent.files), commit: { id: sent.id, parents: [], message: '', tree: /^tree (\S+)/.exec(sent.commit)![1]! } } })));
   await tryGit(store.dir, ['update-ref', 'refs/heads/main', chain.at(-1)!.id]);
   return chain.map(({ id }) => id);

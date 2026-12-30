@@ -1,0 +1,212 @@
+{
+  "title": "What looks like a key, 0.1",
+  "description": "For whoever looks for keys in the texts of a checkpoint. The patterns are regular expressions of ECMAScript, with their flags. docs/SERVER.md says how a text is made ready for them, in which texts to look, and what no pattern can say.",
+  "first": [
+    {
+      "pattern": "-----BEGIN [^-\\n]*PRIVATE KEY",
+      "flags": ""
+    },
+    {
+      "pattern": "PuTTY-User-Key-File",
+      "flags": ""
+    },
+    {
+      "pattern": "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bgh[pousr]_[A-Za-z0-9]{20,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bgithub_pat_[A-Za-z0-9_]{20,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bgl(?:pat|ptt|dt|rt)-[\\w-]{16,}",
+      "flags": ""
+    },
+    {
+      "pattern": "(?<![A-Za-z0-9])sk-(?=(?:(?!(?<![A-Za-z0-9])sk-[A-Za-z_-]{16})[\\w-])*?\\d)[\\w-]{16,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bwhsec_[A-Za-z0-9+/]{16,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bxox[a-z]-[\\w-]{10,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bxapp-[\\w-]{10,}",
+      "flags": ""
+    },
+    {
+      "pattern": "hooks\\.slack\\.com\\/(?:services|workflows)\\/\\S+",
+      "flags": ""
+    },
+    {
+      "pattern": "discord(?:app)?\\.com\\/api\\/webhooks\\/\\S+",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bAIza[\\w-]{30,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bGOCSPX-[\\w-]{20,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bya29\\.[\\w-]{20,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bnpm_[A-Za-z0-9]{30,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bpypi-[\\w-]{30,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bhf_[A-Za-z0-9]{30,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bSG\\.[\\w-]{16,}\\.[\\w-]{16,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\b(?:SK|AC)[0-9a-f]{32}\\b",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bdop_v1_[0-9a-f]{32,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bshp(?:at|ca|pa|ss)_[0-9a-fA-F]{20,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bdapi[0-9a-f]{32}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\blin_api_[A-Za-z0-9]{20,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\b\\d{8,10}:AA[\\w-]{30,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\bAGE-SECRET-KEY-1[0-9A-Z]{20,}",
+      "flags": ""
+    },
+    {
+      "pattern": "\\beyJ(?=[\\w-]{8})(?:(?!\\beyJ[\\w-]{8})[\\w-])*?\\.eyJ[\\w-]{8,}",
+      "flags": ""
+    }
+  ],
+  "harmless": {
+    "pattern": "\\bcommits?:?\\s+[\"'\\x60(]?(?:[0-9a-f]{64}|[0-9a-f]{40})(?![A-Za-z0-9+/=_-])|\\brequest(?:[\\s_-]?id)?[\"'\\x60]?\\s*[:=]?\\s*[\"'\\x60(]?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![A-Za-z0-9+/=_-])|\\bSHA(?:256|512):(?:[0-9a-f]{64}|[0-9a-f]{128}|[A-Za-z0-9+/]{43}=?|[A-Za-z0-9+/]{86}(?:==)?)(?![A-Za-z0-9+/=_-])",
+    "flags": "giu"
+  },
+  "then": [
+    {
+      "pattern": "(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\\b)|credentials?|api[\\s_-]?key|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)[\\s_-]?key|contraseña|mot de passe|wachtwoord|senha)[\\w.-]{0,60}[\"'\\x60]?\\s*=\\s*[\"'\\x60]?[^\\s\"'\\x60=]",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\b[A-Z0-9]+(?:_[A-Z0-9]+)*_KEYS?[\"'`]?\\s*=\\s*[\"'`]?[^\\s\"'`=]",
+      "flags": "u"
+    },
+    {
+      "pattern": "(?<![A-Za-z])key[\"'\\x60]?\\s*=\\s*[\"'\\x60]?(?=(?:(?!(?<![A-Za-z])key=[^\\s\\d&\"'\\x60]{8})[^\\s&\"'\\x60])*?\\d)[^\\s&\"'\\x60]{8,}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\\b)|credentials?|api[\\s_-]?key|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)[\\s_-]?key|contraseña|mot de passe|wachtwoord|senha)[\"'\\x60*]*\\s*:\\s*[\"'\\x60][^\\s\"'\\x60]{4,}[\"'\\x60]",
+      "flags": "iu"
+    },
+    {
+      "pattern": "(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\\b)|credentials?|api[\\s_-]?key|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)[\\s_-]?key|contraseña|mot de passe|wachtwoord|senha)[\"'\\x60*]*\\s*(?::|->|→)\\s*(?=(?:(?!(?!contras)(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\\b)|credentials?|apikey|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)key|contraseña|mot de passe|wachtwoord|senha)[\"'\\x60*]*:[A-Za-z.,;:!?'\")*\\x60]{6})\\S)*?[^\\sA-Za-z.,;:!?'\")*\\x60])\\S{6,}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\\b)|credentials?|api[\\s_-]?key|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)[\\s_-]?key|contraseña|mot de passe|wachtwoord|senha)s?[\"'\\x60*]*(?:\\s*\\([^)]{1,40}\\)|\\s+(?:for|of|to|on|at|in|für|von|zu|auf)\\s[^.:!?=]{1,60}?)?\\s*(?::|->|→|\\b(?:is|was|are|were|ist|war|lautet)\\b(?:\\s+(?:now|jetzt))?|(?:\\s(?:is|was|has been))?\\s(?:set|changed|reset)\\sto\\b)\\s*(?=(?:(?!(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\\b)|credentials?|api-?key|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)-?key|contraseña|mot de passe|wachtwoord|senha)s?[\"'\\x60*]*(?:\\([^)\\s\\d&$%^+=~_]{1,40}\\))?(?::|->|→|\\b(?:is|was|are|were|ist|war|lautet)\\b)(?!(?:\\d{1,3}-\\p{L}+(?:[-'’/]\\p{L}+)*|\\p{L}{1,4}-\\d+|(?:argon2(?:id|i|d)?|pbkdf2|sha-?\\d{1,3}(?:-\\d{3})?|blake\\d[bs]?|ed25519|aes-?\\d{3}(?:-[a-z]{3})?|(?:hs|rs|es|ps)\\d{3})|(?:(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|cmd|command|meta|super|win|fn)\\+){1,4}(?:\\p{L}|\\d|f\\d{1,2}|enter|return|tab|esc|space|del|delete|backspace|home|end|up|down|left|right)|\\d{1,3}(?:[.,]\\d{3})+|\\d{4}-\\d\\d-\\d\\d)[.,;:!?)\"'*\\x60]*(?:\\s|$))\\S{6})\\S)*?[\\d&$%^+=~_])(?!(?:\\p{L}+(?:[-'’/]\\p{L}+)*[.,;:!?)\"'*\\x60]*(?:\\s|$)|(?:\\d{1,3}-\\p{L}+(?:[-'’/]\\p{L}+)*|\\p{L}{1,4}-\\d+|(?:argon2(?:id|i|d)?|pbkdf2|sha-?\\d{1,3}(?:-\\d{3})?|blake\\d[bs]?|ed25519|aes-?\\d{3}(?:-[a-z]{3})?|(?:hs|rs|es|ps)\\d{3})|(?:(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|cmd|command|meta|super|win|fn)\\+){1,4}(?:\\p{L}|\\d|f\\d{1,2}|enter|return|tab|esc|space|del|delete|backspace|home|end|up|down|left|right)|\\d{1,3}(?:[.,]\\d{3})+|\\d{4}-\\d\\d-\\d\\d)[.,;:!?)\"'*\\x60]*(?:\\s|$)))\\S{6,}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\\b)|credentials?|api[\\s_-]?key|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)[\\s_-]?key|contraseña|mot de passe|wachtwoord|senha)[\"'\\x60]?\\s+[\"'\\x60]?(?!\\d{4}-\\d\\d-\\d\\d)(?=\\S*\\d)(?=\\S*(?:\\d\\p{L}{1,20}\\d|[\\p{L}\\d][&$%^!][\\p{L}\\d]))\\S{6,100}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "(?<!\\S)(?!\\d{4}-\\d\\d-\\d\\d)(?=\\S*\\d)(?=\\S*(?:\\d\\p{L}{1,20}\\d|[\\p{L}\\d][&$%^!][\\p{L}\\d]))\\S{6,100}\\s+(?:as|is)\\s+(?:(?:the|a|my|our|your|its|new)\\s+){0,2}(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\\b)|credentials?|api[\\s_-]?key|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)[\\s_-]?key|contraseña|mot de passe|wachtwoord|senha)",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\b(?:login|user(?:name)?)\\s*[:=]\\s*(?:\\S{1,60}(?:\\s+\\/\\s*|\\/\\s+)|\\S(?:(?!\\/(?!\\d{4}-\\d\\d-\\d\\d)\\S{6})\\S){0,59}\\/)(?!\\d{4}-\\d\\d-\\d\\d)(?=(?:(?!\\b(?:login|user(?:name)?)[:=](?:(?!(?:\\d\\p{L}{1,20}\\d|\\d[&$%^!][\\p{L}\\d]|[\\p{L}\\d][&$%^!]\\d|[\\p{L}\\d][&$%^!][\\p{L}\\d](?:(?![\\p{L}\\d][&$%^!][\\p{L}\\d])[^\\s\\d])*?\\d|\\d(?:(?![\\p{L}\\d][&$%^!][\\p{L}\\d])[^\\s\\d])*?[\\p{L}\\d][&$%^!][\\p{L}\\d]))\\S){1,60}?\\/(?!\\d{4}-\\d\\d-\\d\\d)\\S{6})\\S)*?(?:\\d\\p{L}{1,20}\\d|\\d[&$%^!][\\p{L}\\d]|[\\p{L}\\d][&$%^!]\\d|[\\p{L}\\d][&$%^!][\\p{L}\\d](?:(?![\\p{L}\\d][&$%^!][\\p{L}\\d])[^\\s\\d])*?\\d|\\d(?:(?![\\p{L}\\d][&$%^!][\\p{L}\\d])[^\\s\\d])*?[\\p{L}\\d][&$%^!][\\p{L}\\d]))\\S{6,100}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "(?:\\b|_)(?:pass|pw)[\"'\\x60]?\\s*[:=]\\s*(?=(?:(?!(?:\\b|_)(?:pass|pw)[\"'\\x60]?[:=](?!(?:(?:argon2(?:id|i|d)?|pbkdf2|sha-?\\d{1,3}(?:-\\d{3})?|blake\\d[bs]?|ed25519|aes-?\\d{3}(?:-[a-z]{3})?|(?:hs|rs|es|ps)\\d{3})|(?:(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|cmd|command|meta|super|win|fn)\\+){1,4}(?:\\p{L}|\\d|f\\d{1,2}|enter|return|tab|esc|space|del|delete|backspace|home|end|up|down|left|right))[.,;:!?)\"'*\\x60]*(?:\\s|$))\\S{6})\\S)*?(?:\\p{L}\\d|\\d\\p{L}))(?!(?:\\p{L}+(?:[-'’/]\\p{L}+)*[.,;:!?)\"'*\\x60]*(?:\\s|$)|(?:\\d{1,3}-\\p{L}+(?:[-'’/]\\p{L}+)*|\\p{L}{1,4}-\\d+|(?:argon2(?:id|i|d)?|pbkdf2|sha-?\\d{1,3}(?:-\\d{3})?|blake\\d[bs]?|ed25519|aes-?\\d{3}(?:-[a-z]{3})?|(?:hs|rs|es|ps)\\d{3})|(?:(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|cmd|command|meta|super|win|fn)\\+){1,4}(?:\\p{L}|\\d|f\\d{1,2}|enter|return|tab|esc|space|del|delete|backspace|home|end|up|down|left|right)|\\d{1,3}(?:[.,]\\d{3})+|\\d{4}-\\d\\d-\\d\\d)[.,;:!?)\"'*\\x60]*(?:\\s|$)))\\S{6,}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\bPIN\\s*(?::|=|\\bis\\b)\\s*\\d{4,8}(?![^\\s\\d]*\\d)",
+      "flags": "u"
+    },
+    {
+      "pattern": "(?<!\\S)--?(?:pass(?:word)?|token|secret|api-key)\\s+(?=\\S*\\d)\\S{6,}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\bcurl\\b.{0,200}?\\s(?:-u|--user)\\s*[^\\s:]{1,60}:\\S+",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\bmysql(?:dump)?\\b.{0,200}?\\s-p(?=\\S*\\d)\\S{6,}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\bbearer\\s+(?:(?=\\S*\\d)\\S{8,}|\\S{20,})",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\bauthorization[\"']?\\s*[:=]\\s*[\"']?(?:basic|token|bearer|digest)\\s+\\S{6,}",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\b[a-z][a-z0-9+.-]{0,20}:\\/\\/[^\\s/@:]*:(?!\\d{1,5}\\/)[^\\s@]{1,200}@",
+      "flags": "iu"
+    },
+    {
+      "pattern": "\\b[a-z][a-z0-9+.-]{0,20}:\\/\\/(?=[^\\s/@]*\\d)[^\\s/@]{16,}@",
+      "flags": "iu"
+    },
+    {
+      "pattern": "[?&](?:sig|signature|code|auth|session)=[^\\s&]{12,}",
+      "flags": "iu"
+    }
+  ],
+  "long": {
+    "piece": {
+      "pattern": "[A-Za-z0-9+/=_.~-]{20,}",
+      "flags": "gu"
+    },
+    "word": {
+      "pattern": "key|token|secret|passw|passphrase|pwd|credential|kennwort|schlüssel|bearer",
+      "flags": "iu"
+    },
+    "before": 60,
+    "after": 25
+  }
+}

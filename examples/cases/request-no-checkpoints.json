@@ -1,0 +1,14 @@
+{
+  "what": "Without a list of checkpoints.",
+  "rule": "| `checkpoints` | What the server lacks",
+  "push": {
+    "whose": "shared",
+    "line": "<line>",
+    "from": null,
+    "to": "6695808ac83ab9f406e6afe91b5545e1990cc824"
+  },
+  "answer": {
+    "status": 422,
+    "code": "bad-push"
+  }
+}

@@ -1,7 +1,7 @@
 export { CheckpointError, type ErrorCode } from './errors.ts';
 export { FORMAT } from './form/types.ts';
 /** The version of this program, as in package.json. */
-export const VERSION = '0.1.5';
+export const VERSION = '0.1.6';
 export { countWords } from './form/check.ts';
 export { shown } from './form/shown.ts';
 export type * from './form/types.ts';
@@ -33,6 +33,10 @@ export { addRemote, remotes, removeRemote, type Remote } from './remote/servers.
 export type { Whose } from './remote/ends.ts';
 export type { Limits, News } from './remote/ask.ts';
 export { tooLargeToPush, type TooLarge } from './remote/size.ts';
-export { push, type Before, type Pushed, type PushOptions } from './remote/push.ts';
+export { push, NotRemembered, type Before, type Pushed, type PushOptions } from './remote/push.ts';
 export { fetchFrom, type Fetched, type FetchedLine, type FetchOptions } from './remote/fetch.ts';
 export { pull, type Pulled, type PullOptions } from './remote/pull.ts';
+// For a server: what it looks at before it lets something in.
+export { branchFault } from './form/check.ts';
+export { makeLook, type LookAtSent, type Looked } from './remote/sent.ts';
+export { PUSH_BYTES, PUSH_MOST, type PushAnswer, type PushRequest, type Sent } from './remote/wire.ts';

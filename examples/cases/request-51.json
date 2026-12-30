@@ -1,0 +1,475 @@
+{
+  "what": "One more than a push may have.",
+  "rule": "at most 50 checkpoints",
+  "push": {
+    "whose": "shared",
+    "line": "<line>",
+    "from": null,
+    "to": "13e4b88f845c35101ce607817c5d2b2991a18a5a",
+    "checkpoints": [
+      {
+        "id": "e56fbfb017631ed3f1712e9a03bb49ced6df44b9",
+        "commit": "tree 8a17e807738ae257fa2c4653e2bd3e7f75f52e37\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 0\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 0\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "344cae37bf5dfe7b0d40fb69f369456177755bc1",
+        "commit": "tree 42334d7aaaba5bb2e54d4515fc5111064e3da262\nparent e56fbfb017631ed3f1712e9a03bb49ced6df44b9\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 1\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 1\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"e56fbfb017631ed3f1712e9a03bb49ced6df44b9\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "e2870cb78018b44df693189e55b9cfac2a804f06",
+        "commit": "tree 10b7d932757dba255ade269cb99a64b2926ee9d7\nparent 344cae37bf5dfe7b0d40fb69f369456177755bc1\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 2\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 2\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"344cae37bf5dfe7b0d40fb69f369456177755bc1\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "047131007fd71da2d86d0bddf0e8364dd06abc64",
+        "commit": "tree 8b1a442751018b6966043192425b807236807ea5\nparent e2870cb78018b44df693189e55b9cfac2a804f06\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 3\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 3\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"e2870cb78018b44df693189e55b9cfac2a804f06\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "7a5f03ba91592bc7c95f5a49ea3288614f1a9a3d",
+        "commit": "tree 97a6d024bf35b26bd8a1a365f86933354d4a72e4\nparent 047131007fd71da2d86d0bddf0e8364dd06abc64\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 4\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 4\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"047131007fd71da2d86d0bddf0e8364dd06abc64\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "1164a3629c0a619a2ede6340d1702aa598cbcd34",
+        "commit": "tree 99b8b703262f7b081b6128debff6fd746ec527b5\nparent 7a5f03ba91592bc7c95f5a49ea3288614f1a9a3d\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 5\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 5\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"7a5f03ba91592bc7c95f5a49ea3288614f1a9a3d\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "1fd95d9aef7c8d3f475fb2103799c158e0b7d7c1",
+        "commit": "tree 84f62b1e9f0516fe7e42c813f239e3dc5209be48\nparent 1164a3629c0a619a2ede6340d1702aa598cbcd34\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 6\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 6\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"1164a3629c0a619a2ede6340d1702aa598cbcd34\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "564ab9b686b7b3314a168b562d32e068061e1a57",
+        "commit": "tree e832b9151d00413532194205d60b31ca55660e44\nparent 1fd95d9aef7c8d3f475fb2103799c158e0b7d7c1\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 7\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 7\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"1fd95d9aef7c8d3f475fb2103799c158e0b7d7c1\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "be0422aaf1b435855d86bbf696ffc29a60c4bb37",
+        "commit": "tree aebcb03a1706ae9a9bcc60743ea666134aa7bdb3\nparent 564ab9b686b7b3314a168b562d32e068061e1a57\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 8\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 8\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"564ab9b686b7b3314a168b562d32e068061e1a57\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "7b31c7a5f58e4bb085b9ad4ff4981b8afde37b37",
+        "commit": "tree 5f5e0653ed936edd32b01b096d493ed4bd11227d\nparent be0422aaf1b435855d86bbf696ffc29a60c4bb37\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 9\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 9\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"be0422aaf1b435855d86bbf696ffc29a60c4bb37\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "739c33df8f2e8bb4cbbc252710b6efa14ea374b6",
+        "commit": "tree f965ec39010ddbfd1e48e5e3f9510bb7d3c09e05\nparent 7b31c7a5f58e4bb085b9ad4ff4981b8afde37b37\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 10\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 10\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"7b31c7a5f58e4bb085b9ad4ff4981b8afde37b37\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "615f0e9a22aadece47e085cc011f63d3cc49245a",
+        "commit": "tree 40df258c11681932ac5edbac70cbe5e5d7242f6e\nparent 739c33df8f2e8bb4cbbc252710b6efa14ea374b6\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 11\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 11\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"739c33df8f2e8bb4cbbc252710b6efa14ea374b6\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "66601fbe2153c164d671b7da7541cd8cdd249cad",
+        "commit": "tree ae369e3b82a951895ccd941cd15aa2962c0969ad\nparent 615f0e9a22aadece47e085cc011f63d3cc49245a\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 12\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 12\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"615f0e9a22aadece47e085cc011f63d3cc49245a\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "eb1c01abd507695171331db7bb5d2f1422c87c03",
+        "commit": "tree abc844623820f617adf8aad629938bdc052f8d02\nparent 66601fbe2153c164d671b7da7541cd8cdd249cad\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 13\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 13\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"66601fbe2153c164d671b7da7541cd8cdd249cad\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "dcbd0a2769bb2cb43da421fb893d0448e77cff33",
+        "commit": "tree d15a3211aea5b74e48cd150a2115c8861682d07f\nparent eb1c01abd507695171331db7bb5d2f1422c87c03\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 14\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 14\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"eb1c01abd507695171331db7bb5d2f1422c87c03\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "e335d9fd2aa070cbd1bd1d4ef4d72e4e9ba4677f",
+        "commit": "tree e54599e03cd7a56789b5f81a2443920be6a0bc72\nparent dcbd0a2769bb2cb43da421fb893d0448e77cff33\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 15\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 15\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"dcbd0a2769bb2cb43da421fb893d0448e77cff33\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "91c02ef41035ba0473b993169f528846283100a5",
+        "commit": "tree dda2755564c231215ca4dc206dd6927cbb100ed9\nparent e335d9fd2aa070cbd1bd1d4ef4d72e4e9ba4677f\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 16\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 16\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"e335d9fd2aa070cbd1bd1d4ef4d72e4e9ba4677f\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "3d808d1b125b084585e89bff74cf8bcb69960185",
+        "commit": "tree 71ed599e5558664f8ad20f1dfc95249e1f262332\nparent 91c02ef41035ba0473b993169f528846283100a5\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 17\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 17\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"91c02ef41035ba0473b993169f528846283100a5\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "a2782427967aae49c5af3575df05963f7ec961b2",
+        "commit": "tree ab46bdf94b664e7ea3875eb1f790b1df8d2f9ff9\nparent 3d808d1b125b084585e89bff74cf8bcb69960185\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 18\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 18\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"3d808d1b125b084585e89bff74cf8bcb69960185\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "771c4cf6480f2d58e68f0235d35dacce8631a560",
+        "commit": "tree f74390649abe519d5674e7d27b2a5821e377aba6\nparent a2782427967aae49c5af3575df05963f7ec961b2\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 19\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 19\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"a2782427967aae49c5af3575df05963f7ec961b2\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "9c77fe302e9e711c202e7728dccae6a8a656ea45",
+        "commit": "tree 0b05d320f6b1b8a15ca8c0164e77847181512924\nparent 771c4cf6480f2d58e68f0235d35dacce8631a560\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 20\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 20\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"771c4cf6480f2d58e68f0235d35dacce8631a560\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "0769ecb6379b85a48d4ec16e3939fc53bb73bf0d",
+        "commit": "tree 0df966c4c39f72418e5978f9986f15da28eb9bc2\nparent 9c77fe302e9e711c202e7728dccae6a8a656ea45\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 21\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 21\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"9c77fe302e9e711c202e7728dccae6a8a656ea45\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "e5c3ba29547f58e92c5873420153ab08f9c38f07",
+        "commit": "tree 301abfb209ef12f208ab7c142982b94a36a9ff1f\nparent 0769ecb6379b85a48d4ec16e3939fc53bb73bf0d\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 22\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 22\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"0769ecb6379b85a48d4ec16e3939fc53bb73bf0d\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "ab285c66fddc350b3f7e6c04f8af677f42c36c6e",
+        "commit": "tree 5f7939076f0a9ee2308d145f9e5b48d732f6ca7c\nparent e5c3ba29547f58e92c5873420153ab08f9c38f07\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 23\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 23\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"e5c3ba29547f58e92c5873420153ab08f9c38f07\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "fb640d8239de5a5cef9b8df8404b21ec64a4703b",
+        "commit": "tree 1607add430caab268a8c420f13859dae05eafd35\nparent ab285c66fddc350b3f7e6c04f8af677f42c36c6e\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 24\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 24\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"ab285c66fddc350b3f7e6c04f8af677f42c36c6e\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "ba84b3c9555614079027e1cd64b2dc55766f2d6d",
+        "commit": "tree 2035747ed1d772132737f4bdc50d4c1a574488c5\nparent fb640d8239de5a5cef9b8df8404b21ec64a4703b\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 25\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 25\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"fb640d8239de5a5cef9b8df8404b21ec64a4703b\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "b6c63b1981b83cdecc3d5d5bbe801443f6bcbc3d",
+        "commit": "tree aa96502a7c3fb2028c5e8f028a06a835da178122\nparent ba84b3c9555614079027e1cd64b2dc55766f2d6d\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 26\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 26\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"ba84b3c9555614079027e1cd64b2dc55766f2d6d\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "c73df34375ad63feb90b90832c14159630b18573",
+        "commit": "tree 0292d2a00422bafa21c303e759aa42c2ed993c62\nparent b6c63b1981b83cdecc3d5d5bbe801443f6bcbc3d\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 27\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 27\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"b6c63b1981b83cdecc3d5d5bbe801443f6bcbc3d\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "7b36b803485abc34b18357e5889bb61de3c3fb1d",
+        "commit": "tree 12e6b4356db4cfcec4e9e7e228240807dc58c552\nparent c73df34375ad63feb90b90832c14159630b18573\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 28\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 28\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"c73df34375ad63feb90b90832c14159630b18573\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "456c4168000eeafc43cf452fe97e22c49618b72c",
+        "commit": "tree fd9d5f38b62f864c1370f7c0ef2190330c85f2b4\nparent 7b36b803485abc34b18357e5889bb61de3c3fb1d\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 29\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 29\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"7b36b803485abc34b18357e5889bb61de3c3fb1d\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "345aaa8c5f68251104426ae5e8e7d79bab62acb1",
+        "commit": "tree 83cf48d8fb992ef293e5ff05a49e5e9d95e519ad\nparent 456c4168000eeafc43cf452fe97e22c49618b72c\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 30\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 30\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"456c4168000eeafc43cf452fe97e22c49618b72c\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "37d4c5ad1457d978cc8bb48b9369346b0d1b992b",
+        "commit": "tree b33fce95036178e45747720cbdcd63f3fb52aa72\nparent 345aaa8c5f68251104426ae5e8e7d79bab62acb1\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 31\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 31\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"345aaa8c5f68251104426ae5e8e7d79bab62acb1\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "6bc44ae2d8d0732bafc83a443335cbe4c9d553c8",
+        "commit": "tree 68a6548c01757f26cc6ceaec8f4a5c2e4c526413\nparent 37d4c5ad1457d978cc8bb48b9369346b0d1b992b\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 32\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 32\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"37d4c5ad1457d978cc8bb48b9369346b0d1b992b\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "356aece06df3c2f79013150ede09fedb6bb3d612",
+        "commit": "tree 3a632201357717cc1447efca6eedd02a6241d8cc\nparent 6bc44ae2d8d0732bafc83a443335cbe4c9d553c8\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 33\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 33\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"6bc44ae2d8d0732bafc83a443335cbe4c9d553c8\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "cad8dfcdf05ba7f9e43c37fdb272d72a4251c577",
+        "commit": "tree a24738e75aa93dac60ed34201cb9d1c4494ad511\nparent 356aece06df3c2f79013150ede09fedb6bb3d612\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 34\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 34\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"356aece06df3c2f79013150ede09fedb6bb3d612\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "da56677392e4340d3171f6ac0658083c2bdfd2a6",
+        "commit": "tree 343f053ba7cd889515e8bed6fbc924c0465898a2\nparent cad8dfcdf05ba7f9e43c37fdb272d72a4251c577\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 35\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 35\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"cad8dfcdf05ba7f9e43c37fdb272d72a4251c577\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "cd2442243dd0e24c17abe9750abf2372e2868ea7",
+        "commit": "tree 7586c32592e53ce4a407d7a31969dd275890589b\nparent da56677392e4340d3171f6ac0658083c2bdfd2a6\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 36\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 36\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"da56677392e4340d3171f6ac0658083c2bdfd2a6\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "4ed38117b8e51f617f69f752f883a5309015d020",
+        "commit": "tree b9c336e8dc1ada80e516367812c2641b15c0e316\nparent cd2442243dd0e24c17abe9750abf2372e2868ea7\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 37\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 37\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"cd2442243dd0e24c17abe9750abf2372e2868ea7\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "4d2fa2908b0e3fd7007b2bbc2c15a0016d298b0e",
+        "commit": "tree 197180d487ac870b532625caf0f1611c53c06efa\nparent 4ed38117b8e51f617f69f752f883a5309015d020\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 38\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 38\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"4ed38117b8e51f617f69f752f883a5309015d020\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "7db082e60fe4b8b22a61309a296a653ec37348e8",
+        "commit": "tree faa96f12710d958d1fbb930343fd132a6d99e444\nparent 4d2fa2908b0e3fd7007b2bbc2c15a0016d298b0e\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 39\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 39\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"4d2fa2908b0e3fd7007b2bbc2c15a0016d298b0e\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "3820b1926ba2a38351487723cf0330d028489679",
+        "commit": "tree 7e0692ec83279c068cb94697f0d8271b935d407c\nparent 7db082e60fe4b8b22a61309a296a653ec37348e8\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 40\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 40\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"7db082e60fe4b8b22a61309a296a653ec37348e8\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "60c5b85fb11e0de73105a2675632b393aa64d968",
+        "commit": "tree 656d7ef199f7ffd8c13454c51d858ccd81278a98\nparent 3820b1926ba2a38351487723cf0330d028489679\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 41\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 41\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"3820b1926ba2a38351487723cf0330d028489679\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "cc395b1ac9fad5b58cbef6fa97d8e8370caa4cc6",
+        "commit": "tree 8cb5610efff84422ad5fec67e7575d83dae36cbf\nparent 60c5b85fb11e0de73105a2675632b393aa64d968\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 42\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 42\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"60c5b85fb11e0de73105a2675632b393aa64d968\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "94f5bd13095901e67581c0179ab729eba7cc5d16",
+        "commit": "tree b5de751024b61613952301d2145d0111cc3cd0fc\nparent cc395b1ac9fad5b58cbef6fa97d8e8370caa4cc6\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 43\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 43\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"cc395b1ac9fad5b58cbef6fa97d8e8370caa4cc6\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "b973513f3c9e86946bf1bf7775040be4f7bc3c09",
+        "commit": "tree 91c0ea17a813595a91e58c153a8fdae63e5071a7\nparent 94f5bd13095901e67581c0179ab729eba7cc5d16\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 44\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 44\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"94f5bd13095901e67581c0179ab729eba7cc5d16\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "896120ff929a5a71b22012b1aafda7e35a8d5623",
+        "commit": "tree 3292bcac7f25934e18c09153efc2eb43c37c3657\nparent b973513f3c9e86946bf1bf7775040be4f7bc3c09\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 45\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 45\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"b973513f3c9e86946bf1bf7775040be4f7bc3c09\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "9db945c544bb7d99ad425fd524dae41f416d1bc3",
+        "commit": "tree 733e23d700378ff1c692dea948b85108720b2588\nparent 896120ff929a5a71b22012b1aafda7e35a8d5623\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 46\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 46\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"896120ff929a5a71b22012b1aafda7e35a8d5623\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "c341b04af5658ade566b9bc9c9b2d77e073d89e9",
+        "commit": "tree b0edd8cbddbbada5a876c67979222ab8d07d144f\nparent 9db945c544bb7d99ad425fd524dae41f416d1bc3\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 47\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 47\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"9db945c544bb7d99ad425fd524dae41f416d1bc3\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "665bdf68021af7d86f00f0c77f9e2e4394088f1c",
+        "commit": "tree 0090b0e2a7cf35cab6af214930ae085308a894fa\nparent c341b04af5658ade566b9bc9c9b2d77e073d89e9\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 48\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 48\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"c341b04af5658ade566b9bc9c9b2d77e073d89e9\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "b546d36e56f272e3399f2ad28f9f9eb1d55fc3fc",
+        "commit": "tree c71c2f5ed2632b633607eb923a5698b81dac53df\nparent 665bdf68021af7d86f00f0c77f9e2e4394088f1c\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 49\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 49\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"665bdf68021af7d86f00f0c77f9e2e4394088f1c\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      },
+      {
+        "id": "13e4b88f845c35101ce607817c5d2b2991a18a5a",
+        "commit": "tree 4796bfb07715ac79ac6ff05a43e5e0d347a6bb2b\nparent b546d36e56f272e3399f2ad28f9f9eb1d55fc3fc\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nSmall 50\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 0 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Small 50\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"b546d36e56f272e3399f2ad28f9f9eb1d55fc3fc\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "",
+          "state.md": ""
+        }
+      }
+    ]
+  },
+  "answer": {
+    "status": 413,
+    "code": "too-many"
+  }
+}

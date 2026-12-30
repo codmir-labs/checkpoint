@@ -39,6 +39,15 @@ export function fault(name: string, value: unknown, where: string): string | nul
   return check(schema, value, where);
 }
 
+/**
+ * The same for what is in a store already. Until version 0.1.5 a number could be larger than the form allows, and what
+ * was written then stays readable: only what is new is refused for it.
+ */
+export function storedFault(look: (value: unknown) => string | null, value: unknown): string | null {
+  const small = (_: string, part: unknown): unknown => (typeof part === 'number' ? Math.min(part, Number.MAX_SAFE_INTEGER) : part);
+  return look(value) && look(JSON.parse(JSON.stringify(value), small));
+}
+
 function check(schema: Schema, value: unknown, where: string): string | null {
   for (const [word, rule] of Object.entries(schema)) {
     if (notes.has(word) || word === 'then') continue;
@@ -72,6 +81,8 @@ function checkWord(word: string, rule: never, value: unknown, where: string, sch
       return text !== null && [...text].length > (rule as number) ? `${where} is longer than ${rule as number} letters.` : null;
     case 'minimum':
       return typeof value === 'number' && value < (rule as number) ? `${where} must be at least ${rule as number}.` : null;
+    case 'maximum':
+      return typeof value === 'number' && value > (rule as number) ? `${where} must be at most ${rule as number}.` : null;
     case 'maxItems':
       return list && list.length > (rule as number) ? `${where} has more than ${rule as number} entries.` : null;
     case 'uniqueItems':

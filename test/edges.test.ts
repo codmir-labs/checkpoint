@@ -103,14 +103,14 @@ test('a cursor of a server has at most a thousand letters', async () => {
   const { store: writer } = await longStore(server, 3);
   await push(writer, quick);
   server.rowsMost = 2;
-  for (const [length, works] of [[1000, true], [1001, false]] as const) {
+  for (const [cursor, works] of [['ä'.repeat(1000), true], ['𐐷'.repeat(1000), true], ['ä'.repeat(1001), false], ['a\ud800', false]] as const) {
     const store = await storeAt(server);
     server.trouble = ({ path }) => {
       if (path.includes('older=')) {
-        assert.equal(new URL(path, 'http://here/').searchParams.get('older')?.length, 1000);
+        assert.equal(new URL(path, 'http://here/').searchParams.get('older'), cursor);
         return { do: 'change', body: () => list('1') };
       }
-      return path.startsWith('?') ? { do: 'change', body: (body) => ({ ...body, older: 'ä'.repeat(length) }) } : null;
+      return path.startsWith('?') ? { do: 'change', body: (body) => ({ ...body, older: cursor }) } : null;
     };
     const list = (older: string): unknown => {
       const all = [...server.place('own', key).all.values()].slice(0, Number(older));
@@ -177,13 +177,14 @@ test('a push looks again when the server is further than what it sent', async ()
   assert.equal((await pull(store, quick)).new_here, 1);
 });
 
-test('a list in a circle is found out before anything is asked for', async () => {
+test('a list in a circle keeps its line away, and nothing of that is asked for', async () => {
   const server = await smallServer(key);
   const { store: writer } = await longStore(server, 3);
   await push(writer, quick);
   const store = await storeAt(server);
   server.trouble = ({ path }) => (path.startsWith('?') ? { do: 'change', body: (list) => ({ ...list, rows: list.rows.map((row: object, n: number) => ({ ...row, parents: [list.rows[(n + 1) % 3].id] })) }) } : null);
-  assert.equal((await refusal(fetchFrom(store, quick))).message, 'The server "home" gives a list that goes in a circle. Nothing more was stored, and no line was moved.');
+  const [line] = (await fetchFrom(store, quick)).lines;
+  assert.deepEqual([line!.state, line!.problem], ['refused', 'By the list it comes before itself.']);
   assert.equal(server.seen.some(({ path }) => path.includes('/files')), false);
 });
 

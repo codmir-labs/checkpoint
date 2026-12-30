@@ -345,9 +345,15 @@ const commands: Record<string, Command> = {
     async run([remote], flags) {
       // With --json the sentence goes beside the data, because it is a must before anything leaves.
       const tell = (about: checkpoint.Before): void => (flags.json ? note : out)(told.writeBefore(about));
-      const pushed = await checkpoint.push(store(flags), { ...given('remote', remote), ...given('branch', flags.branch), shared: flags.shared ?? false, dryRun: flags['dry-run'] ?? false, tell, ...during(flags) });
+      let complaint: checkpoint.NotRemembered | undefined;
+      const pushed = await checkpoint.push(store(flags), { ...given('remote', remote), ...given('branch', flags.branch), shared: flags.shared ?? false, dryRun: flags['dry-run'] ?? false, tell, ...during(flags) }).catch((error: unknown) => {
+        if (!(error instanceof checkpoint.NotRemembered)) throw error;
+        complaint = error;
+        return error.pushed;
+      });
       if (flags.json) json(pushed);
       else (pushed.result === 'behind' ? note : out)(told.writePushed(pushed));
+      if (complaint) throw complaint;
       return pushed.result === 'behind' ? 1 : 0;
     },
   },

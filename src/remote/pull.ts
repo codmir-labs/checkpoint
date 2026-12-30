@@ -40,7 +40,7 @@ async function fetchAndMove(store: Store, options: PullOptions): Promise<Pulled>
     const say = (result: Pulled['result'], newHere = 0, onlyHere = 0, checkpoint = tip): Pulled => ({ result, branch, checkpoint, new_here: newHere, only_here: onlyHere, other, fetched });
     if (!line) return say('no such line');
     if (line.state === 'incomplete' || line.state === 'refused') return say(line.state);
-    const { end } = line;
+    const end = line.end!;
     if (tip === end) return say('nothing new');
     const [newHere, onlyHere] = [await count(store, end, tip), tip === null ? 0 : await count(store, tip, end)];
     if (tip !== null && (await comesAfter(store, tip, end))) return say('ahead', 0, onlyHere);

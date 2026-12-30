@@ -48,10 +48,37 @@ const settings = [
   'core.quotePath=true',
 ].flatMap((setting) => ['-c', setting]);
 
+/** The oldest git that knows all that is used here: `init --ref-format`, and to fetch nothing that a store lacks. */
+const OLDEST = [2, 45] as const;
+const looked = new Map<string | undefined, Promise<void>>();
+
+/** Asks git for its version, once for each PATH. An old one would fail somewhere later, with words that help nobody. */
+export function checkGit(): Promise<void> {
+  const path = process.env['PATH'];
+  let look = looked.get(path);
+  if (!look) {
+    look = start(undefined, ['--version'], '', {}).then(({ out }) => {
+      const [, version, major, minor] = /^git version ((\d+)\.(\d+)[\w.]*)/.exec(out.toString('utf8')) ?? [];
+      // One that does not say its version is asked for its work.
+      if (version === undefined || Number(major) > OLDEST[0] || (Number(major) === OLDEST[0] && Number(minor) >= OLDEST[1])) return;
+      throw new CheckpointError('GIT', `Checkpoint needs git ${OLDEST.join('.')} or newer, and git ${version} is here.`);
+    });
+    looked.set(path, look);
+    // Somebody can install a newer one while a program runs.
+    look.catch(() => looked.delete(path));
+  }
+  return look;
+}
+
 /** Runs git with a list of arguments, never through a shell. */
-export function tryGit(dir: string, args: string[], input?: string | Buffer, env: Record<string, string> = {}): Promise<Result> {
+export async function tryGit(dir: string, args: string[], input?: string | Buffer, env: Record<string, string> = {}): Promise<Result> {
+  await checkGit();
+  return start(dir, [...settings, ...args], input, env);
+}
+
+function start(dir: string | undefined, args: string[], input: string | Buffer | undefined, env: Record<string, string>): Promise<Result> {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', [...settings, ...args], { cwd: dir, env: cleanEnv(dir, env), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn('git', args, { cwd: dir, env: cleanEnv(dir ?? devNull, env), stdio: ['pipe', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
@@ -72,4 +99,10 @@ export async function git(dir: string, args: string[], input?: string | Buffer, 
 
 export async function gitText(dir: string, args: string[], input?: string | Buffer, env?: Record<string, string>): Promise<string> {
   return (await git(dir, args, input, env)).toString('utf8').trim();
+}
+
+/** The rows of `git log -z` with `%x00` between the fields. Every other letter can stand in a message, also one that seems to end it. */
+export function readRows(out: Buffer, fields: number): string[][] {
+  const all = out.toString('utf8').split('\0');
+  return Array.from({ length: Math.floor(all.length / fields) }, (_, row) => all.slice(row * fields, (row + 1) * fields));
 }

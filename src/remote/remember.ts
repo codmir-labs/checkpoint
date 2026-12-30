@@ -21,6 +21,8 @@ export interface Remembered {
   before: Map<string, string>;
   /** What it remembers now. */
   now: Map<string, string>;
+  /** Lines whose name the disk does not take, or where something else stands. */
+  unheld: Set<string>;
 }
 
 /**
@@ -40,7 +42,7 @@ export async function remember(store: Store, door: Door, remote: Remote, whose: 
     return known.get(name)!;
   };
   const changed = said.filter(({ line, end }) => before.get(line) !== end);
-  if (changed.length === 0) return { before, now: before };
+  if (changed.length === 0) return { before, now: before, unheld: new Set() };
 
   const odd = new Set<string>();
   for (const { line, end } of changed) if (before.has(line) && !(await builds(end, before.get(line)!))) odd.add(line);
@@ -63,13 +65,14 @@ export async function remember(store: Store, door: Door, remote: Remote, whose: 
     }
     still();
     addMissing(store, events);
+    const unheld = new Set<string>();
     for (const { line, end } of moves) {
       still();
-      writeEnd(store, { remote: remote.name, whose, line }, end);
-      now.set(line, end);
+      if (writeEnd(store, { remote: remote.name, whose, line }, end)) now.set(line, end);
+      else unheld.add(line);
     }
     clearOld(store);
-    return { before, now };
+    return { before, now, unheld };
   });
 }
 

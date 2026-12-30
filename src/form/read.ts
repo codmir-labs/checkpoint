@@ -1,5 +1,6 @@
 import { CheckpointError } from '../errors.ts';
-import { checkContent, checkFormat, itemFault } from './check.ts';
+import { checkContent, checkFormat, envelopeFault, itemFault } from './check.ts';
+import { storedFault } from './schema.ts';
 import type { Checkpoint, Envelope, Item } from './types.ts';
 
 function parse(text: string, what: string): unknown {
@@ -40,6 +41,6 @@ function parseOrNull(line: string): unknown {
 
 export function readCheckpoint(id: string, files: { envelope: string; state: string; items: string }): Checkpoint {
   const content = { envelope: readEnvelope(files.envelope), state: files.state, items: readItems(files.items) };
-  checkContent(content);
+  checkContent(content, (envelope) => storedFault(envelopeFault, envelope));
   return { id, ...content };
 }

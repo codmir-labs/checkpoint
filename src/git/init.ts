@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, linkSync, mkdirSync, readdirSync, re
 import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
-import { git } from './run.ts';
+import { checkGit, git } from './run.ts';
 import { STORE_FORMAT, type Store } from './store.ts';
 
 /**
@@ -54,6 +54,7 @@ const isStillOurs = (own: string): boolean => existsSync(join(own, 'store.json')
 /** Makes an empty store in a folder that is empty or not there yet. Of several at the same moment one makes it. */
 export async function initStore(path: string): Promise<Store> {
   const dir = resolve(path);
+  await checkGit();
   let last: unknown;
   for (let tries = 0; tries < 100; tries++) {
     const own = join(dir, `init.new.${randomUUID()}`);

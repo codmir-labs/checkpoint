@@ -4,7 +4,7 @@ import { CheckpointError } from './errors.ts';
 import { readEvents } from './events.ts';
 import { loadRules } from './filter/rules.ts';
 import { readMany, type Blob } from './git/objects.ts';
-import { git, tryGit } from './git/run.ts';
+import { git, readRows, tryGit } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { loadReader } from './reader.ts';
 import { recordAge, recordNames, recordText } from './record/files.ts';
@@ -56,7 +56,7 @@ export async function verify(store: Store): Promise<Verified> {
       fail('One of the three files is missing.');
       continue;
     }
-    for (const problem of check(commit, [envelope, list, state], before?.text ?? null)) fail(problem);
+    for (const problem of check(commit, [envelope, list, state], before?.text ?? null)) fail(problem.problem);
   }
   await loadReader(store).catch((error: unknown) => {
     if (!(error instanceof CheckpointError)) throw error;
@@ -96,6 +96,7 @@ function lookAtRecords(store: Store, names: string[], ids: Set<string>): Verifie
     }
     try {
       const text = recordText(store, id);
+      // As strict as for a new one: all else reads a row with a number that is too large, and only here somebody hears of it.
       if (text) readRecord(text);
       return [];
     } catch (error) {
@@ -105,9 +106,6 @@ function lookAtRecords(store: Store, names: string[], ids: Set<string>): Verifie
 }
 
 async function listWithMessages(store: Store): Promise<Commit[]> {
-  const out = await git(store.dir, ['log', '-z', '--branches', '--topo-order', '--reverse', '--encoding=UTF-8', '--format=tformat:%H%x00%P%x00%T%x00%B%x01', '--']);
-  return out.toString('utf8').split('\x01').map((entry) => entry.replace(/^\0/, '')).filter(Boolean).map((entry) => {
-    const [id, parents, tree, message] = entry.split('\0');
-    return { id: id!, parents: parents!.split(' ').filter(Boolean), tree: tree!, message: message! };
-  });
+  const out = await git(store.dir, ['log', '-z', '--branches', '--topo-order', '--reverse', '--encoding=UTF-8', '--format=tformat:%H%x00%P%x00%T%x00%B', '--']);
+  return readRows(out, 4).map(([id, parents, tree, message]) => ({ id: id!, parents: parents!.split(' ').filter(Boolean), tree: tree!, message: message! }));
 }

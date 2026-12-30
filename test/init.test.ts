@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { initStore, openStore, save, verify } from '../src/index.ts';
+import { checkGit } from '../src/git/run.ts';
 import { cli, cliFile, draft, folder, refusal, run, task } from './help.ts';
 
 const NAMES = ['.gitignore', 'HEAD', 'config', 'events.jsonl', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags', 'rules.json', 'store.json'];
@@ -187,6 +188,56 @@ test('a disk that is full at any step leaves nothing that stops the next try', a
   }
 });
 
+test('a git that is too old is named before anything else is done, by every command that needs one', { skip: process.platform === 'win32' }, async () => {
+  const tools = folder();
+  const git = (await run('sh', ['-c', 'command -v git'])).out.trim();
+  const say = (version: string): void => {
+    writeFileSync(join(tools, 'git'), `#!/bin/sh\nif [ "$1" = --version ]; then echo "git version ${version}"; exit; fi\necho "$@" >> "${tools}/calls"\nexec "${git}" "$@"\n`);
+    chmodSync(join(tools, 'git'), 0o755);
+  };
+  const env = { PATH: `${tools}${delimiter}${process.env['PATH']}` };
+  const store = (await initStore(join(folder(), 'store'))).dir;
+  const draft = JSON.stringify({ envelope: { title: 'First', agent: { name: 'builder' } }, state: 'It stands.', items: [] });
+  assert.equal((await cli(['save', '--store', store], { input: draft })).code, 0);
+  // Nothing listens there, so whoever asks the server first says something else.
+  const file = join(tools, 'key');
+  writeFileSync(file, 'made-up', { mode: 0o600 });
+  assert.equal((await cli(['remote', 'add', 'home', 'http://127.0.0.1:9/a', '--key-file', file, '--store', store])).code, 0);
+  mkdirSync(join(store, 'refs/remotes/home/own'), { recursive: true });
+  for (const [version, named] of [['2.43.0', '2.43.0'], ['2.39.3 (Apple Git-146)', '2.39.3'], ['2.44.0.windows.1', '2.44.0.windows.1'], ['1.99.1', '1.99.1']]) {
+    say(version!);
+    const says = { code: 1, out: '', err: `Checkpoint needs git 2.45 or newer, and git ${named} is here.\n` };
+    const place = join(folder(), 'new');
+    assert.deepEqual(await cli(['init', place], { env }), says);
+    assert.equal(existsSync(place), false);
+    for (const command of [['save'], ['log'], ['log', '--graph'], ['graph'], ['show'], ['diff', 'main', 'main'], ['brief'], ['find', 'first'], ['verify'], ['unread'], ['seen'], ['bitrate'], ['branch', 'mail'], ['merge', 'main'], ['events', '--rebuild'], ['push'], ['fetch'], ['pull'], ['remote', 'remove', 'home']]) {
+      assert.deepEqual(await cli([...command, '--store', store], { env, input: draft }), says, command.join(' '));
+    }
+  }
+  assert.equal(existsSync(join(tools, 'calls')), false);
+  // Also before `remote remove` takes the first thing away.
+  assert.equal(existsSync(join(store, 'refs/remotes/home')), true);
+  for (const version of ['2.45.0', '2.100.1', '3.0.0', 'of a kind that nobody knows']) {
+    say(version);
+    assert.equal((await cli(['log', '--store', store], { env })).code, 0, version);
+    assert.equal((await cli(['init', join(folder(), 'store')], { env })).code, 0, version);
+  }
+});
+
+test('a program that goes on finds the git that somebody installed meanwhile', { skip: process.platform === 'win32' }, async () => {
+  const [tools, path] = [folder(), process.env['PATH']];
+  writeFileSync(join(tools, 'git'), '#!/bin/sh\necho "git version 2.30.0"\n');
+  chmodSync(join(tools, 'git'), 0o755);
+  process.env['PATH'] = `${tools}${delimiter}${path}`;
+  try {
+    assert.match((await refusal(checkGit())).message, /git 2\.30\.0 is here/);
+    rmSync(join(tools, 'git'));
+    await checkGit();
+  } finally {
+    process.env['PATH'] = path;
+  }
+});
+
 test('a store that no look has shown is not replaced', async () => {
   const dir = join(folder(), 'store');
   // As on a network drive: another one was faster, and only the server knows.
@@ -198,7 +249,7 @@ test('a git that outlives its init writes nothing into the next store', { skip: 
   const [tools, dir] = [folder(), join(folder(), 'store')];
   const git = (await run('sh', ['-c', 'command -v git'])).out.trim();
   // It waits until the test lets it go, and says when it is through.
-  writeFileSync(join(tools, 'git'), `#!/bin/sh\necho > "${tools}/began"\nwhile [ ! -e "${tools}/go" ]; do sleep 0.02; done\n"${git}" "$@"\necho > "${tools}/done"\n`);
+  writeFileSync(join(tools, 'git'), `#!/bin/sh\n[ "$1" = --version ] && exec "${git}" --version\necho > "${tools}/began"\nwhile [ ! -e "${tools}/go" ]; do sleep 0.02; done\n"${git}" "$@"\necho > "${tools}/done"\n`);
   chmodSync(join(tools, 'git'), 0o755);
   const until = async (name: string): Promise<void> => {
     while (!existsSync(join(tools, name))) await wait(10);

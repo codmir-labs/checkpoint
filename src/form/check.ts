@@ -90,8 +90,8 @@ export function stateFault(state: string): string | null {
   return words > STATE_WORDS ? `The state has ${words} words, ${STATE_WORDS} are allowed.` : null;
 }
 
-export function checkContent(content: Content): void {
-  const found = envelopeFault(content.envelope) ?? stateFault(content.state) ?? itemsFault(content.items);
+export function checkContent(content: Content, look: typeof envelopeFault = envelopeFault): void {
+  const found = look(content.envelope) ?? stateFault(content.state) ?? itemsFault(content.items);
   if (found) throw new CheckpointError('FORM', found);
 }
 

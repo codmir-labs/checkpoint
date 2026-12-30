@@ -46,13 +46,18 @@ export async function endsNow(store: Store, remote: string, whose: Whose): Promi
   return new Map(out.toString('utf8').split('\n').filter(Boolean).map((line) => [lineOfFile(line.slice(line.indexOf(' ') + 1)), line.slice(0, line.indexOf(' '))]));
 }
 
+/** These say something about the whole disk and nothing about one name. Windows has no better word for a name like `aux` than the last two. */
+const OF_THE_DISK = ['ENOSPC', 'EDQUOT', 'EROFS', 'EIO', ...(process.platform === 'win32' ? [] : ['EACCES', 'EPERM'])];
+export const NO_SUCH_NAME = 'The disk of this computer does not take a file with its name, or something else stands in its place.';
+
 /**
  * Writes down where a line ends at the server. Only `remember` calls it, which knows whether it may. It takes no lock of
- * git's: a killed git would leave one behind that stops every later `fetch`.
+ * git's: a killed git would leave one behind that stops every later `fetch`. False when only this one name cannot be written.
  */
-export function writeEnd(store: Store, end: End, id: string): void {
+export function writeEnd(store: Store, end: End, id: string): boolean {
   const ref = refOf(end);
   const fresh = join(store.dir, `${NEW}${randomUUID()}`);
+  let written = false;
   try {
     makeFolder(store, ref.split('/').slice(0, -1));
     const handle = openSync(fresh, 'wx');
@@ -62,9 +67,12 @@ export function writeEnd(store: Store, end: End, id: string): void {
     } finally {
       closeSync(handle);
     }
+    written = true;
     renameSync(fresh, join(store.dir, ref));
-  } catch {
+    return true;
+  } catch (error) {
     rmSync(fresh, { force: true });
+    if (written && !OF_THE_DISK.includes((error as NodeJS.ErrnoException).code ?? '')) return false;
     throw new CheckpointError('STORE', 'What the server has could not be written into the store.');
   }
 }

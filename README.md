@@ -125,7 +125,7 @@ $ checkpoint merge home:main && checkpoint push
 - When the line breaks, or you stop the command with Ctrl-C, call the same one again. It goes on where it was.
 - A long memory can take some minutes to come to a new computer, because a server may let a key ask only so often: the command says how long it waits and goes on by itself.
 
-There is no server in this repository. [`docs/SERVER.md`](docs/SERVER.md) says all that one has to do, so that you can write your own.
+[`docs/SERVER.md`](docs/SERVER.md) says all that a server has to do, so that you can write your own in any language. [`examples/server/`](examples/server/README.md) is a small one to try it with, and `node examples/try-server.mjs <address> --key-file <file>` says what yours does otherwise than the paper.
 
 ## How far an agent may be ahead of you
 

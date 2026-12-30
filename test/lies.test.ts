@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fetchFrom, merge, pull, push, readEvents, save, show, startBranch, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
+import { fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
 import { writePulled } from '../src/cli/server.ts';
 import { tryGit } from '../src/git/run.ts';
 import { LIMITS } from '../src/remote/ask.ts';
-import type { Sent } from '../src/remote/wire.ts';
+import { readList, type Sent } from '../src/remote/wire.ts';
 import { cli, draft, refusal, task } from './help.ts';
 import { madeUpKey, smallServer, type SmallServer, type Trouble } from './small-server.ts';
 import { endAt, key, longStore, makeChain, own, putOnLine, quick, remake, saveMany, storeAt } from './two-computers.ts';
@@ -58,13 +59,29 @@ test('a server that lies about a checkpoint gets nothing into the store', async 
   await Promise.all(Object.entries(lies).map(async ([what, lie]) => {
     const { server, store, before } = await scene();
     server.trouble = onFiles(lie);
-    assert.match(await heard(pull(store, quick)), /^(The server "home"|The line main did not come: home) gives [^\n]+\.$/, what);
+    assert.match(await heard(pull(store, quick)), /^The line main did not come: home gives something wrong as the checkpoint [0-9a-f]{10}\. [^\n]+\.$/, what);
     assert.equal(await inside(store), before, what);
     // The same server is right again, and so is the store.
     server.trouble = () => null;
     assert.equal((await pull(store, quick)).result, 'apart');
     assert.equal((await verify(store)).ok, true, what);
   }));
+});
+
+test('half of a surrogate pair is nowhere in a commit, also when its id fits', () => {
+  const [good] = makeChain(1);
+  const look = makeLook();
+  const seen = (sent: Sent): unknown => look(sent, null);
+  assert.ok('commit' in (seen(good!) as object));
+  for (const half of ['\ud800', '\udc00']) {
+    assert.equal((seen(remake(good!, {}, (commit) => commit.replace('author builder', `author b${half}`))) as { kind: string }).kind, 'form');
+  }
+});
+
+test('nobody knows the counts of a checkpoint whose parent was taken out, but they are numbers', () => {
+  const next = makeChain(2)[1]!;
+  const kind = (count: string): unknown => (makeLook()(remake(next, {}, (commit) => commit.replace('1 new', `${count} new`)), undefined) as { kind?: string }).kind;
+  assert.deepEqual(['7', '9007199254740991', '9007199254740992'].map(kind), [undefined, undefined, 'form']);
 });
 
 test('a checkpoint whose id is right and whose content is not is refused by the look of verify', async () => {
@@ -83,6 +100,8 @@ test('a checkpoint whose id is right and whose content is not is refused by the 
     'a date that is too large for git': made({}, (commit) => commit.replace(/^(author .*>) \d+/m, `$1 ${'9'.repeat(23)}`)),
     'a date behind all years of the form': made({}, (commit) => commit.replace(/^(committer .*>) \d+/m, '$1 100000000000')),
     'a date with a 0 in front': made({}, (commit) => commit.replace(/^(author .*>) /m, '$1 0')),
+    'a number that is too large to be exact': made({ 'checkpoint.json': files['checkpoint.json'].replace('"use": {}', '"use": {\n    "turns": 9007199254740992\n  }') }),
+    'a number that is not in plain digits': made({ 'checkpoint.json': files['checkpoint.json'].replace('"use": {}', '"use": {\n    "turns": 1e+21\n  }') }),
     'something like a key': made({ 'state.md': `password: ${madeUpKey()}\n` }),
   };
   assert.equal(made({}).id, good[1]!.id);
@@ -98,18 +117,41 @@ test('a checkpoint whose id is right and whose content is not is refused by the 
   }));
 });
 
-test('a list that lies moves nothing', async () => {
+test('white space at the end of a commit message says nothing: whatever takes such a checkpoint also shows it', async () => {
+  const [root, next] = makeChain(2) as [Sent, Sent];
+  const items = next.files['items.jsonl'].trimEnd().split('\n').map((line) => JSON.parse(line) as Item);
+  await Promise.all(['\n', '\n\n', '  ', '\n \t\n', '\r\n', '\u000b\f', '\u2028', '\u00a0', '\ufeff'].map(async (end) => {
+    const server = await smallServer(key);
+    const odd = remake(next, {}, (commit) => `${commit}${end}`);
+    const [last] = makeChain(1, odd.id, items) as [Sent];
+    putOnLine(server, 'main', [root, odd, last]);
+    const store = await storeAt(server);
+    assert.equal((await pull(store, quick)).result, 'moved', JSON.stringify(end));
+    assert.deepEqual((await verify(store)).problems, [], JSON.stringify(end));
+    const at = ['--store', store.dir];
+    for (const args of [['log'], ['log', '--graph'], ['graph'], ['show', odd.id], ['brief'], ['find', 'long'], ['unread'], ['blame', items[0]!.id]]) {
+      const { code, err } = await cli([...args, ...at]);
+      assert.deepEqual([code, err], [0, ''], `${args[0]} ${JSON.stringify(end)}`);
+    }
+    // And it can travel on.
+    assert.equal((await push(store, { ...quick, shared: true })).checkpoints, 3);
+  }));
+  // Anything else behind it is refused by all of them.
+  for (const end of ['x', '\u001b', '\u0000', '\u200b']) {
+    const server = await smallServer(key);
+    putOnLine(server, 'main', [root, remake(next, {}, (commit) => `${commit}${end}`)]);
+    assert.equal((await pull(await storeAt(server), quick)).result, 'refused', JSON.stringify(end));
+  }
+});
+
+test('a list that is wrong as a whole moves nothing', async () => {
   const lies: Record<string, (list: any) => unknown> = {
-    'other parents': (list) => ({ ...list, rows: list.rows.map((row: any) => ({ ...row, parents: [] })) }),
-    'the parents in a circle': (list) => ({ ...list, rows: list.rows.map((row: any, n: number) => ({ ...row, parents: [list.rows[(n + 1) % list.rows.length].id] })) }),
-    'a name that leads out of the folder': (list) => ({ ...list, lines: [{ ...list.lines[0], name: '../../heads/main' }] }),
-    'a name with letters that a terminal obeys': (list) => ({ ...list, lines: [{ ...list.lines[0], name: 'a\u001b[2J' }] }),
-    'one line twice': (list) => ({ ...list, lines: [list.lines[0], list.lines[0]] }),
-    'an end that is no id': (list) => ({ ...list, lines: [{ ...list.lines[0], end: '--upload-pack=x' }] }),
     'the other place': (list) => ({ ...list, whose: 'shared' }),
     'pages without end': (list) => ({ ...list, lines: [{ ...list.lines[0], end: 'b'.repeat(40) }], older: 'again' }),
     'empty pages without end': (list) => ({ ...list, lines: [{ ...list.lines[0], end: 'b'.repeat(40) }], rows: [], older: 'again' }),
     'no list': () => 'hello',
+    'no lines': ({ lines: _, ...list }) => list,
+    'no rows': (list) => ({ ...list, rows: null }),
   };
   await Promise.all(Object.entries(lies).map(async ([what, lie]) => {
     const { server, store, before } = await scene();
@@ -118,6 +160,55 @@ test('a list that lies moves nothing', async () => {
     assert.equal(await inside(store), before, what);
     assert.ok(server.seen.length < 10, what);
   }));
+});
+
+test('whatever is wrong about one line in a list keeps that line away and no other', async () => {
+  const id = 'c'.repeat(40);
+  const odd = (id: string, parents: unknown) => ({ id, parents, removed: null });
+  const wrong: Record<string, [change: (list: any) => object, line: string, problem: RegExp, end?: string | null]> = {
+    'a name like an id': [() => ({ lines: [{ name: 'a'.repeat(40), end: id }] }), 'a'.repeat(40), /^No line can have this name\.$/],
+    'a longer one': [() => ({ lines: [{ name: 'a'.repeat(64), end: id }] }), 'a'.repeat(64), /^No line can/],
+    'a name that leads out of the folder': [() => ({ lines: [{ name: '../../heads/main', end: id }] }), '../../heads/main', /^No line can/],
+    'a name with letters that a terminal obeys': [() => ({ lines: [{ name: 'a\u001b[2J\u009b', end: id }] }), 'a<U+001B>[2J<U+009B>', /^No line can/],
+    'a name with half a letter': [() => ({ lines: [{ name: 'a\ud800', end: id }] }), 'a<U+D800>', /^No line can/],
+    'a name that is longer than a name may be': [() => ({ lines: [{ name: 'a'.repeat(101), end: id }] }), `${'a'.repeat(100)}…`, /^No line can/],
+    'no name': [() => ({ lines: [{ end: id }] }), '(without a name)', /^No line can/],
+    'a number in place of a line': [() => ({ lines: [7] }), '(without a name)', /^No line can/, null],
+    'no end': [() => ({ lines: [{ name: 'odd' }] }), 'odd', /^The list does not say where it ends\.$/, null],
+    'an end that is no id': [() => ({ lines: [{ name: 'odd', end: '--upload-pack=x' }] }), 'odd', /^The list does not say where/, null],
+    'a row without parents': [() => ({ lines: [{ name: 'odd', end: id }], rows: [odd(id, undefined)] }), 'odd', /^The list does not say what comes before it\.$/],
+    'parents that are no ids': [() => ({ lines: [{ name: 'odd', end: id }], rows: [odd(id, ['main'])] }), 'odd', /^The list does not say what/],
+    'a circle': [() => ({ lines: [{ name: 'odd', end: id }], rows: [odd(id, ['d'.repeat(40)]), odd('d'.repeat(40), [id])] }), 'odd', /^By the list it comes before itself\.$/],
+  };
+  await Promise.all(Object.entries(wrong).map(async ([what, [change, line, problem, end = id]]) => {
+    const { server, store, ids } = await scene();
+    server.trouble = onList((list) => {
+      const { lines = [], rows = [] } = change(list) as { lines?: object[]; rows?: object[] };
+      return { ...list, lines: [...lines, ...list.lines], rows: [...rows, 7, { id: 'x' }, ...list.rows] };
+    });
+    const { lines } = await fetchFrom(store, quick);
+    const [good, bad] = [lines.find((one) => one.line === 'main'), lines.find((one) => one.line !== 'main')];
+    assert.deepEqual([lines.length, good, bad?.line, bad?.state, bad?.end], [2, { line: 'main', end: ids[2], state: 'new' }, line, 'refused', end], what);
+    assert.match(bad!.problem!, problem, what);
+    const { code, out, err } = await cli(['fetch', '--store', store.dir]);
+    assert.equal(code, 1, what);
+    assert.ok(err.startsWith(`The line ${line} did not come`) && err.split('\n').length === 2, `${what}: ${err}`);
+    assert.doesNotMatch(`${out}${err}`, /[^\n\x20-\x7e…]/, what);
+    assert.equal((await pull(store, quick)).result, 'apart', what);
+    // Whoever has a line of their own can still send it.
+    assert.equal((await push(store, { ...quick, dryRun: true })).result, 'behind', what);
+    assert.equal((await verify(store)).ok, true, what);
+  }));
+});
+
+test('a line that the list has twice does not come, and nothing is sent to it', async () => {
+  const { server, store, before } = await scene();
+  server.trouble = onList((list) => ({ ...list, lines: [list.lines[0], { ...list.lines[0], end: list.rows[1].id }] }));
+  const pulled = await pull(store, quick);
+  assert.deepEqual([pulled.result, pulled.fetched.lines.map(({ state, problem }) => [state, problem])], ['refused', Array(2).fill(['refused', 'It is in the list more than once.'])]);
+  assert.match((await refusal(push(store, quick))).message, /^The list of the server "home" is wrong about the line main, so nothing was sent\. It is in the list more than once\./);
+  assert.equal(server.pushes().length, 1);
+  assert.equal(await inside(store), before);
 });
 
 test('an end that no row leads to is said, and the other lines come', async () => {
@@ -213,15 +304,91 @@ test('a list that hides the second parent of a merge is found out', async () => 
   await push(writer, quick);
   const store = await storeAt(server);
   server.trouble = onList((list) => ({ ...list, rows: list.rows.map((row: any) => ({ ...row, parents: row.parents.slice(0, 1) })) }));
-  assert.match((await refusal(fetchFrom(store, quick))).message, /names other parents for the checkpoint [0-9a-f]{10} in its list/);
+  const [line] = (await fetchFrom(store, quick)).lines;
+  assert.deepEqual([line!.state, line!.checkpoint], ['refused', endAt(server)]);
+  assert.match(line!.problem!, /^The list names other parents for it than the checkpoint itself/);
   // The two before the merge are whole, so they stay. Nothing leads to them, and the merge is not there.
   const { out } = await tryGit(store.dir, ['cat-file', '--batch-all-objects', '--batch-check=%(objecttype)']);
   assert.equal(out.toString().match(/^commit$/gm)?.length, 2);
   assert.equal((await tryGit(store.dir, ['for-each-ref'])).out.toString(), '');
   assert.equal((await tryGit(store.dir, ['cat-file', '-e', endAt(server)!])).code !== 0, true);
+  server.trouble = onList((list) => ({ ...list, rows: list.rows.map((row: any) => ({ ...row, parents: row.parents.toReversed() })) }));
+  assert.match((await fetchFrom(store, quick)).lines[0]!.problem!, /or the same in another order\.$/);
   server.trouble = () => null;
   assert.equal((await pull(store, quick)).result, 'moved');
   assert.equal((await verify(store)).ok, true);
+});
+
+test('a text that the server has no more keeps its line away and no other, also when the list does not say so', async () => {
+  const answers: [status: number, code?: string][] = [[422, 'removed'], [404]];
+  await Promise.all(answers.map(async ([status, code]) => {
+    const server = await smallServer(key);
+    const [root, next] = makeChain(2) as [Sent, Sent];
+    const gone = remake(next, { 'state.md': 'It was here.\n' });
+    putOnLine(server, 'mail', [root, gone]);
+    putOnLine(server, 'main', [root, next]);
+    const store = await storeAt(server);
+    server.trouble = ({ path }) => (path.includes(gone.id) ? { do: 'answer', status, body: { ...(code && { code }), message: 'x' } } : null);
+    const { checkpoints, lines } = await fetchFrom(store, quick);
+    assert.deepEqual([checkpoints, lines], [2, [{ line: 'mail', end: gone.id, state: 'incomplete' }, { line: 'main', end: next.id, state: 'new' }]]);
+    const { code: exit, err } = await cli(['fetch', '--store', store.dir]);
+    assert.deepEqual([exit, /^home does not have the text of every checkpoint on mail,/.test(err)], [1, true]);
+    assert.equal((await pull(store, quick)).result, 'moved');
+  }));
+});
+
+test('a checkpoint that the list calls removed is not asked for', async () => {
+  const { server, store, ids } = await scene();
+  own(server).all.get(ids[2]!)!.removed = '2026-01-05T10:00:00Z';
+  own(server).lines.set('before', { end: ids[1]!, moved: '' });
+  const { lines } = await fetchFrom(store, quick);
+  assert.deepEqual(lines.map(({ line, state }) => [line, state]), [['main', 'incomplete'], ['before', 'new']]);
+  assert.equal(server.seen.some(({ path }) => path.startsWith(`/${ids[2]}`)), false);
+});
+
+test('a row without an id is passed over', () => {
+  const [one] = makeChain(1);
+  const rows = [null, 7, {}, { parents: [] }, { id: 7, parents: [] }, { id: 'x', parents: [] }, { id: one!.id, parents: [] }];
+  assert.deepEqual(readList({ whose: 'own', lines: [], rows, older: null }, 'own')!.rows, [{ id: one!.id, parents: [], removed: false }]);
+});
+
+test('a key that ends in the middle of a fetch is said, and no text is called gone', async () => {
+  const server = await smallServer(key);
+  const { store: writer } = await longStore(server, 20);
+  await push(writer, quick);
+  const store = await storeAt(server);
+  const asked = server.seen.length;
+  server.trouble = (_, count) => (count - asked >= 9 ? { do: 'answer', status: 404, body: {} } : null);
+  assert.match((await refusal(fetchFrom(store, quick))).message, /^The server "home" has nothing at this address for your key\./);
+  server.trouble = () => null;
+  // The list and eight checkpoints got through.
+  assert.equal((await fetchFrom(store, quick)).checkpoints, 12);
+});
+
+test('what a member sent by hand and a server gives as it is stops only its own line', async () => {
+  const [root, next] = makeChain(2) as [Sent, Sent];
+  const deep = `${'['.repeat(200_000)}${']'.repeat(200_000)}`;
+  const answers: Record<string, unknown> = {
+    'one file more': { ...next, files: { ...next.files, 'run.sh': 'echo' } },
+    'no text': { ...next, files: {} },
+    'no answer in JSON': undefined,
+    'another one': root,
+  };
+  const sent: Record<string, Sent> = {
+    'an item without a bottom': remake(next, { 'items.jsonl': `${deep}\n` }),
+    'an envelope without a bottom': remake(next, { 'checkpoint.json': deep }),
+    ...Object.fromEntries(Object.keys(answers).map((what) => [what, next])),
+  };
+  await Promise.all(Object.entries(sent).map(async ([what, bad]) => {
+    const server = await smallServer(key);
+    putOnLine(server, 'main', [root]);
+    putOnLine(server, 'odd', [root, bad]);
+    const store = await storeAt(server);
+    server.trouble = ({ path }) =>
+      path.includes(bad.id) && Object.hasOwn(answers, what) ? { do: 'answer', status: 200, body: answers[what] } : null;
+    const { lines } = await fetchFrom(store, quick);
+    assert.deepEqual(lines.map(({ line, state }) => [line, state]), [['main', 'new'], ['odd', 'refused']], what);
+  }));
 });
 
 test('a list with too many lines, rows or parents is not used', async () => {
@@ -229,6 +396,9 @@ test('a list with too many lines, rows or parents is not used', async () => {
   const id = (n: number): string => n.toString(16).padStart(40, '0');
   const with_ = (limits: Partial<Limits>) => refusal(pull(store, { limits: { ...quick.limits, ...limits } }));
   server.trouble = onList((list) => ({ ...list, lines: Array.from({ length: 11 }, (_, n) => ({ ...list.lines[0], name: `l${n}` })) }));
+  assert.match((await with_({ lines: 10 })).message, /has more than 10 lines/);
+  // Those that are wrong count too.
+  server.trouble = onList((list) => ({ ...list, lines: Array.from({ length: 11 }, (_, n) => ({ ...list.lines[0], name: n === 0 ? 'main' : `HEAD${n} ` })) }));
   assert.match((await with_({ lines: 10 })).message, /has more than 10 lines/);
   // Far more pages than a limit allows. In each one the parent of its row is the row of the next one.
   const pages = (rows: number, parents: number) => {
@@ -484,4 +654,57 @@ test('one text that the server cannot read keeps its own line away and no other'
   // When it can be read again, the line comes.
   server.trouble = () => null;
   assert.equal((await pull(store, quick)).result, 'moved');
+});
+
+test('a name that the disk refuses keeps only its own line away, and is named', async () => {
+  const { server, ids } = await scene();
+  const { lines } = server.place('own', key);
+  lines.set('Mail', lines.get('main')!);
+  const store = await storeAt(server);
+  // A folder lies where the file of the line belongs. On Windows a name like `aux` is enough.
+  const [mail, main] = ['=mail', 'main'].map((name) => join(store.dir, 'refs/remotes/home/own', name)) as [string, string];
+  mkdirSync(join(mail, 'x'), { recursive: true });
+  const why = 'The disk of this computer does not take a file with its name, or something else stands in its place.';
+  for (const checkpoints of [3, 0]) {
+    const fetched = await fetchFrom(store, quick);
+    assert.deepEqual([fetched.checkpoints, fetched.lines.map(({ line, state, problem }) => [line, state, problem])], [checkpoints, [['main', checkpoints ? 'new' : 'same', undefined], ['Mail', 'refused', why]]]);
+  }
+  const said = await cli(['fetch', '--store', store.dir]);
+  assert.deepEqual([said.code, said.err], [1, `The line Mail did not come. ${why} Each later fetch looks at it again.\n`]);
+  assert.equal((await pull(store, quick)).checkpoint, ids[2]);
+  assert.equal(await heard(pull(store, { ...quick, branch: 'Mail' })), `The line Mail did not come. ${why} Each later fetch looks at it again.`);
+  await startBranch(store, 'Mail');
+  await save(store, draft('More', [task('more')]), { changes: true, branch: 'Mail' });
+  assert.deepEqual(await refusal(push(store, { ...quick, branch: 'Mail' })), { code: 'STORE', message: `All of the line Mail is on the server. But this store cannot remember where it ends there. ${why}` });
+  assert.equal((await verify(store)).ok, true);
+  rmSync(mail, { recursive: true });
+  assert.deepEqual((await fetchFrom(store, quick)).lines.map(({ line, state }) => [line, state]), [['main', 'same'], ['Mail', 'new']]);
+
+  // A folder that takes nothing at all is no matter of one name.
+  if (process.platform === 'win32' || process.getuid!() === 0) return;
+  rmSync(main);
+  chmodSync(join(main, '..'), 0o500);
+  assert.deepEqual(await refusal(fetchFrom(store, quick)), { code: 'STORE', message: 'What the server has could not be written into the store.' });
+  chmodSync(join(main, '..'), 0o700);
+});
+
+test('a full disk, or one that nobody may write on, is a fault of the whole call', async () => {
+  const { store } = await scene();
+  const real = fs.renameSync;
+  try {
+    for (const code of ['ENOSPC', 'EDQUOT', 'EROFS', 'EIO']) {
+      fs.renameSync = (from, to) => {
+        if (String(to).includes('remotes')) throw Object.assign(new Error('made up'), { code });
+        real(from, to);
+      };
+      syncBuiltinESMExports();
+      const wanted = { code: 'STORE', message: 'What the server has could not be written into the store.' };
+      assert.deepEqual(await refusal(fetchFrom(store, quick)), wanted, code);
+      assert.deepEqual(await refusal(push(store, { ...quick, shared: true })), wanted, code);
+    }
+  } finally {
+    fs.renameSync = real;
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual((await fetchFrom(store, quick)).lines.map(({ line, state }) => [line, state]), [['main', 'new']]);
 });

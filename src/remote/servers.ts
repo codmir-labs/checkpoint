@@ -1,6 +1,7 @@
 import { closeSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CheckpointError } from '../errors.ts';
+import { checkGit } from '../git/run.ts';
 import type { Store } from '../git/store.ts';
 import { inTurn } from '../turn.ts';
 import { readAddress } from './address.ts';
@@ -130,6 +131,7 @@ export function isKnown(store: Store, { name, address, key_file }: Remote): bool
  */
 export async function removeRemote(store: Store, name: string): Promise<void> {
   checkName(name);
+  await checkGit();
   await inTurn(store, async (still) => {
     if (!lstatSync(fileOf(store, name), { throwIfNoEntry: false })) return refuse(`There is no server "${name}". \`checkpoint remote list\` shows them.`);
     await forgetEnds(store, name);

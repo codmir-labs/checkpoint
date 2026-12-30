@@ -7,7 +7,7 @@ import { resolveRef } from './git/refs.ts';
 import type { Store } from './git/store.ts';
 import { isClosed } from './items/compare.ts';
 import { listCommits } from './walk.ts';
-import { git } from './git/run.ts';
+import { git, readRows } from './git/run.ts';
 import { offsetIn, type Offset } from './times.ts';
 
 export interface BlameEntry {
@@ -46,10 +46,10 @@ export async function blame(store: Store, item: string, ref = 'main'): Promise<B
     if (line !== null && !before.includes(line)) found.push({ id, line, before });
   }
   if (found.length === 0) throw new CheckpointError('NOT_FOUND', 'No checkpoint in this history has an item with this id.');
-  const shown = await git(store.dir, ['log', '-z', '--no-walk=unsorted', '--date=raw', '--format=tformat:%ad%x01%an%x01%B', ...found.map(({ id }) => id), '--']);
-  const messages = shown.toString('utf8').split('\0');
+  const shown = await git(store.dir, ['log', '-z', '--no-walk=unsorted', '--date=raw', '--format=tformat:%ad%x00%an%x00%B', ...found.map(({ id }) => id), '--']);
+  const rows = readRows(shown, 3);
   const entries = found.map(({ id, line, before }, at): BlameEntry => {
-    const [date, agent, message] = messages[at]!.split('\x01');
+    const [date, agent, message] = rows[at]!;
     const now = shownItem(line);
     const old = before.filter((entry) => entry !== null).map(shownItem);
     if (/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(agent!)) throw new CheckpointError('FORM', `The checkpoint ${id} has control characters in the name of its author.`);

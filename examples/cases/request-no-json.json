@@ -1,0 +1,9 @@
+{
+  "what": "The body is no JSON.",
+  "rule": "A body that is no JSON or no object, like `null`, is a `bad-push` too.",
+  "body": "{\"whose\": \"shared\"",
+  "answer": {
+    "status": 422,
+    "code": "bad-push"
+  }
+}

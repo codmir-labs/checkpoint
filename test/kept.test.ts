@@ -40,15 +40,11 @@ test('with 40 requests an hour, 120 checkpoints come in four calls', async () =>
 });
 
 test('for every reason a call can end, what came whole before it is stored', async () => {
-  const other = makeChain(1)[0]!;
   const reasons: Record<string, [trouble: Trouble, says: RegExp]> = {
     'the line breaks': [{ do: 'cut before' }, /broke, twice/],
     'half of an answer': [{ do: 'cut inside' }, /broke, twice/],
     'a long pause': [{ do: 'answer', status: 429, body: {}, headers: { 'retry-after': '3600' } }, /wants a pause of 60 minutes/],
     'a fault of the server': [{ do: 'answer', status: 500, body: {} }, /answers with 500/],
-    'it is not given': [{ do: 'answer', status: 404, body: {} }, /does not give it/],
-    'another one is given': [{ do: 'change', body: () => other }, /gives another checkpoint/],
-    'no checkpoint is given': [{ do: 'change', body: () => ({}) }, /does not keep the form/],
   };
   await Promise.all(Object.entries(reasons).map(async ([what, [trouble, says]]) => {
     const { server, store, chain } = await scene(12);

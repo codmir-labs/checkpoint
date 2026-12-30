@@ -1,5 +1,4 @@
-import { objectId, makeChecker, type Commit } from '../whole.ts';
-import { loadRules } from '../filter/rules.ts';
+import { objectId, makeChecker, type Commit, type Problem } from '../whole.ts';
 import { readObjects } from '../git/objects.ts';
 import type { Store } from '../git/store.ts';
 import type { Sent } from './wire.ts';
@@ -9,8 +8,11 @@ export interface Looked {
   /** The ids of the three files, in the order of `FILES`. */
   blobs: [string, string, string];
 }
-/** Looks at one checkpoint as it travels. `before` is the `items.jsonl` of its first parent. */
-export type LookAtSent = (sent: Sent, before: string | null) => Looked | { problem: string };
+/**
+ * Looks at one checkpoint as it travels. `before` is the `items.jsonl` of its first parent, null when it has none, and
+ * undefined when nobody knows it, for example at a server where its text was taken out.
+ */
+export type LookAtSent = (sent: Sent, before: string | null | undefined) => Looked | Problem;
 
 /** The head as `save` writes it. The name keeps the rule of the form for a line, because `log` and `blame` can show it. */
 const HEAD = /^tree ([0-9a-f]{40})\n((?:parent [0-9a-f]{40}\n)*)author [^\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069<>]+ <agent@checkpoint\.invalid> \d+ [+-]\d{4}\ncommitter checkpoint <checkpoint@checkpoint\.invalid> \d+ [+-]\d{4}\n\n([^]*)$/;
@@ -21,7 +23,8 @@ const blobId = (text: string): string => objectId('blob', Buffer.from(text));
 /** The parents as the text of the commit names them, or null when it is none of ours. */
 export function readCommit(sent: Pick<Sent, 'id' | 'commit'>): Commit | null {
   const [, tree, parents, message] = HEAD.exec(sent.commit) ?? [];
-  if (tree === undefined || objectId('commit', Buffer.from(sent.commit)) !== sent.id) return null;
+  // git has no letters for half of a surrogate pair, so this is not the text that the id belongs to.
+  if (tree === undefined || !sent.commit.isWellFormed()) return null;
   return { id: sent.id, tree, parents: [...parents!.matchAll(/[0-9a-f]{40}/g)].map(([id]) => id), message: message! };
 }
 
@@ -29,16 +32,17 @@ export function readCommit(sent: Pick<Sent, 'id' | 'commit'>): Commit | null {
  * The same look on the way out and on the way in, and the same as that of `verify`. The ids are worked out from the
  * texts themselves: the id of a commit covers its tree, and that the three files.
  */
-export function makeLook(store: Store): LookAtSent {
-  const check = makeChecker(loadRules(store));
+export function makeLook(rules: RegExp[] = []): LookAtSent {
+  const check = makeChecker(rules);
   return (sent, before) => {
+    if (objectId('commit', Buffer.from(sent.commit)) !== sent.id) return { kind: 'whole', problem: 'Its text and its id do not belong together.' };
     const commit = readCommit(sent);
-    if (!commit) return { problem: 'Its text and its id do not belong together.' };
-    if (sent.commit.split('\n\n')[0]!.match(DATES)?.length !== 2) return { problem: 'Its commit has a date that no checkpoint can have.' };
+    if (!commit) return { kind: 'form', problem: 'The first lines of its commit are not those of a checkpoint.' };
+    if (sent.commit.split('\n\n')[0]!.match(DATES)?.length !== 2) return { kind: 'form', problem: 'Its commit has a date that no checkpoint can have.' };
     const { 'checkpoint.json': envelope, 'items.jsonl': items, 'state.md': state } = sent.files;
     const blobs: Looked['blobs'] = [blobId(envelope), blobId(items), blobId(state)];
     const [problem] = check(commit, [{ id: blobs[0], text: envelope }, { id: blobs[1], text: items }, { id: blobs[2], text: state }], before);
-    return problem === undefined ? { commit, blobs } : { problem };
+    return problem ?? { commit, blobs };
   };
 }
 

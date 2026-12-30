@@ -1,0 +1,8 @@
+{
+  "what": "The files of a checkpoint that is not there.",
+  "rule": "`404` when it is not in this place",
+  "get": "/0000000000000000000000000000000000000000/files?whose=shared",
+  "answer": {
+    "status": 404
+  }
+}

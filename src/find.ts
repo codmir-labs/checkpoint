@@ -1,6 +1,7 @@
 import { CheckpointError } from './errors.ts';
 import { makeFilter } from './filter/filter.ts';
 import { loadRules } from './filter/rules.ts';
+import { storedFault } from './form/schema.ts';
 import { add, counter, rank, type Counted } from './find/bm25.ts';
 import { lastWords, type LastWords } from './find/items.ts';
 import { onlyLetters, wordReader } from './find/words.ts';
@@ -70,7 +71,7 @@ export async function find(store: Store, question: string, options: FindOptions 
     found.broken_records = broken;
     const offsets = new Map(entries.map(({ id, offset }) => [id, offset]));
     for (const { checkpoint, rows } of bestRows(records, limit, weak)) {
-      if (rows.some((row) => rowFault(row, 'A row'))) {
+      if (rows.some((row) => storedFault((one) => rowFault(one, 'A row'), row))) {
         found.broken_records += 1;
         continue;
       }

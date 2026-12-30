@@ -26,10 +26,14 @@ export function writeMessage(envelope: Envelope, counts: Counts): string {
   ].join('\n');
 }
 
-const shape =
-  /^(.+)\n\nFormat: (\S+)\nBranch: (\S+)\nHappened: ([^\s/]+)\/(\S+)\nRecorded: (\S+)\nItems: (\d+) new, (\d+) changed, (\d+) closed, (\d+) taken back\n?$/u;
+/** git and people leave white space at the end of a message. It says nothing, so whoever reads or compares one passes over it. */
+export const cutEnd = (message: string): string => message.trimEnd();
 
-export function readMessage(message: string): Summary {
+const shape =
+  /^(.+)\n\nFormat: (\S+)\nBranch: (\S+)\nHappened: ([^\s/]+)\/(\S+)\nRecorded: (\S+)\nItems: (\d+) new, (\d+) changed, (\d+) closed, (\d+) taken back$/u;
+
+export function readMessage(given: string): Summary {
+  const message = cutEnd(given);
   // Titles are printed on terminals, and a commit can be put into a store by hand.
   if (/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/u.test(message)) {
     throw new CheckpointError('FORM', 'The store holds a commit with control characters in its message; `checkpoint verify` names it.');

@@ -3,7 +3,7 @@ import { countWords } from './form/check.ts';
 import type { Store } from './git/store.ts';
 import { changeReader, loadReader, SPEED, type Reader } from './reader.ts';
 import { recordText } from './record/files.ts';
-import { readRecord } from './record/rows.ts';
+import { readStored } from './record/rows.ts';
 import { allThere } from './seen.ts';
 import { listCommits } from './walk.ts';
 import { unread } from './unread.ts';
@@ -84,7 +84,7 @@ function readRows(store: Store, ids: string[]): { rows: string[]; broken: number
   for (const id of ids) {
     try {
       const text = recordText(store, id);
-      if (text) for (const row of readRecord(text)) rows.set(`${row.time} ${row.n} ${row.text}`, row.text);
+      if (text) for (const row of readStored(text)) rows.set(`${row.time} ${row.n} ${row.text}`, row.text);
     } catch {
       broken++;
     }

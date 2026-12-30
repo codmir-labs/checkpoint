@@ -1,7 +1,7 @@
 import { CheckpointError } from './errors.ts';
 import { readMessage, type Summary } from './form/message.ts';
 import { branches, resolveRef } from './git/refs.ts';
-import { git } from './git/run.ts';
+import { git, readRows } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { offsetIn, type Offset } from './times.ts';
 
@@ -19,8 +19,7 @@ export const isLate = ({ happened, recorded }: Entry): boolean => Math.abs(Date.
 
 const FIELDS = '%H%x00%P%x00%ad%x00%B';
 
-function readEntry(text: string): Entry {
-  const [id, parents, date, message] = text.split('\0');
+function readEntry([id, parents, date, message]: string[]): Entry {
   return { id: id!, parents: parents!.split(' ').filter(Boolean), ...readMessage(message!), offset: offsetIn(date!) };
 }
 
@@ -34,8 +33,8 @@ export async function graph(store: Store, options: { ref?: string; limit?: numbe
   const from = await tips(store, options.ref);
   if (from.length === 0) return [];
   const limit = options.limit === undefined ? [] : [`--max-count=${options.limit}`];
-  const out = await git(store.dir, ['log', '-z', '--date-order', '--date=raw', '--encoding=UTF-8', `--format=tformat:${FIELDS}%x01`, ...limit, ...from, '--']);
-  return out.toString('utf8').split('\x01').map((entry) => entry.replace(/^\0/, '')).filter(Boolean).map(readEntry);
+  const out = await git(store.dir, ['log', '-z', '--date-order', '--date=raw', '--encoding=UTF-8', `--format=tformat:${FIELDS}`, ...limit, ...from, '--']);
+  return readRows(out, 4).map(readEntry);
 }
 
 /** The history of one branch or checkpoint, newest first. */

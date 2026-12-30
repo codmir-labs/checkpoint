@@ -250,8 +250,8 @@ function gitDoes(dir: string, from = 0): number {
     return 128;
   }
 }
-function spawn(_program: string, _words: string[], { cwd }: { cwd: string }): unknown {
-  const code = gitDoes(cwd);
+function spawn(_program: string, words: string[], { cwd }: { cwd: string }): unknown {
+  const code = words[0] === '--version' ? 0 : gitDoes(cwd);
   const silent = { on: () => undefined };
   return { stdout: silent, stderr: silent, stdin: { ...silent, end: () => undefined }, on: (what: string, then: (code: number) => void) => what === 'close' && queueMicrotask(() => then(code)) };
 }

@@ -156,6 +156,13 @@ test('two lines that were merged twice go over, and a side that is too long goes
   const sent = await push(store, { ...quick, remote: 'small' });
   assert.deepEqual([sent.checkpoints, sent.side_lines.length], [16, 2]);
   assert.equal(endAt(small), await tip(store));
+  // A list that is wrong about such a line says at least that its name is taken.
+  const wrong = await smallServer(key);
+  wrong.most.count = 3;
+  const [side] = sent.side_lines as [string, string];
+  wrong.trouble = ({ path }) => (path.startsWith('?') ? { do: 'change', body: (list) => ({ ...list, lines: [...list.lines, { name: side, end: null }] }) } : null);
+  addRemote(store, 'wrong', wrong.address, keyFile(folder(), key));
+  assert.equal((await push(store, { ...quick, remote: 'wrong' })).side_lines[0], `${side}-2`);
   // What the server refused as too much moved nothing.
   small.seen.splice(0, small.seen.length, ...small.seen.filter(({ method, body }) => method !== 'POST' || (JSON.parse(body) as { checkpoints: unknown[] }).checkpoints.length <= 3));
   await assertOneAfterTheOther(store, small);

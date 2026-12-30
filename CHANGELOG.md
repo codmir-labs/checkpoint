@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.6 (not on npm yet)
+
+The form `checkpoint/0.1`, the files of a store and the way to talk to a server stay as they are. 0.1.5 and 0.1.6 can use the same server.
+
+**Somebody can write a server in any language from [`docs/SERVER.md`](docs/SERVER.md), and nothing that such a server lets in takes a whole place away from its readers.**
+
+- One line that is wrong keeps only itself away. Until now one with a name like 40 digits, two of the same name, or a row without parents made `fetch` and `pull` throw the whole list away, so one push by one member could shut the shared place for everybody. Now `fetch` names the line with the reason, brings all others and ends with 1. Only a list that is wrong as a whole, or longer than a place may be, still ends the call.
+- No text takes the filter longer than its length. Until now a very long word like `token:token:token:…` took time with the square of it, 180 KB some seconds, so one push could hold up a server and every `fetch`. 4 MB of such a word take less than a second now. The same keys are found as before, also in the middle of long words.
+- `docs/SERVER.md` says that the lines count for the size of a list too, and `examples/server/` keeps to it. Until now one member could give the shared place so many lines that nobody could read its list any more.
+- A line whose name the disk here does not take, like `aux` on Windows, stays away alone, and so does one where something else stands in the place of its file. `fetch` names it with the reason and ends with 1, and so does `pull` of this line. `pull` of another line says nothing about it. Until now the whole call ended there and did not say which name it was.
+- `push` of such a line sends everything too. Then it says that this store cannot remember where the line ends there, and ends with 1. For a program that is the error `NotRemembered` with the code `STORE`, and its `pushed` says what went.
+- `verify` finds each letter behind the end of a commit message that is no white space. Until now it passed over some that `push`, `log` and `graph` refuse with the words that `verify` names them.
+- A number above 9007199254740991 is refused, by `save` and from a server, and `push` does not send it. So is half of a surrogate pair in the name of an author that comes from a server. Until now the program took both. A store that holds such a number already stays readable for every other command. `verify` names it, also when it is the number of a row in a record.
+- When a server took a text out, only the lines that need it stay away, also when its list does not say so.
+- More white space at the end of a commit message is passed over by every command. Until now `pull` and `verify` took such a checkpoint, and then `log` and `graph` refused to run. A store that has one is readable again, and you do not have to do anything.
+- With a git that is too old, each command that needs git says at once which version it needs and which one is there. Until now `init` showed git's own `unknown option`.
+- `docs/SERVER.md` and `docs/FORMAT.md` name every rule that the program keeps, and in which order a server looks. The list of the letters that nobody sees is there in numbers, for a language that does not know it.
+- What looks like a key is a file that a program in any language can read, [`schema/keys-0.1.json`](schema/keys-0.1.json), or `@codmir/checkpoint/keys` in Node. The paper says what no pattern can.
+- [`examples/server/`](examples/server/README.md) is a small server to try things with: one process, files on a disk.
+- `node examples/try-server.mjs <address> --key-file <file>` sends a hundred made-up pushes, right and wrong, to your server and names each one where it answers something else than the paper wants, or lets in what `fetch` then refuses. Before that it says how much of it stays there, and it leaves a project alone that has other lines, as far as your key can see, unless you say `--also-here`. The own place of somebody else is closed to your key. Afterwards your own `fetch` from this project names one line that stays away and ends with 1 each time; `pull` works as before. The pushes are in [`examples/cases/`](examples/cases/README.md).
+- For a program: in the answer of `fetchFrom`, `end` is `null` for a refused line whose end the list does not say, and `checkpoint` is not there when the line itself is wrong. `makeLook` and `branchFault` are what a server in JavaScript can look with.
+
 ## 0.1.5 (not on npm yet)
 
 The form `checkpoint/0.1` stays as it is. A store gets a folder `servers/` when you add a server.

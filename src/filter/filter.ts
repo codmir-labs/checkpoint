@@ -18,7 +18,7 @@ export const NO_TITLE = 'Untitled';
 export const NO_NAME = 'unnamed';
 export const NO_REASON = 'The reason was left out.';
 
-const keyBlock = /-----BEGIN [^-\n]*PRIVATE KEY[^-\n]*-----[\s\S]*?(?:-----END [^-\n]*-----|$)/g;
+const keyBlock = /-----BEGIN (?=[^-\n]*PRIVATE KEY)[^-\n]*-----[\s\S]*?(?:-----END [^-\n]*-----|$)/g;
 
 type Part = Record<string, unknown>;
 const isPart = (value: unknown): value is Part => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -52,7 +52,7 @@ export function makeFilter(rules: RegExp[]): Filter {
   /** Drops the sentences with a hit. When the hit lies across sentences, the whole piece goes. */
   function sentences(text: string): string {
     if (!hit(text)) return text;
-    const rest = text.split(/(?<=[.!?]\s+|[。！？])(?=\S)/u).filter((sentence) => line(sentence, null) !== null).join('').trimEnd();
+    const rest = text.split(/(?=\S)(?<=[.!?]\s+|[。！？])/u).filter((sentence) => line(sentence, null) !== null).join('').trimEnd();
     if (!/[\p{L}\p{N}]/u.test(rest)) return '';
     return line(rest, '');
   }

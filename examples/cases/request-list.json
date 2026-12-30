@@ -1,0 +1,9 @@
+{
+  "what": "The body is a list.",
+  "rule": "A body that is no JSON or no object, like `null`, is a `bad-push` too.",
+  "body": "[]",
+  "answer": {
+    "status": 422,
+    "code": "bad-push"
+  }
+}

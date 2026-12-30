@@ -32,9 +32,13 @@ function wordPattern(words: string): RegExp {
   return new RegExp(`${first ? '' : `(?<!${LETTER})`}${pattern}${last ? '' : `(?!${LETTER})`}`, 'iu');
 }
 
+// NFKC sorts the marks behind a letter, and for a hundred thousand of them that takes minutes. No language puts 30 on one.
+// U+034F ends such a row, and is itself a letter that nobody sees. The two others become marks only in NFKC.
+const MARKS = /[\p{M}\uff9e\uff9f]{30}/gu;
+
 /** Undoes what hides a word from a plain comparison: all letters that nobody sees, as in form/shown.ts, other widths, line breaks. */
 export function plain(text: string): string {
-  return text.normalize('NFKC').replace(/[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu, '').replace(/\s+/gu, ' ');
+  return text.replace(MARKS, '$&\u034f').normalize('NFKC').replace(/[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu, '').replace(/\s+/gu, ' ');
 }
 
 /** Errors here give the number of a rule and never its words. */

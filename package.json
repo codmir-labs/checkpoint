@@ -1,6 +1,6 @@
 {
   "name": "@codmir/checkpoint",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Saves what an AI agent did, decided and learned, in a form that another model can go on from.",
   "license": "Apache-2.0",
@@ -33,7 +33,8 @@
     },
     "./schema": "./schema/checkpoint-0.1.schema.json",
     "./draft-schema": "./schema/draft-0.1.schema.json",
-    "./record-schema": "./schema/record-0.1.schema.json"
+    "./record-schema": "./schema/record-0.1.schema.json",
+    "./keys": "./schema/keys-0.1.json"
   },
   "files": [
     "dist",
@@ -46,6 +47,8 @@
     "test": "node --test 'build/test/*.test.js'",
     "test:orders": "npm run -s pretest && ORDERS=1/1 node --test build/test/orders.test.js",
     "test:rules": "node test/rules-matter.mjs",
+    "shapes": "npm run -s build && node -e \"import('./dist/filter/shapes.js').then(({ SHAPES }) => require('node:fs').writeFileSync('schema/keys-0.1.json', JSON.stringify(SHAPES, null, 2) + '\\n'))\"",
+    "cases": "npm run -s pretest && node -e \"import('./build/test/cases.js').then(({ cases, textOf }) => Object.entries(cases).forEach(([name, one]) => require('node:fs').writeFileSync('examples/cases/' + name + '.json', textOf(one))))\"",
     "example": "node examples/load.mjs",
     "pretest": "npm run -s build && tsc -p test && node -e \"require('node:fs').cpSync('schema','build/schema',{recursive:true})\""
   },

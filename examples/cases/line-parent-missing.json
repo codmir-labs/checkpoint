@@ -1,0 +1,26 @@
+{
+  "what": "A parent is not there.",
+  "rule": "Is every parent of every checkpoint here, or before it in the list?",
+  "push": {
+    "whose": "shared",
+    "line": "<line>",
+    "from": null,
+    "to": "524cc1f7df994f83ac99fc9c830b31969b449bae",
+    "checkpoints": [
+      {
+        "id": "524cc1f7df994f83ac99fc9c830b31969b449bae",
+        "commit": "tree 8d4112137901fac6feeaa437dce30997bc29fb09\nparent 6f19b5b124d0f224b3b03b422d6332ce0d625725\nauthor builder <agent@checkpoint.invalid> 1767603720 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603720 +0000\n\nLong 2\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:02:00Z/2026-01-05T09:02:00Z\nRecorded: 2026-01-05T09:02:00Z\nItems: 1 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Long 2\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"6f19b5b124d0f224b3b03b422d6332ce0d625725\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:02:00Z\",\n    \"to\": \"2026-01-05T09:02:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:02:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "{\"id\":\"task:long-0000\",\"kind\":\"task\",\"text\":\"Do 0.\",\"status\":\"open\",\"who\":\"builder\",\"changed_by\":null,\"quote\":null,\"valid_from\":\"2026-01-05T09:00:00Z\",\"valid_to\":null,\"supersedes\":[],\"contradicts\":[],\"source\":[],\"sure\":\"inferred\",\"reason\":null}\n{\"id\":\"task:long-0001\",\"kind\":\"task\",\"text\":\"Do 1.\",\"status\":\"open\",\"who\":\"builder\",\"changed_by\":null,\"quote\":null,\"valid_from\":\"2026-01-05T09:01:00Z\",\"valid_to\":null,\"supersedes\":[],\"contradicts\":[],\"source\":[],\"sure\":\"inferred\",\"reason\":null}\n{\"id\":\"task:long-0002\",\"kind\":\"task\",\"text\":\"Do 2.\",\"status\":\"open\",\"who\":\"builder\",\"changed_by\":null,\"quote\":null,\"valid_from\":\"2026-01-05T09:02:00Z\",\"valid_to\":null,\"supersedes\":[],\"contradicts\":[],\"source\":[],\"sure\":\"inferred\",\"reason\":null}\n",
+          "state.md": "Step 2.\n"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "status": 422,
+    "code": "parent-missing"
+  },
+  "fetch": "refuses"
+}

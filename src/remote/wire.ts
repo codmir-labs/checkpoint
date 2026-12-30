@@ -28,8 +28,17 @@ export interface PushAnswer {
 /** Of the list only what a program needs to bring the lines. The rest is for a page. */
 export interface ListAnswer {
   lines: { name: string; end: string }[];
-  rows: { id: string; parents: string[]; removed: boolean }[];
+  /** Lines that cannot be used. In a shared place one push by hand can make one, so it stops no other. */
+  bad: BadLine[];
+  /** `parents` is null when the row does not say them. */
+  rows: { id: string; parents: string[] | null; removed: boolean }[];
   older: string | null;
+}
+export interface BadLine {
+  /** As a person can read it: what stands on no key is written out. */
+  line: string;
+  end: string | null;
+  problem: string;
 }
 export interface Refusal {
   status: number;
@@ -47,19 +56,29 @@ const areIds = (value: unknown): value is string[] => Array.isArray(value) && va
 export function readList(value: unknown, whose: Whose): ListAnswer | null {
   if (!isPart(value) || value['whose'] !== whose || !Array.isArray(value['lines']) || !Array.isArray(value['rows'])) return null;
   const { older } = value;
-  if (older !== null && (typeof older !== 'string' || older === '' || older.length > 1000)) return null;
+  if (older !== null && (typeof older !== 'string' || older === '' || !older.isWellFormed() || [...older].length > 1000)) return null;
+  const given = (value['lines'] as unknown[]).map((line) => (isPart(line) ? line : {}));
+  const times = new Map<unknown, number>();
+  for (const { name } of given) times.set(name, (times.get(name) ?? 0) + 1);
   const lines: ListAnswer['lines'] = [];
-  for (const line of value['lines'] as unknown[]) {
-    if (!isPart(line) || !isId(line['end']) || branchFault(line['name']) !== null) return null;
-    lines.push({ name: line['name'] as string, end: line['end'] });
+  const bad: BadLine[] = [];
+  for (const { name, end } of given) {
+    const wrong = branchFault(name) !== null ? 'No line can have this name.' : times.get(name)! > 1 ? 'It is in the list more than once.' : isId(end) ? null : 'The list does not say where it ends.';
+    if (wrong === null) lines.push({ name: name as string, end: end as string });
+    else bad.push({ line: shownLine(name), end: isId(end) ? end : null, problem: wrong });
   }
-  if (new Set(lines.map(({ name }) => name)).size < lines.length) return null;
-  const rows: ListAnswer['rows'] = [];
-  for (const row of value['rows'] as unknown[]) {
-    if (!isPart(row) || !isId(row['id']) || !areIds(row['parents'])) return null;
-    rows.push({ id: row['id'], parents: row['parents'], removed: typeof row['removed'] === 'string' });
-  }
-  return { lines, rows, older };
+  // A row without an id is like one that is not there: whatever needs it stays away.
+  const rows = (value['rows'] as unknown[]).flatMap((row): ListAnswer['rows'] =>
+    isPart(row) && isId(row['id']) ? [{ id: row['id'], parents: areIds(row['parents']) ? row['parents'] : null, removed: typeof row['removed'] === 'string' }] : [],
+  );
+  return { lines, bad, rows, older };
+}
+
+/** A wrong name for a terminal. It never reads like the name of a right line, also when it is cut. */
+function shownLine(name: unknown): string {
+  if (typeof name !== 'string' || name === '') return '(without a name)';
+  const text = [...name.slice(0, 200)].slice(0, 100).join('');
+  return text.replace(/[^\x20-\x7e]/gu, (letter) => `<U+${letter.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>`) + (text.length < name.length ? '…' : '');
 }
 
 export function readSent(value: unknown): Sent | null {

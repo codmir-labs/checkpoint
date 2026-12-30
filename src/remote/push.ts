@@ -1,13 +1,14 @@
 import { CheckpointError } from '../errors.ts';
+import { loadRules } from '../filter/rules.ts';
 import { commitsHere, loadCheckpoint } from '../git/objects.ts';
 import { comesAfter } from '../git/refs.ts';
 import type { Store } from '../git/store.ts';
 import { tipOf } from '../seen.ts';
 import { listCommits } from '../walk.ts';
 import { openDoor, sayReadOnly, sayRefusal, type Door, type Limits, type News } from './ask.ts';
-import type { Whose } from './ends.ts';
-import { planRequests, type Request, type Step } from './plan.ts';
-import { remember } from './remember.ts';
+import { NO_SUCH_NAME, type Whose } from './ends.ts';
+import { isSideOf, planRequests, type Request, type Step } from './plan.ts';
+import { remember, type Said } from './remember.ts';
 import { loadSent, makeLook } from './sent.ts';
 import { findRemote, type Remote } from './servers.ts';
 import { FRAME, roomOf, wayAround, writeSize } from './size.ts';
@@ -50,6 +51,16 @@ export interface Pushed {
   no_text: string[];
 }
 
+/** Everything went, or would go, and only the store cannot remember where a line ends at the server. */
+export class NotRemembered extends CheckpointError {
+  /** What `push` would have given back. */
+  readonly pushed: Pushed;
+  constructor(message: string, pushed: Pushed) {
+    super('STORE', message);
+    this.pushed = pushed;
+  }
+}
+
 /** So many looks at the server are enough: each one after the first means that somebody else was at work. */
 const LOOKS = 20;
 /** A server that says the same so often, and refuses each time, does not keep its own rules. */
@@ -58,7 +69,7 @@ const PORTION = 50;
 
 const NOTHING_SENT = { result: 'nothing to send' as const, checkpoints: 0, side_lines: [], no_text: [] };
 
-/** Sends what the server lacks of one branch. */
+/** Sends what the server lacks of one branch. Throws `NotRemembered` at the end when the store cannot remember where it ends there. */
 export async function push(store: Store, options: PushOptions = {}): Promise<Pushed> {
   const branch = options.branch ?? 'main';
   const whose: Whose = options.shared ? 'shared' : 'own';
@@ -80,27 +91,37 @@ async function pushThrough(store: Store, door: Door, remote: Remote, whose: Whos
   const taken = new Set<string>();
   const gone = new Set<string>();
   const sides = new Set<string>();
-  const end = (result: Pushed['result']): Pushed => ({ ...pushed, result, checkpoints: taken.size, side_lines: [...sides], no_text: [...gone] });
+  const unheld = new Set<string>();
+  const behind = (): Pushed => ({ ...pushed, result: 'behind', checkpoints: taken.size, side_lines: [...sides], no_text: [...gone] });
+  const end = (result: Pushed['result'], checkpoints = taken.size): Pushed => {
+    const done = { ...behind(), result, checkpoints };
+    if (unheld.size > 0) throw new NotRemembered(sayUnheld(done, [...unheld]), done);
+    return done;
+  };
 
   let seen = '';
   for (let look = 0, same = 0; look < LOOKS && same < SAME; look++) {
-    const { lines } = await door.list(null);
+    const { lines, bad } = await door.list(null);
+    const broken = bad.find(({ line }) => line === branch);
+    if (broken) throw new CheckpointError('SERVER', `The list of the server "${remote.name}" is wrong about the line ${branch}, so nothing ${taken.size > 0 ? 'more ' : ''}was sent. ${broken.problem} Whoever runs the server can look why.`);
     const here = await commitsHere(store, lines.map((line) => line.end));
     const ends = new Map(lines.map((line) => [line.name, line.end]));
     const from = ends.get(branch) ?? null;
+    if (from !== null && !here.has(from)) return behind();
+    // A side that went in an earlier call does not go again, so this is the only place that hears of it.
+    const known = lines.filter(({ name, end }) => name === branch || (here.has(end) && isSideOf(branch, name, end)));
+    await keepEnds(store, door, remote, whose, known.map(({ name, end }) => ({ line: name, end })), unheld);
     if (from !== null) {
-      if (!here.has(from)) return end('behind');
-      await remember(store, door, remote, whose, [{ line: branch, end: from }]);
       // The server can also be further than this branch, for example when the branch was not pulled yet.
       if (await comesAfter(store, from, tip)) return end(taken.size > 0 ? 'sent' : 'nothing to send');
-      if (!(await comesAfter(store, tip, from))) return end('behind');
+      if (!(await comesAfter(store, tip, from))) return behind();
     }
     const lacking = await listCommits(store, [tip, ...[...here].map((id) => `^${id}`)]);
     const now = `${from} ${lacking.length} ${most.count} ${most.bytes}`;
     same = now === seen ? same + 1 : 0;
     seen = now;
     if (look === 0) options.tell?.({ remote: remote.name, address: remote.address, branch, whose, checkpoints: lacking.length });
-    if (options.dryRun) return { ...end('would send'), checkpoints: lacking.length };
+    if (options.dryRun) return end('would send', lacking.length);
     await measure(store, lacking, sizes);
     const of = taken.size + lacking.length;
     const { requests, stuck } = await planRequests({
@@ -112,9 +133,9 @@ async function pushThrough(store: Store, door: Door, remote: Remote, whose: Whos
       most: { count: most.count, bytes: most.bytes - FRAME },
       after: (id, before) => comesAfter(store, id, before),
       // An end that is not here belongs to somebody else, so that name is taken: no part of ours comes after our own end.
-      endOf: (line) => (ends.has(line) ? (here.has(ends.get(line)!) ? ends.get(line)! : tip) : null),
+      endOf: (line) => (ends.has(line) ? (here.has(ends.get(line)!) ? ends.get(line)! : tip) : bad.some((one) => one.line === line) ? tip : null),
     });
-    const answer = await sendAll(store, door, remote, whose, requests, { taken, gone, sides, branch, most, sent: () => options.during?.({ kind: 'far', done: taken.size, of }) });
+    const answer = await sendAll(store, door, remote, whose, requests, { taken, gone, sides, unheld, branch, most, sent: () => options.during?.({ kind: 'far', done: taken.size, of }) });
     if (answer === 'look again') continue;
     if (stuck !== null) throw await sayStuck(store, stuck, sizes.get(stuck)! + FRAME, most.bytes);
     return end('sent');
@@ -134,6 +155,7 @@ interface Counted {
   taken: Set<string>;
   gone: Set<string>;
   sides: Set<string>;
+  unheld: Set<string>;
   branch: string;
   most: { count: number; bytes: number };
   /** Said after each request. */
@@ -162,7 +184,7 @@ async function sendAll(store: Store, door: Door, remote: Remote, whose: Whose, r
       throw sayRefusal(answer, remote, whose);
     }
     // It is stored there, so a push that is cut off from now on goes on behind it.
-    await remember(store, door, remote, whose, [{ line, end: to }]);
+    await keepEnds(store, door, remote, whose, [{ line, end: to }], counted.unheld);
     ids.forEach((id) => counted.taken.add(id));
     answer.noText.forEach((id) => counted.gone.add(id));
     if (line !== counted.branch) counted.sides.add(line);
@@ -174,7 +196,7 @@ async function sendAll(store: Store, door: Door, remote: Remote, whose: Whose, r
 
 /** Each one has to be whole before the first one leaves, and the filter of today must find nothing in it. */
 async function measure(store: Store, lacking: Step[], sizes: Map<string, number>): Promise<void> {
-  const look = makeLook(store);
+  const look = makeLook(loadRules(store));
   const open = lacking.filter(({ id }) => !sizes.has(id));
   let items = new Map<string, string>();
   for (let at = 0; at < open.length; at += PORTION) {
@@ -191,4 +213,20 @@ async function measure(store: Store, lacking: Step[], sizes: Map<string, number>
       sizes.set(id, roomOf(sent!));
     }
   }
+}
+
+/** No later request of this call needs what is written here, so a line that the store cannot remember stops none. */
+async function keepEnds(store: Store, door: Door, remote: Remote, whose: Whose, said: Said[], unheld: Set<string>): Promise<void> {
+  const found = await remember(store, door, remote, whose, said);
+  for (const { line } of said) {
+    if (found.unheld.has(line)) unheld.add(line);
+    else unheld.delete(line);
+  }
+}
+
+function sayUnheld({ result, branch, checkpoints, no_text }: Pushed, unheld: string[]): string {
+  const some = (count: number): string => `${count.toLocaleString('en')} checkpoint${count === 1 ? '' : 's'}`;
+  const there = result === 'would send' ? `${some(checkpoints)} would go to the line ${branch}.` : `All of the line ${branch} is on the server${no_text.length > 0 ? `, but for the text of ${some(no_text.length)} that it does not keep any more` : ''}.`;
+  const [first, ...more] = unheld.toSorted((a, b) => Number(b === branch) - Number(a === branch));
+  return `${there} But this store cannot remember where ${first === branch ? 'it' : `the line ${first}, with a part of a merge,`} ends there. ${NO_SUCH_NAME}${more.length > 0 ? ` The same goes for ${more.join(', ')}, with a part of a merge.` : ''}`;
 }

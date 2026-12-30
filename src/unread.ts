@@ -1,6 +1,7 @@
 import { findLine } from './blame.ts';
 import { CheckpointError } from './errors.ts';
 import { countWords, envelopeFault } from './form/check.ts';
+import { storedFault } from './form/schema.ts';
 import { readEnvelope, shownItem } from './form/read.ts';
 import { shown } from './form/shown.ts';
 import type { Item, LeftOut, Span } from './form/types.ts';
@@ -65,7 +66,7 @@ export async function unread(store: Store, options: { branch?: string } = {}): P
   for (const [id, ...parents] of commits) {
     const offset = offsetOfCommit(await nextBlob());
     const envelope = readEnvelope(await next());
-    if (envelopeFault(envelope)) throw new CheckpointError('FORM', 'The history holds a checkpoint that does not keep the form; `checkpoint verify` names it.');
+    if (storedFault(envelopeFault, envelope)) throw new CheckpointError('FORM', 'The history holds a checkpoint that does not keep the form; `checkpoint verify` names it.');
     const items = await next();
     const before: string[] = [];
     for (const _ of parents) before.push(await next());

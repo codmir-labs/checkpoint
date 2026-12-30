@@ -1,0 +1,8 @@
+{
+  "what": "The list of a place that does not exist.",
+  "rule": "and a `404` everywhere else",
+  "get": "?whose=all",
+  "answer": {
+    "status": 404
+  }
+}

@@ -23,6 +23,17 @@ For a moment there can be `events.writing`: whoever adds the events of what came
 
 Exactly three files, all UTF-8, all ending in a line feed (an empty file stays empty). They hold the **whole** memory at that moment, not only what changed.
 
+#### The one form
+
+One content has exactly one form, to the byte, so that `git diff` shows only real changes. A reader refuses every other one.
+
+- The envelope is JSON with two spaces of indent, each entry on a line of its own, `": "` behind a key, and one line feed at the end. An empty list is `[]` and an empty object `{}`.
+- An item is JSON on one line, without white space between the parts.
+- The keys stand in the order of the tables below, those inside `time`, `use` and `source` too. No key is there twice.
+- A letter is written as it is and never as `\uXXXX`. Only `"` and `\` have a `\` before them, and a `/` has none.
+- A number is a whole one from 0 to 9007199254740991, in plain digits.
+- The state has no white space around it, one line feed at its end, and no `\r`.
+
 ### `checkpoint.json`, the envelope
 
 JSON with two spaces of indent and the keys in this order. Every key is there.
@@ -30,10 +41,10 @@ JSON with two spaces of indent and the keys in this order. Every key is there.
 | Key | Value |
 | --- | --- |
 | `format` | `"checkpoint/0.1"` |
-| `title` | One line, 1 to 100 letters. |
+| `title` | One line, 1 to 100 letters. A letter is a code point of Unicode, here and in all lengths. |
 | `lines` | None to five sentences of at most 150 letters each. They are for people who read about the checkpoint, for example in a chat, and never open it. A merge names here what was settled by taking one side. |
-| `branch` | The branch it was made on. |
-| `parents` | Commit ids, the same and in the same order as in the commit. None, one or several. |
+| `branch` | The branch it was made on. Its name has 1 to 100 letters, in parts between `/`, each one a letter or digit and then letters, digits, `.`, `_` and `-`. It is not `HEAD`, has no `..` and no part that ends in `.` or `.lock`, and is not 40 to 64 digits out of `0-9 a-f`. |
+| `parents` | Commit ids, the same and in the same order as in the commit. None, one or several, none of them twice. |
 | `agent` | `{name, model}`. `model` may be `null`. |
 | `session` | An id, or `null`. |
 | `happened` | `{from, to}`: when the work was. `from` is not after `to`. |
@@ -43,15 +54,17 @@ JSON with two spaces of indent and the keys in this order. Every key is there.
 | `source` | `{kind, session, from, to}`: where in which chat. The last three may be `null`, and so may the whole. |
 | `left_out` | `{keys, rules}`: how many pieces the filter took out. Counts only. |
 
-Times are UTC and end in `Z`: `2026-01-31T09:30:00Z`, with or without three digits of milliseconds.
+Times are UTC and end in `Z`: `2026-01-31T09:30:00Z`, with or without three digits of milliseconds, from 1970 to 2999. The day and the time have to exist. `24:00:00` is the end of a day. It can be `24:00:00.000` too, and is the same moment as `00:00:00` of the next one.
 
 ### `state.md`, the picture now
 
-Prose, at most 600 words (see [What a word is](#what-a-word-is)): what it is about, where it stands, what comes next, what it waits for. It is written anew each time. It is empty only when the filter took everything out.
+Prose, at most 600 words (see [What a word is](#what-a-word-is)): what it is about, where it stands, what comes next, what it waits for. It is written anew each time. It is empty only when the filter took everything out. It may have line feeds and tabs, and no other control characters.
 
 #### What a word is
 
 A word is what stands between white space. Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without spaces, so there two letters count as one word: the letters of the whole text are counted together, and the half of them is rounded up. Such letters end what stands beside them: `Tシャツを3枚` has five of them, which count as three, and the words `T` and `3`: five words. What is left of a piece between them counts when it has a digit or a letter, and not when it is only a sign like `。`.
+
+A mark right behind one of these letters, or behind another mark of it, belongs to it, whatever the script. Anywhere else it is a letter or a sign like all others.
 
 The letters are these, as fixed ranges, because the names of scripts in Unicode grow from year to year:
 
@@ -68,20 +81,20 @@ In a piece with such letters, a digit or a letter is `0-9 A-Z a-z`, 00C0–1FFF,
 
 ### `items.jsonl`, the items
 
-One JSON object per line, no white space between the parts, sorted by the bytes of `id`, each `id` once, all keys there and in this order:
+One JSON object per line, sorted by the bytes of `id`, each `id` once, all keys there and in this order:
 
 | Key | Value |
 | --- | --- |
-| `id` | `<kind>:<name>`, for example `task:invite-mail`. At most 120 letters out of `A-Z a-z 0-9 . _ : ~ + / -`. The same matter keeps its id from checkpoint to checkpoint. |
+| `id` | `<kind>:<name>`, for example `task:invite-mail`. At most 120 letters out of `A-Z a-z 0-9 . _ : ~ + / -`, and the first one behind the colon is a letter or digit. The same matter keeps its id from checkpoint to checkpoint. |
 | `kind` | `goal`, `task`, `decision`, `question`, `fact`, `rule` or `lesson`. The same word as at the front of `id`. |
 | `text` | One or two sentences on one line, at most 500 letters. |
 | `status` | See below. |
 | `who` | Who said or did it. |
-| `changed_by` | The name of the agent or person who last gave the item other words (`text`, `reason`, `quote`), when that is somebody else than `who`. Otherwise `null`. |
+| `changed_by` | The name of the agent or person who last gave the item other words (`text`, `reason`, `quote`), when that is somebody else than `who`. Otherwise `null`: the same name in both is refused. |
 | `quote` | Their own words, at most 1000 letters, or `null`. |
 | `valid_from` | Since when it holds, and beside a quote when that was said. A time, or only a day (`2026-01-31`). |
 | `valid_to` | Until when it held, or `null`. |
-| `supersedes` | Ids of items that this one takes the place of. |
+| `supersedes` | Ids of items that this one takes the place of, never its own. At most 50, none twice, as in the next two lists. |
 | `contradicts` | Ids of items that say something else about the same matter. A merge writes it. |
 | `source` | Places where it can be looked up: a turn, an address. |
 | `sure` | `said` (somebody said it), `done` (it was done and seen), `inferred` (the agent concluded it). |
@@ -138,7 +151,9 @@ Recorded: 2026-01-31T09:41:00Z
 Items: 2 new, 1 changed, 1 closed, 0 taken back
 ```
 
-The author is the agent, with the date `happened.to`. The committer is `checkpoint`, with the date `recorded`. The mail addresses end in `.invalid`, they belong to nobody.
+The words behind `Items` are those of [the section above](#what-happened-to-an-item), against the first parent. The message ends in one line feed. More white space at the end does not count, for a reader and for `verify`, because git and people leave some there.
+
+The author is the agent, with the date `happened.to`. The committer is `checkpoint`, with the date `recorded`. The mail addresses end in `.invalid`, they belong to nobody. git takes `<` and `>` out of the name of the author, and some signs at its ends, so it can differ from `agent.name`. The envelope counts.
 
 ### The offset
 
@@ -156,9 +171,10 @@ With `--json`, `log`, `graph`, `show`, `diff`, `brief`, `blame`, `unread` and `f
 
 - An unknown field is an error, it is never silently dropped.
 - A `format` with a higher number is refused with one sentence that says so, before anything else is looked at.
-- Text without control characters, without halves of a surrogate pair, and without the characters that turn the direction of the text around them: U+202A to U+202E and U+2066 to U+2069. In a text of one line U+2028 and U+2029 are refused too.
+- Text without control characters (U+0000 to U+001F and U+007F to U+009F; only the state has line feeds and tabs), without white space around it, without halves of a surrogate pair, and without the characters that turn the direction of the text around them: U+202A to U+202E and U+2066 to U+2069. In a text of one line U+2028 and U+2029 are refused too, and the state may have them.
+- White space is, here and where words are counted, U+0009 to U+000D, U+0020, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF. Some languages have another list for it.
 - Other letters that nobody sees are taken, because some languages need them. A model reads them and a person does not, so whatever is made to be read (what the commands print, the text of `brief` and of `unread`) has them written out, like `<U+200F>`. `--json`, `graph` and `events` give the text as it is stored.
-  - Written out is each letter that has the property `Default_Ignorable_Code_Point` in Unicode, and U+FFF9 to U+FFFB. Among them are U+00AD, U+034F, U+061C, U+200B, U+200E, U+200F, U+2060 to U+206F, U+3164, U+FEFF, U+FFA0 and, apart from the variation signs, U+E0000 to U+E0FFF.
+  - Written out is each letter that has the property `Default_Ignorable_Code_Point` in Unicode, and U+FFF9 to U+FFFB. For a language without this property, all of them together: U+00AD, U+034F, U+061C, U+115F to U+1160, U+17B4 to U+17B5, U+180B to U+180F, U+200B to U+200F, U+202A to U+202E, U+2060 to U+206F, U+3164, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF.
   - Never written out are U+200C, U+200D and the variation signs: U+180B to U+180D, U+180F, U+FE00 to U+FE0F and U+E0100 to U+E01EF.
   - Some stay only where they do their work: behind the black flag U+1F3F4 the three to seven tag letters and digits of a place with U+E007F at their end; U+115F and U+1160 in an old Korean syllable, for the part that it lacks; U+180E between a Mongolian letter and a last U+1820 or U+1821; one U+200B between two Khmer letters; and up to four of U+1D173 to U+1D17A at a note, those that begin something before it and those that end something behind it.
 

@@ -384,3 +384,21 @@ test('verify finds damage, a foreign commit and a tree that was changed by hand'
   writeFileSync(join(store.dir, 'objects', blob.slice(0, 2), blob.slice(2)), 'broken');
   assert.ok((await verify(store)).problems.some(({ problem }) => problem.startsWith('git fsck')));
 });
+
+test('verify names each checkpoint with something behind its message, because push and log point there', async () => {
+  await Promise.all(['\u0001', '\u0001Hidden words', '\n\u0001\nHidden words', '\n\n\u0001a\u0001b\u0001', '\u0001\u0000Hidden words', '\u0000Hidden words'].map(async (more) => {
+    // Each in a store of its own, because git names only the first fault that it finds.
+    const store = await newStore();
+    const { id } = await save(store, draft('First', [task('a')]));
+    const text = (await tryGit(store.dir, ['cat-file', 'commit', id])).out.toString();
+    const made = (await tryGit(store.dir, ['hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], `${text}${more}`)).out.toString().trim();
+    await tryGit(store.dir, ['update-ref', 'refs/heads/main', made]);
+    const { ok, checkpoints, problems } = await verify(store);
+    assert.deepEqual([ok, checkpoints], [false, 1], JSON.stringify(more));
+    // git itself names a zero, and gives nothing of what is behind it.
+    if (!more.includes('\0')) assert.deepEqual(problems, [{ checkpoint: made, problem: 'The commit message does not say the same as the tree.' }]);
+    else assert.ok(problems.some(({ problem }) => problem.includes('git fsck') && problem.includes(made)), JSON.stringify(problems));
+    assert.doesNotMatch(JSON.stringify(problems), /Hidden/);
+    if (!more.startsWith('\0')) for (const work of [() => log(store), () => graph(store), () => blame(store, 'task:a')]) assert.match((await refusal(work)).message, /`checkpoint verify` names it/);
+  }));
+});

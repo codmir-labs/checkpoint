@@ -82,14 +82,18 @@ class TooLong extends CheckpointError {
 interface Answer {
   status: number;
   body: unknown;
+  bytes: number;
   /** How long the server asks to wait. */
   after: number | null;
 }
 
+/** What a server gives for one checkpoint, and how long the answer was. All but the first keeps only its own line away. */
+export type Given = { bytes: number } & (Sent | { gone: 'said' | 'perhaps' } | { unreadable: true } | { tooLong: true } | { noForm: true });
+
 /** The doors of one server, for one of its two places. */
 export interface Door {
   list(older: string | null): Promise<ListAnswer>;
-  files(id: string): Promise<Sent | null | 'too long' | 'unreadable'>;
+  files(id: string): Promise<Given>;
   push(request: PushRequest): Promise<PushAnswer | Refusal>;
   /** For a call that is about to end: nothing waits or is tried again, and what is on its way still has a moment. */
   hurry(): void;
@@ -117,11 +121,11 @@ export function openDoor(remote: Remote, whose: Whose, given: Partial<Limits> = 
       void response.body?.cancel().catch(() => {});
       return refuse(`The server "${remote.name}" sends to another address, and your key is not taken there. If it has moved, take it away with \`checkpoint remote remove ${remote.name}\` and add it with the new address.`);
     }
-    return { status, body: await readBody(response), after: readAfter(response.headers) };
+    return { status, ...(await readBody(response)), after: readAfter(response.headers) };
   }
 
   /** Counts while it reads, because a server that never ends says nothing about it beforehand. */
-  async function readBody(response: Response): Promise<unknown> {
+  async function readBody(response: Response): Promise<Pick<Answer, 'body' | 'bytes'>> {
     const parts: Uint8Array[] = [];
     let size = 0;
     for await (const part of (response.body ?? []) as AsyncIterable<Uint8Array>) {
@@ -131,9 +135,9 @@ export function openDoor(remote: Remote, whose: Whose, given: Partial<Limits> = 
       parts.push(part);
     }
     try {
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts)));
+      return { body: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts))), bytes: size };
     } catch {
-      return undefined;
+      return { body: undefined, bytes: size };
     }
   }
 
@@ -218,19 +222,20 @@ export function openDoor(remote: Remote, whose: Whose, given: Partial<Limits> = 
       if (status !== 200) throw sayRefusal(readRefusal(status, body), remote, whose);
       return readList(body, whose) ?? wrong();
     },
-    /** Null when the server does not have it, or not its text. In a shared place anybody can have sent one that is too long, so that does not end the call. */
+    /** In a shared place anybody can have sent one that is too long, or that this server gives in no form, so neither ends the call. */
     async files(id) {
       const answer = await ask(`/${id}/files?whose=${whose}`).catch((error: unknown) => {
         if (error instanceof TooLong && error.status === 200) return null;
         throw error;
       });
-      if (answer === null) return 'too long';
-      const { status, body } = answer;
-      if (status === 404 || (status === 422 && readRefusal(status, body).code === 'removed')) return null;
+      if (answer === null) return { tooLong: true, bytes: limits.answerBytes };
+      const { status, body, bytes } = answer;
+      if (status === 422 && readRefusal(status, body).code === 'removed') return { gone: 'said', bytes };
+      if (status === 404) return { gone: 'perhaps', bytes };
       // One text that is damaged there stays so, and it is no reason to do without the other lines.
-      if (status === 503 && readRefusal(status, body).code === 'unreadable') return 'unreadable';
+      if (status === 503 && readRefusal(status, body).code === 'unreadable') return { unreadable: true, bytes };
       if (status !== 200) throw sayRefusal(readRefusal(status, body), remote, whose);
-      return readSent(body) ?? wrong();
+      return { ...(readSent(body) ?? { noForm: true }), bytes };
     },
     async push(request) {
       const { status, body } = await ask('', JSON.stringify(request));

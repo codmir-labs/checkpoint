@@ -60,16 +60,16 @@ export function writeTooLarge(id: string, { bytes, most, first }: TooLarge): str
 export function writeFetched({ remote, whose, checkpoints, lines }: Fetched): string {
   const name = (line: string): string => `${remote}:${whose === 'shared' ? 'shared:' : ''}${line}`;
   if (lines.length === 0) return `${remote} has no checkpoint yet.\n`;
-  const news = lines.filter(({ state }) => state === 'new' || state === 'moved').map(({ line, end }) => `${short(end)}  ${name(line)}\n`);
+  const news = lines.filter(({ state }) => state === 'new' || state === 'moved').map(({ line, end }) => `${short(end!)}  ${name(line)}\n`);
   const stopped = lines.some(({ state }) => state === 'incomplete' || state === 'refused');
   return `${checkpoints === 0 ? (stopped ? `Nothing new came from ${remote}.` : `There is nothing new at ${remote}.`) : `${many(checkpoints, 'checkpoint')} came from ${remote}.`}\n${news.join('')}`;
 }
 
-/** Lines with a checkpoint that is not right. The others came, and `fetch` ends with 1. */
+/** Lines with a checkpoint that is not right, or that are wrong themselves. The others came, and `fetch` ends with 1. */
 export function writeRefused({ remote, lines }: Fetched): string {
   return lines
     .filter(({ state }) => state === 'refused')
-    .map(({ line, checkpoint, problem }) => `The line ${line} did not come: ${remote} gives something wrong as the checkpoint ${short(checkpoint!)}. ${problem} Each later fetch looks at it again.\n`)
+    .map(({ line, checkpoint, problem }) => `The line ${line} did not come${checkpoint === undefined ? '.' : `: ${remote} gives something wrong as the checkpoint ${short(checkpoint)}.`} ${problem} Each later fetch looks at it again.\n`)
     .join('');
 }
 
