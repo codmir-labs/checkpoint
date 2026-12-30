@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
 import type { Counts, Content, Checkpoint } from '../form/types.ts';
 import { writeFiles } from '../form/write.ts';
@@ -63,23 +64,39 @@ function gitName(name: string): string {
   return name.replace(/[<>]/g, '').replace(/^[\s.,:;"'\\]+|[\s.,:;"'\\]+$/g, '') || 'agent';
 }
 
+/** So often a checkpoint is written before a fault is named. */
+const TRIES = 5;
+
 /**
  * Writes the three files, the tree and the commit. No branch points at it yet. Both dates of the commit carry the
  * given offset: without one it is that of this computer, as with `git commit`.
+ *
+ * Another save may be packing the store at the same moment. Then each folder of objects that is empty goes, and git
+ * cannot write into one that goes just now. `mktree` does not even say so: it gives the id and ends well, and only
+ * `commit-tree` misses the tree. So all of it is written again. The same content has the same id, so nothing is there twice.
  */
 export async function writeCommit(store: Store, content: Content, counts: Counts, offset?: Offset): Promise<string> {
   const { envelope } = content;
   const clock = offset ?? offsetHere(envelope.recorded);
   const files = Object.entries(writeFiles(content));
-  const blobs = await Promise.all(files.map(([, text]) => gitText(store.dir, ['hash-object', '-w', '--stdin'], text)));
-  const tree = await gitText(store.dir, ['mktree'], files.map(([name], index) => `100644 blob ${blobs[index]}\t${name}\n`).join(''));
   const parents = envelope.parents.flatMap((parent) => ['-p', parent]);
-  return gitText(store.dir, ['commit-tree', tree, ...parents], writeMessage(envelope, counts), {
+  const message = writeMessage(envelope, counts);
+  const names = {
     GIT_AUTHOR_NAME: gitName(envelope.agent.name),
     GIT_AUTHOR_EMAIL: 'agent@checkpoint.invalid',
     GIT_AUTHOR_DATE: gitDate(envelope.happened.to, clock),
     GIT_COMMITTER_NAME: 'checkpoint',
     GIT_COMMITTER_EMAIL: 'checkpoint@checkpoint.invalid',
     GIT_COMMITTER_DATE: gitDate(envelope.recorded, clock),
-  });
+  };
+  for (let tries = 1; ; tries++) {
+    try {
+      const blobs = await Promise.all(files.map(([, text]) => gitText(store.dir, ['hash-object', '-w', '--stdin'], text)));
+      const tree = await gitText(store.dir, ['mktree'], files.map(([name], index) => `100644 blob ${blobs[index]}\t${name}\n`).join(''));
+      return await gitText(store.dir, ['commit-tree', tree, ...parents], message, names);
+    } catch (error) {
+      if (tries === TRIES) throw error;
+      await wait(Math.random() * 20 * tries);
+    }
+  }
 }

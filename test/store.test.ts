@@ -278,6 +278,33 @@ test('a store with many loose objects is packed by save, also when many save at 
   assert.deepEqual([join(store.dir, 'packing'), half, young].map((file) => existsSync(file)), [false, false, true]);
 });
 
+test('a save writes again what git could not write while the store was packed, and names a fault that stays', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const store = await newStore();
+  await save(store, draft('First', [task('a')]));
+  const real = (await run('sh', ['-c', 'command -v git'])).out.trim();
+  const bin = folder();
+  // Before git stands a program that lets the first writing of each kind meet folders into which nobody can write, as
+  // when they go at that moment. What git says and with which code it ends is its own.
+  const meets = `if mkdir "${bin}/$what" 2>/dev/null; then chmod -R a-w "$GIT_DIR/objects"; '${real}' "$@"; code=$?; chmod -R u+w "$GIT_DIR/objects"; exit $code; fi`;
+  const always = `echo "$what" >> '${bin}/calls'; echo 'error: No space left on device' >&2; exit 1`;
+  const stand = (kinds: string, does: string): void =>
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor what in ${kinds}; do case " $* " in *" $what "*) ${does};; esac; done\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const path = process.env['PATH'];
+  process.env['PATH'] = `${bin}:${path}`;
+  try {
+    stand('hash-object mktree commit-tree', meets);
+    await save(store, draft('Second', [task('b')]), { changes: true });
+    assert.deepEqual(readdirSync(bin).toSorted(), ['commit-tree', 'git', 'hash-object', 'mktree']);
+    stand('commit-tree', always);
+    assert.equal((await refusal(save(store, draft('Third'), { changes: true }))).message, 'git commit-tree failed: error: No space left on device');
+    assert.equal(readFileSync(join(bin, 'calls'), 'utf8'), 'commit-tree\n'.repeat(5));
+  } finally {
+    process.env['PATH'] = path;
+  }
+  assert.deepEqual((await log(store)).map(({ title }) => title), ['Second', 'First']);
+  assert.equal((await verify(store)).ok, true);
+});
+
 test('verify looks again before it names a fault, because a save may be packing the store', { skip: process.platform === 'win32' }, async () => {
   const store = await newStore();
   await save(store, draft('First', [task('a')]));

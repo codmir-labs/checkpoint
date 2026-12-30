@@ -2,6 +2,10 @@
 
 ## Not in a version yet
 
+- When several agents saved at once and one of them packed the store at that moment, another `save` could end with `git commit-tree failed: fatal: … is not a valid object`. It was rare, nothing was lost, and the same `save` again worked. Now it writes again by itself. (git's `mktree` ends well also when it could not write, so the fault showed only one step later.)
+
+## Not in a version yet
+
 - On a Mac, when several `init` ran at the same moment, one could say that the folder is not empty where it should say that there is a store already. git puts a file with the name `ä` into its folder for a moment, and `init` took it for one of yours.
 
 ## 0.1.4 (not on npm yet)

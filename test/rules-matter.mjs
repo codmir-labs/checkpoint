@@ -105,6 +105,7 @@ const rules = [
   { rule: 'An answer names no row that the record does not have.', file: 'src/written.ts', old: 'if (strange !== undefined)', now: 'if (strange === -1)', tests: ['writing'] },
   { rule: 'An answer that breaks off in a quote does not take for ever.', file: 'src/written.ts', old: 'if (!pass(OPEN_STRING) ||', now: "if (!pass(new RegExp(`${OPEN_STRING.source}(?=\")`, 'y')) ||", tests: ['writing'] },
   { rule: 'Two answers in one text are refused.', file: 'src/written.ts', old: 'if (found.length > 1)', now: 'if (found.length > 9)', tests: ['writing'] },
+  { rule: 'What git could not write while the store was packed is written again.', file: 'src/git/objects.ts', old: 'const TRIES = 5;', now: 'const TRIES = 1;', tests: ['store'] },
   { rule: 'verify looks again before it names a fault.', file: 'src/verify.ts', old: 'tries < 2', now: 'tries < 0', tests: ['store'] },
   { rule: 'The half pack of a killed packing goes.', file: 'src/git/pack.ts', old: '    clearHalfPacks(store);\n', now: '', tests: ['store'] },
   { rule: 'That of a running one stays.', file: 'src/git/pack.ts', old: 'if (about && Date.now() - about.mtimeMs > STALE) rmSync(join(packs', now: 'if (about) rmSync(join(packs', tests: ['store'] },
