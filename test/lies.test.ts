@@ -217,15 +217,15 @@ test('a history that git cannot list is a fault, also when every commit is sound
 
 test('a text of more than 64 MB is not read, and verify names it and goes on', async () => {
   const store = await newStore();
-  const [root, next, last] = makeChain(3) as [Sent, Sent, Sent];
+  const [root, next] = makeChain(2) as [Sent, Sent];
   // It takes some hundred kilobytes in the store.
   const large = remake(next, { 'items.jsonl': ' '.repeat(TEXT_BYTES + 1) });
-  const child = remake(last, {}, (commit) => commit.replace(next.id, large.id));
+  const items = next.files['items.jsonl'].trimEnd().split('\n').map((line) => JSON.parse(line) as Item);
+  const [child] = makeChain(1, large.id, items) as [Sent];
   await putSent(store, [root, large, child]);
   const { checkpoints, problems } = await verify(store);
-  assert.deepEqual([checkpoints, problems[0]], [3, { checkpoint: large.id, problem: 'Its items.jsonl is 65 MB long, and no more than 64 MB are read.' }]);
-  // Of the one behind it the envelope names another parent. Nothing is said of its counts, which nobody can know.
-  assert.deepEqual(problems.slice(1), [{ checkpoint: child.id, problem: 'The envelope names other parents than the commit.' }]);
+  // Nothing is said of the one behind it: nobody can know whether its counts are right.
+  assert.deepEqual([checkpoints, problems], [3, [{ checkpoint: large.id, problem: 'Its items.jsonl is 65 MB long, and no more than 64 MB are read.' }]]);
   assert.deepEqual(await refusal(show(store, large.id)), { code: 'STORE', message: `The file items.jsonl of the checkpoint ${large.id.slice(0, 10)} is 65 MB long, and no more than 64 MB are read.` });
 });
 
