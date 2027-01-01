@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as print from './cli/print.ts';
 import * as told from './cli/server.ts';
@@ -73,6 +73,13 @@ function store(flags: Values): Store {
   const dir = flags.store ?? (process.env['CHECKPOINT_STORE'] || checkpoint.findStore(process.cwd()));
   if (dir === null) throw new CheckpointError('STORE', 'There is no store here. `checkpoint init` makes one.');
   return checkpoint.openStore(dir);
+}
+
+/** The store that the commands took here until now. One with another name is found only by who names it, so it takes the place of none. */
+function storeAbove(dir: string): string | null {
+  const above = basename(dir) === checkpoint.STORE_NAME ? checkpoint.findStore(dirname(dirname(dir))) : null;
+  // Above the root of the disk there is only the root again.
+  return above === dir ? null : above;
 }
 
 /** For `verify`: what keeps a store from being read can be the piece of another account, and then it says so first. */
@@ -180,8 +187,9 @@ const commands: Record<string, Command> = {
     async run([folder], flags) {
       const made = await checkpoint.initStore(folder ?? flags.store ?? (process.env['CHECKPOINT_STORE'] || checkpoint.STORE_NAME));
       const open = checkpoint.isOpenToOthers(made);
-      if (flags.json) json({ store: made.dir, id: made.id, open_to_others: open });
-      else out(`Made a store in ${folder ?? flags.store ?? (process.env['CHECKPOINT_STORE'] || checkpoint.STORE_NAME)}.\n`);
+      const above = storeAbove(made.dir);
+      if (flags.json) json({ store: made.dir, id: made.id, open_to_others: open, store_above: above });
+      else out(`Made a store in ${folder ?? flags.store ?? (process.env['CHECKPOINT_STORE'] || checkpoint.STORE_NAME)}.\n${print.writeStoreAbove(above)}`);
       if (open) note(`Other accounts on this computer can open this store: its folder ${isOfAnother(made) ? 'belongs to one of them' : 'could not be closed to them'}. Nothing is wrong with the store, but keep nothing private in it.\n`);
     },
   },

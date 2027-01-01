@@ -22,7 +22,7 @@ const known: { starts: string; not?: string }[] = [
   { starts: '{\n  "hooks": ' },
   { starts: 'checkpoint init\n\ncheckpoint save <<' },
   { starts: 'checkpoint save --changes <<' },
-  { starts: "import { initStore, save, brief } from '@codmir/checkpoint';" },
+  { starts: "import { existsSync } from 'node:fs';" },
   { starts: 'export CHECKPOINT_STORE=' },
   { starts: '* e33c00e5a2 ', not: 'It is what `log --graph` prints. cli.test.ts compares it with the one of the example day.' },
   { starts: '{ "rules": ' },
@@ -119,22 +119,38 @@ test('the store of another folder is found by the line of the README, with a bla
   assert.deepEqual([code, /^There is no checkpoint yet/.test(out)], [0, true]);
 });
 
-test('the program of the README runs, and that of docs/COMMANDS.md goes on behind it', async () => {
+test('the program of the README runs each time, and that of docs/COMMANDS.md goes on behind it', async () => {
   const { cwd } = place();
   link(join(cwd, 'node_modules'));
   const start = async (name: string, text: string): Promise<void> => {
-    // Each of the two hands the text over and prints nothing.
-    writeFileSync(join(cwd, name), `${text}process.stdout.write(text);\n`);
+    writeFileSync(join(cwd, name), text);
     const done = await run(process.execPath, [name], { cwd });
     fine(done);
     assert.match(done.out, /^# Notes from the work so far/);
   };
-  await start('first.mjs', block("import { initStore, save, brief } from '@codmir/checkpoint';"));
-  const store = openStore(join(cwd, '.checkpoint'));
+  // A program runs more than once, and the coding agent beside it keeps a memory of its own.
+  for (const _ of ['the first time', 'the next time']) await start('first.mjs', block("import { existsSync } from 'node:fs';"));
+  assert.equal(existsSync(join(cwd, '.checkpoint')), false);
+  const store = openStore(join(cwd, 'my-agent-memory'));
   assert.deepEqual((await brief(store)).open.map(({ id }) => id), ['task:mail']);
   const [, second] = /^## The library\n[\s\S]*?```js\n([\s\S]*?)```/m.exec(read('docs/COMMANDS.md'))!;
-  await start('second.mjs', second!);
+  // This one hands the text over and prints nothing.
+  await start('second.mjs', `${second!}console.log(text);\n`);
   assert.deepEqual((await show(store)).items.map(({ id, status }) => [id, status]), [['task:mail', 'done'], ['task:send', 'open']]);
+});
+
+test('an agent knows this program by the first line of its help, and hears which rules are not its own to give', async () => {
+  const [, line] = /If `checkpoint help` begins with "([^"]+)"/.exec(readme)!;
+  assert.equal((await cli(['help'])).out.split('\n')[0], line);
+  const [, names] = /Ask about (.+) by name\. Without an answer leave these three out\./.exec(readme)!;
+  const { permissions } = JSON.parse(block('{\n  "hooks": ')) as { permissions: { allow: string[] } };
+  assert.deepEqual([...names!.matchAll(/`([^`]+)`/g)].map(([, name]) => name), permissions.allow.slice(-3).map((rule) => /save|take-back|Edit/.exec(rule)?.[0]));
+});
+
+test('docs/COMMANDS.md names every status that the form has', () => {
+  const [, part] = /^## How an item ends\n([\s\S]*?)^## /m.exec(read('docs/COMMANDS.md'))!;
+  const schema = JSON.parse(read('schema/draft-0.1.schema.json')) as { $defs: { status: { enum: string[] } } };
+  assert.deepEqual([...part!.matchAll(/^\| `(\w+)` \|/gm)].map(([, name]) => name).sort(), schema.$defs.status.enum.toSorted());
 });
 
 test('the places that the README leads to are there', () => {

@@ -17,11 +17,13 @@ This is version 0.1, and the form can still change. Nobody has tried it on Windo
 
 **If you are an agent that sets this up,** the steps are [here](#with-claude-code), and this holds for them:
 
-- Ask the person before you install anything, change the prefix of npm or write hooks into your own settings. Only they accept the folder.
-- If `checkpoint --version` answers, skip the install. If `.checkpoint` is there, skip `init`.
-- If there are settings already, keep all that is in them, and add the entries beside it.
-- The hooks begin with the next session. In this one read `.checkpoint-hooks/memory.md` now, and save once before you end.
-- If you are not Claude Code, [look for your name](docs/AGENTS.md). If it is missing, put the lines of `examples/agents/memory.md` into the file that you read at the start, often `AGENTS.md`.
+- Ask the person before you install anything, change the prefix of npm or write hooks into your own settings. If git is too old and nobody allows a newer one, stop, and write no hooks.
+- **The rules under `allow` are the person's decision,** because with them you save without asking. Ask about `save`, `take-back` and `Edit` by name. Without an answer leave these three out.
+- If `checkpoint help` begins with "checkpoint saves what an AI agent did, decided and learned.", it is installed. If `checkpoint --version` is older than the `version` in `package.json` here, ask, and then [update it](docs/COMMANDS.md#the-command-itself). If it is missing, clone outside the project.
+- If `.checkpoint` is there, skip `init`. Copy only files that are missing in `.checkpoint-hooks`, because the person may have changed theirs.
+- Write into `.claude/settings.json`, and leave `settings.local.json` alone. Keep all that is in it, and add the entries beside it.
+- Steps 1 to 3 are yours. Then tell the person to start `claude` anew and to accept the folder. The hooks begin there. In this session read `.checkpoint-hooks/memory.md` now, and save once before you end when something was decided.
+- If you are not Claude Code, [look for your name](docs/AGENTS.md). If it is missing, put the lines of `"$(npm root -g)"/@codmir/checkpoint/examples/agents/memory.md` into the file that you read at the start, often `AGENTS.md`.
 
 Some lines of a brief, from a made-up day in a web shop:
 
@@ -33,7 +35,9 @@ Some lines of a brief, from a made-up day in a web shop:
 
 ## Begin
 
-**Look first:** `node --version` has to say 22 or more, and `git --version` 2.45 or more. Ubuntu 24.04 comes with git 2.43, which is too old. Then this gives you the command `checkpoint`:
+**Look first:** `node --version` has to say 22 or more, and `git --version` 2.45 or more. Ubuntu 24.04 comes with git 2.43, which is too old. [The page of git](https://git-scm.com/downloads/linux) names a source with a newer one for Ubuntu. To take it you need the right to install on this computer.
+
+Go to a folder outside your project, where the clone can stay: the command runs from it. Then this gives you the command `checkpoint`:
 
 ```
 git clone https://github.com/codmir-labs/checkpoint
@@ -41,7 +45,7 @@ cd checkpoint
 npm ci && npm run build && npm link
 ```
 
-Keep this folder, because the command runs from it. [A newer version, no right to `npm link`, or away with it](docs/COMMANDS.md#the-command-itself).
+[A newer version, no right to `npm link`, or away with it](docs/COMMANDS.md#the-command-itself).
 
 ### With Claude Code
 
@@ -102,8 +106,7 @@ checkpoint init
 
 checkpoint save <<'END'
 {
-  "envelope": { "title": "Invite mails are planned", "agent": { "name": "builder" },
-                "lines": ["The invite mails are planned.", "Next is the sending."] },
+  "envelope": { "title": "Invite mails are planned", "agent": { "name": "builder" } },
   "state": "The shop needs invite mails. The text is ready. Next is the sending.",
   "items": [
     { "id": "task:invite-mail", "text": "Send the invite mails.", "who": "builder" },
@@ -119,7 +122,7 @@ checkpoint brief
 
 An `id` is a kind and a name. The kinds are goal, task, decision, question, fact, rule and lesson. **When a person said it,** give their name as `who`, their words as `quote`, and `"sure": "said"`. Without `sure` the brief says that the agent concluded it.
 
-With `--changes` you name only the items that are new or changed. The title, the name of the agent and the whole `state` are needed each time:
+With `--changes` you name only the items that are new or changed. What you leave out still holds. The title, the name of the agent and the whole `state` are needed each time:
 
 ```sh
 checkpoint save --changes <<'END'
@@ -128,7 +131,7 @@ checkpoint save --changes <<'END'
   "state": "The invite mails are sent. Next is a reminder for those who did not answer.",
   "items": [
     { "id": "task:invite-mail", "status": "done" },
-    { "id": "task:reminder", "text": "Remind those who did not answer.", "who": "builder" }
+    { "id": "task:reminder", "text": "Remind those who did not answer.", "who": "builder", "due": "2027-06-01" }
   ]
 }
 END
@@ -141,16 +144,21 @@ An agent writes the draft into a file and calls `checkpoint save --changes --del
 Checkpoint is also a library. Call `npm link @codmir/checkpoint` in the folder of your program, and then, in `first.mjs`:
 
 ```js
-import { initStore, save, brief } from '@codmir/checkpoint';
+import { existsSync } from 'node:fs';
+import { initStore, openStore, save, brief } from '@codmir/checkpoint';
 
-const store = await initStore('.checkpoint'); // the next time: openStore('.checkpoint')
+const folder = 'my-agent-memory';
+const store = existsSync(`${folder}/store.json`) ? openStore(folder) : await initStore(folder);
 await save(store, {
   envelope: { title: 'The list is ready', agent: { name: 'my-agent' } },
   state: 'The list is ready. Next is the mail.',
   items: [{ id: 'task:mail', text: 'Write the mail.', who: 'my-agent' }],
 }, { changes: true });
-const { text } = await brief(store, { words: 900 }); // goes before the first message to your model
+const { text } = await brief(store, { words: 900 });
+console.log(text); // later it goes before the first message to your model
 ```
+
+Your program gets a store of its own this way. Take `.checkpoint` only if it shall write into the memory of your coding agent.
 
 [More about it](docs/COMMANDS.md#the-library), and [a whole loop](examples/loop.mjs).
 
@@ -172,7 +180,7 @@ export CHECKPOINT_STORE="/path/to/your-project/.checkpoint"
 | `log`, `show`, `diff`, `blame` | The history, one checkpoint, what changed between two, and who brought an item. |
 | `find` | Searches by words, not by meaning. |
 | `due` | Open tasks and questions with a date, what is late first. |
-| `take-back` | Says that an item was wrong, and why. It no longer holds, and the history keeps it. |
+| `take-back` | Says that an item was wrong, and why with `--reason`. It no longer holds, and the history keeps it. |
 | `branch`, `merge` | Memory on several lines. What both sides changed in different ways, you settle first. |
 | `remote`, `push`, `fetch`, `pull` | To a server and from there to your other computers. You need [a server](docs/SERVER.md) for it, [a small one](examples/server/README.md) is here. |
 | `unread`, `seen`, `bitrate` | What you have not read, and [whether the agent has to wait for you](docs/BITRATE.md). |

@@ -45,6 +45,9 @@ export function writeStillSuperseded(items: Saved['still_superseded']): string {
   return `${were}: ${items.map(({ id, by }) => (by ? `${id} by ${by}` : id)).join(', ')}. To bring ${them} back, save ${them} with --changes and "status": ${[...status].join(' or ')}.\n`;
 }
 
+/** A package in a big project may want a memory of its own, so this refuses nothing. */
+export const writeStoreAbove = (above: string | null): string => (above === null ? '' : `A folder above has a store too: ${above}. In this folder and below it the commands now use the new one.\n`);
+
 /** A hint and no refusal: an agent may quote a log too. */
 export function writeQuotedAsInferred(ids: string[]): string {
   if (ids.length === 0) return '';

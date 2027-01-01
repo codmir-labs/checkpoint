@@ -33,14 +33,14 @@ Find your agent here:
 
 1. Get the command `checkpoint`: [the README says how](../README.md#begin). It needs Node 22 and git 2.45 or newer. Then go to the folder of your project, and not to the clone, and make a store: `checkpoint init`.
 2. Copy the two files of [`examples/agents/`](../examples/agents) into a folder `.checkpoint-hooks` in your project: `mkdir -p .checkpoint-hooks`, then `cp "$(npm root -g)"/@codmir/checkpoint/examples/agents/* .checkpoint-hooks/`.
-   - [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like.
+   - [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like. When you copy again, your own lines are gone: keep them first, or copy only `ask-to-save.mjs`.
    - [`ask-to-save.mjs`](../examples/agents/ask-to-save.mjs) is the stop hook, the same for all agents. It needs only Node.
 
    With Codex CLI, Droid and GitHub Copilot CLI the project has to be the root of a git repository. If it is not, write the full path of `ask-to-save.mjs` into the command. Otherwise the stop hook fails, and the agent is never asked to save. GitHub Copilot CLI reads `.github/hooks` only in the root of the repository, so there the file goes into that root, and not into your project.
 3. Put the sample of your agent into its file. If the file is there already, keep all that is in it, and add one entry for the start and one for the stop beside what stands there.
 4. With every agent but Claude Code, put the lines of `memory.md` into `AGENTS.md`.
 5. Call `checkpoint brief` in the same terminal. "There is no checkpoint yet" or a brief is right. Anything else is a fault that the start hook would not show.
-6. Start the agent in the folder of your project. From a folder below it Claude Code does not read `.claude/settings.json`, [by its documents](https://code.claude.com/docs/en/settings). The hooks begin with the next session. The one that has set them up reads `memory.md` by itself and saves once before it ends.
+6. Start the agent in the folder of your project. From a folder below it Claude Code does not read `.claude/settings.json`, [by its documents](https://code.claude.com/docs/en/settings). The hooks begin with the next session. The one that has set them up reads `memory.md` by itself, and saves once before it ends when something was decided.
 
 **Your agent is not in the table?** Then the lines alone are the way: put those of `memory.md` into the file that it reads at the start, for many that is `AGENTS.md`. They tell it to run `checkpoint brief` and to save.
 

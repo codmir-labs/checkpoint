@@ -75,6 +75,7 @@ function checkWord(word: string, rule: never, value: unknown, where: string, sch
       return (rule as unknown[]).includes(value) ? null : `${where} must be one of ${(rule as string[]).join(', ')}.`;
     case 'pattern':
       if (text === null || (text.isWellFormed() && matches(rule, text))) return null;
+      if (hasUnknownKind(rule, text)) return `${where} must begin with one of ${kinds.join(', ')}, then a colon and a name, like task:invite-mail.`;
       return `${where} does not have the right form${hint(rule)}.`;
     case 'minLength':
       return text !== null && text.length < (rule as number) ? `${where} is empty.` : null;
@@ -121,6 +122,11 @@ function typeWord(type: string): string {
   const words: Record<string, string> = { string: 'text', integer: 'a whole number', array: 'a list', object: 'an object', null: 'null' };
   return words[type] ?? type;
 }
+
+const kinds = defs['kind']!['enum'] as string[];
+
+/** An id like `note:x` has a kind, a colon and a name. Only the kind is one that we do not know. */
+const hasUnknownKind = (pattern: string, text: string): boolean => pattern === defs['id']!['pattern'] && text.includes(':') && !kinds.includes(text.slice(0, text.indexOf(':')));
 
 function hint(pattern: string): string {
   if (pattern === defs['time']!['pattern']) return ' (a time like 2026-01-31T09:30:00Z)';

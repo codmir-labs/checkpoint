@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -442,4 +442,27 @@ test('eight at once, with hard links and without, in a new folder and on what ot
       }
     }
   }
+});
+
+test('init says when a folder above has a store, and makes the new one all the same', async () => {
+  const top = realpathSync(folder());
+  const below = join(top, 'packages/mail');
+  mkdirSync(below, { recursive: true });
+  const first = await cli(['init'], { cwd: top });
+  assert.deepEqual(first, { code: 0, out: 'Made a store in .checkpoint.\n', err: '' });
+  // A store with another name is used only by who names it.
+  assert.deepEqual(await cli(['init', 'notes'], { cwd: below }), { code: 0, out: 'Made a store in notes.\n', err: '' });
+  assert.deepEqual(await cli(['init'], { cwd: below }), {
+    code: 0,
+    out: `Made a store in .checkpoint.\nA folder above has a store too: ${join(top, '.checkpoint')}. In this folder and below it the commands now use the new one.\n`,
+    err: '',
+  });
+  // As it says, the commands use the new one there.
+  assert.equal((await cli(['save'], { cwd: below, input: JSON.stringify(draft('The mail is planned')) })).code, 0);
+  assert.match((await cli(['log'], { cwd: below })).out, /The mail is planned/);
+  assert.equal((await cli(['log'], { cwd: top })).out, 'There is no checkpoint yet.\n');
+  // The nearest one counts, and with --json it stands in the answer.
+  mkdirSync(join(below, 'texts'));
+  const json = async (cwd: string): Promise<unknown> => (JSON.parse((await cli(['init', '--json'], { cwd })).out) as { store_above: unknown }).store_above;
+  assert.deepEqual([await json(join(below, 'texts')), await json(realpathSync(folder()))], [join(below, '.checkpoint'), null]);
 });

@@ -701,6 +701,12 @@ const rules = [
   { rule: 'A draft in the place of a file is not repeated.', file: 'src/cli.ts', old: '/^\\s*[[{]/.test(file)', now: '/^\\s*[[{]$/.test(file)', tests: ['cli'] },
   { rule: 'The steps of the README work when a path has a blank.', file: 'README.md', old: 'cp "$(npm root -g)"/', now: 'cp $(npm root -g)/', tests: ['readme'] },
   { rule: 'So does the line that names a store.', file: 'README.md', old: 'CHECKPOINT_STORE="/path/to/your-project/.checkpoint"', now: 'CHECKPOINT_STORE=/path/to/your-project/.checkpoint', tests: ['readme'] },
+  { rule: 'An unknown kind is refused with the kinds by name.', file: 'src/form/schema.ts', old: 'if (hasUnknownKind(rule, text))', now: 'if (hasUnknownKind(rule, text) && text === null)', tests: ['form'] },
+  { rule: 'But not a kind that is known.', file: 'src/form/schema.ts', old: " && !kinds.includes(text.slice(0, text.indexOf(':')))", now: '', tests: ['form'] },
+  { rule: 'init says that a folder above has a store.', file: 'src/cli.ts', old: '${print.writeStoreAbove(above)}', now: '', tests: ['init'] },
+  { rule: 'With --json that stands in the answer too.', file: 'src/cli.ts', old: 'store_above: above', now: 'store_above: null', tests: ['init'] },
+  { rule: 'And says nothing of it when the new one has another name.', file: 'src/cli.ts', old: 'basename(dir) === checkpoint.STORE_NAME ?', now: "basename(dir) !== '' ?", tests: ['init'] },
+  { rule: 'The program of the README runs more than once.', file: 'README.md', old: 'existsSync(`${folder}/store.json`) ? openStore(folder) : await', now: 'existsSync(folder + 1) ? openStore(folder) : await', tests: ['readme'] },
   { rule: 'Who follows from an event that is not there hears it.', file: 'src/events.ts', old: "        if (at === -1) throw new CheckpointError('NOT_FOUND', 'There is no event with this id.');\n        for", now: '        for', tests: ['events'] },
 ];
 

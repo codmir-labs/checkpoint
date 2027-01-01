@@ -20,6 +20,9 @@
 **Smaller things.**
 
 - The README says first which git it needs, and its steps work from any folder. It has a part for an agent that sets Checkpoint up, and one for your own program.
+- `init` says when a folder above has a store already, and makes the new one all the same. With `--json` it is `store_above`.
+- An item with an unknown kind is refused with the seven kinds by name.
+- [`docs/COMMANDS.md`](docs/COMMANDS.md#how-an-item-ends) says what each of the six words of `status` means.
 - `save` says when an item has a quote and no `sure`, because it then stands as concluded by the agent. With `--json` it is `quoted_as_inferred`.
 - "There is no file at this place" names the file.
 - With Qwen Code and Gemini CLI the project need not be the root of a git repository any more. The stop hook in [`docs/AGENTS.md`](docs/AGENTS.md) goes by the folder that each of them names, and asks git only where none is named. Copy the command anew if your project lies below the root, or in no repository. It follows their documents and their source, and nobody has tried it in the agents yet.

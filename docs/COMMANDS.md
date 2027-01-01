@@ -4,6 +4,7 @@ What the [README](../README.md) leaves out, because few people need it on the fi
 
 | | |
 | --- | --- |
+| `init` | Makes a store in `.checkpoint`, or in the folder that you name. When a folder above has a `.checkpoint` already, it says so in one line and makes the new one all the same: from there on down the commands use the new one. With `--json` the other one is `store_above`. |
 | `save` | Saves a draft, and with `--record` [the full record](#the-record) beside it. `--written` takes the answer of a model as it came, when it got the prompt of [`WRITING.md`](WRITING.md). It counts as `--changes`, and `--agent` says who wrote it. Several agents can save at the same time, and each save is kept. On one branch they use `--changes`: a whole list says how everything stands, also what others have changed since it was read. `--delete-draft`, only with `--changes` and a file, deletes that file once the checkpoint is saved, also when it says "no change", because then there is a checkpoint too. When the draft is refused, the file stays. Of a link only the link goes. When the file cannot be deleted, a note says so, and the call still ends with 0. |
 | `log`, `show`, `diff` | The history, one checkpoint, and what changed between two, item by item, with how things ended. Two writers can give one matter two names, so `diff` pairs items by their id first, and what only one side has by the place it came from (`source`), within one kind. Such a pair is a hint: read both texts. `graph` gives all as JSON, for a page that draws them, and `--limit 50` only the newest 50. |
 | `find` | Searches the items and the records by their words, also in scripts without spaces, like Japanese or Thai. Without a model and without an index. What was said in quite other words, it does not find. |
@@ -22,9 +23,22 @@ What the [README](../README.md) leaves out, because few people need it on the fi
 
 `npm link` makes no copy, only a link to the folder that you cloned. When that folder is moved or deleted, `checkpoint` is gone, and the start hook of an agent does not say so.
 
-- **A newer version:** `git pull && npm ci && npm run build` in that folder. What you have copied into `.checkpoint-hooks` stays as it was, so copy it again when the [changelog](../CHANGELOG.md) says so.
+- **A newer version:** `git pull && npm ci && npm run build` in that folder. `cd "$(npm root -g)/@codmir/checkpoint"` goes there. What you have copied into `.checkpoint-hooks` stays as it was, so copy it again when the [changelog](../CHANGELOG.md) says so. Your own lines in `memory.md` are gone then: keep them first, or copy only `ask-to-save.mjs`.
 - **Away with it:** `npm rm -g @codmir/checkpoint`. Your stores stay.
 - **When `npm link` may not write there:** `npm config set prefix ~/.local`, put `~/.local/bin` into your `PATH`, and call `npm link` again. From then on all packages that you install with `npm -g` go there, not only this one.
+
+## How an item ends
+
+Each item has a `status`, and there are six:
+
+| | |
+| --- | --- |
+| `open` | A goal, task or question goes on. A new one has it by itself. |
+| `holds` | A decision, fact, rule or lesson is true. A new one has it by itself. |
+| `done` | A goal is reached, a task finished, a question answered. |
+| `dropped` | It ended without being done, or it no longer applies. It needs a `reason`. |
+| `superseded` | Another item took its place. You do not write it: name the old item in `supersedes` of the new one. |
+| `taken_back` | It was wrong from the beginning. It needs a `reason`, and `checkpoint take-back` writes both. |
 
 ## The brief
 
@@ -128,7 +142,7 @@ The first limit counts what is there as read, so look at `checkpoint unread` bef
 ```js
 import { openStore, save, brief } from '@codmir/checkpoint';
 
-const store = openStore('.checkpoint');
+const store = openStore('my-agent-memory');
 const draft = {
   envelope: { title: 'The mail is written', agent: { name: 'my-agent' } },
   state: 'The mail is written. Next is the sending.',

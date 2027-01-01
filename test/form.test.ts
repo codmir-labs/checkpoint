@@ -250,6 +250,11 @@ test('a draft that does not keep the form is refused and nothing is written', as
   await refused({ state: ' \n' }, /empty/);
   await refused({ items: [{ id: 'task:a' }] }, /needs a "text" and a "who"/);
   await refused({ items: [task('a'), task('a')] }, /same id twice/);
+  // The kind is named as wrong only when it is, and nothing of the id is repeated.
+  for (const id of ['note:x', 'Task:a', ':a', 'note: x']) {
+    await refused({ items: [{ ...task('a'), id }] }, /^draft\.items\[0\]\.id must begin with one of goal, task, decision, question, fact, rule, lesson, then a colon and a name, like task:invite-mail\.$/);
+  }
+  for (const id of ['invite-mail', 'task:', 'task: a']) await refused({ items: [{ ...task('a'), id }] }, /^draft\.items\[0\]\.id does not have the right form \(a kind, a colon and a name, like task:invite-mail\)\.$/);
   await refused({ items: [task('a', 'x', { status: 'dropped' })] }, /reason/);
   for (const part of ['envelope', 'state', 'items']) {
     const { [part as 'state']: _, ...rest } = draft('A');
