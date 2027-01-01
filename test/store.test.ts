@@ -155,6 +155,14 @@ test('blame goes through ten checkpoints and names who said it', async () => {
   assert.equal((await refusal(blame(store, 'task:mai'))).code, 'NOT_FOUND');
 });
 
+test('blame names the agent as the envelope does, also when git cuts the name', async () => {
+  const store = await newStore();
+  const names = ['Bot <x> v1.', '<>'];
+  for (const [n, name] of names.entries()) await save(store, draft(`By ${n}`, [task('a', `Do a, step ${n}.`)], { agent: { name, model: null } }), { changes: true });
+  assert.deepEqual((await blame(store, 'task:a')).map(({ agent }) => agent), names);
+  assert.equal((await tryGit(store.dir, ['log', '--reverse', '--format=%an', 'main'])).out.toString(), 'Bot x v1\nagent\n');
+});
+
 test('what is taken back stays visible once', async () => {
   const store = await newStore();
   await save(store, draft('First', [{ id: 'fact:a', text: 'The sky is green.', who: 'builder' }, task('b')]));

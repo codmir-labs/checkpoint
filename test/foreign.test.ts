@@ -109,5 +109,7 @@ test('an item of the history that does not keep the form is refused and never pr
   const third = await newStore();
   await save(third, draft('First', [task('a')]));
   await byHand(third, [JSON.stringify({ ...item, text: 'Do more.' })], 'x\u001b[2J');
-  assert.match((await refusal(blame(third, 'task:a'))).message, /control characters in the name of its author\.$/);
+  // The name that git has is never shown, so it can hold what it wants.
+  assert.deepEqual((await blame(third, 'task:a')).map(({ did, agent }) => [did, agent]), [['brought', 'builder'], ['changed', 'builder']]);
+  assert.equal((await verify(third)).ok, false);
 });

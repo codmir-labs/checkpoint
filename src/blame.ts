@@ -1,6 +1,8 @@
 import { CheckpointError } from './errors.ts';
+import { envelopeFault } from './form/check.ts';
 import { readMessage } from './form/message.ts';
-import { shownItem } from './form/read.ts';
+import { readEnvelope, shownItem } from './form/read.ts';
+import { storedFault } from './form/schema.ts';
 import type { Item, Span } from './form/types.ts';
 import { readMany } from './git/objects.ts';
 import { resolveRef } from './git/refs.ts';
@@ -13,7 +15,7 @@ import { offsetIn, type Offset } from './times.ts';
 export interface BlameEntry {
   id: string;
   did: 'brought' | 'changed' | 'closed' | 'taken back';
-  /** The agent that wrote the checkpoint. Who said the matter stands in the item. */
+  /** The agent that wrote the checkpoint, as the envelope has it: git takes some signs out of a name. Who said the matter stands in the item. */
   agent: string;
   title: string;
   branch: string;
@@ -46,17 +48,24 @@ export async function blame(store: Store, item: string, ref = 'main'): Promise<B
     if (line !== null && !before.includes(line)) found.push({ id, line, before });
   }
   if (found.length === 0) throw new CheckpointError('NOT_FOUND', 'No checkpoint in this history has an item with this id.');
-  const shown = await git(store.dir, ['log', '-z', '--no-walk=unsorted', '--date=raw', '--format=tformat:%ad%x00%an%x00%B', ...found.map(({ id }) => id), '--']);
-  const rows = readRows(shown, 3);
+  const shown = await git(store.dir, ['log', '-z', '--no-walk=unsorted', '--date=raw', '--format=tformat:%ad%x00%B', ...found.map(({ id }) => id), '--']);
+  const rows = readRows(shown, 2);
+  const agents: string[] = [];
+  for await (const blob of readMany(store, found.map(({ id }) => `${id}:checkpoint.json`))) agents.push(agentIn(blob?.text ?? ''));
   const entries = found.map(({ id, line, before }, at): BlameEntry => {
-    const [date, agent, message] = rows[at]!;
+    const [date, message] = rows[at]!;
     const now = shownItem(line);
     const old = before.filter((entry) => entry !== null).map(shownItem);
-    if (/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(agent!)) throw new CheckpointError('FORM', `The checkpoint ${id} has control characters in the name of its author.`);
     const { title, branch, happened, recorded } = readMessage(message!.trimEnd());
-    return { id, did: verb(old, now), agent: agent!, title, branch, happened, recorded, offset: offsetIn(date!), item: now };
+    return { id, did: verb(old, now), agent: agents[at]!, title, branch, happened, recorded, offset: offsetIn(date!), item: now };
   });
   return entries.sort((a, b) => Date.parse(a.recorded) - Date.parse(b.recorded));
+}
+
+function agentIn(text: string): string {
+  const envelope = readEnvelope(text);
+  if (storedFault(envelopeFault, envelope)) throw new CheckpointError('FORM', 'The history holds a checkpoint that does not keep the form; `checkpoint verify` names it.');
+  return envelope.agent.name;
 }
 
 function verb(old: Item[], now: Item): BlameEntry['did'] {

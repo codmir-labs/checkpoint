@@ -259,6 +259,7 @@ const rules = [
   { rule: 'verify looks at the head of a commit as push does.', file: 'src/verify.ts', old: "if ('problem' in read) fail(read.problem);", now: '', tests: ['lies'] },
   { rule: 'A byte that is no UTF-8 is named.', file: 'src/git/objects.ts', old: 'utf8: isUtf8(body)', now: 'utf8: isUtf8(body) || true', tests: ['lies'] },
   { rule: 'Nor is one of two computers on one branch.', file: 'src/unread.ts', old: '|what others saved on \\S+)', now: ')', tests: ['pull'] },
+  { rule: 'blame goes by an envelope that keeps the form.', file: 'src/blame.ts', old: 'storedFault(envelopeFault, envelope)', now: 'false', tests: ['lies'] },
   { rule: 'And verify names such a row.', file: 'src/verify.ts', old: 'if (text) readRecord(text);', now: 'if (text) readRecord(text, () => null);', tests: ['large-numbers'] },
   { rule: 'Rows are found with a large number.', file: 'src/find.ts', old: "storedFault((one) => rowFault(one, 'A row'), row))", now: "rowFault(row, 'A row'))", tests: ['large-numbers'] },
   { rule: 'And it is shown as unread.', file: 'src/unread.ts', old: 'storedFault(envelopeFault, envelope)', now: 'envelopeFault(envelope)', tests: ['large-numbers'] },

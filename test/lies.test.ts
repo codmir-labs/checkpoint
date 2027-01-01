@@ -3,7 +3,7 @@ import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'nod
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
+import { blame, fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
 import { writePulled } from '../src/cli/server.ts';
 import { gitText, tryGit } from '../src/git/run.ts';
 import { LIMITS } from '../src/remote/ask.ts';
@@ -135,6 +135,13 @@ test('verify names the head of a commit that push would refuse, with the same wo
     assert.deepEqual((await verify(store)).problems, [{ checkpoint: odd.id, problem }], what);
     assert.equal((await refusal(push(store, quick))).message, `The checkpoint ${odd.id.slice(0, 10)} does not leave this computer, and nothing was sent. ${problem} \`checkpoint verify\` shows all of them.`, what);
   }));
+});
+
+test('blame prints no name out of an envelope that does not keep the form', async () => {
+  const [good] = makeChain(1) as [Sent];
+  const store = await newStore();
+  await putSent(store, [remake(good, { 'checkpoint.json': good.files['checkpoint.json'].replace('"name": "builder"', '"name": "\\u001b[2Jbuilder"') })]);
+  assert.equal((await refusal(blame(store, 'task:long-0000'))).message, 'The history holds a checkpoint that does not keep the form; `checkpoint verify` names it.');
 });
 
 test('verify names a byte that is no UTF-8, and push says the same of it', async () => {
