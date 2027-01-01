@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { addRemote, fetchFrom, log, merge, openStore, pull, push, save, startBranch, takeBack, verify, type PushOptions, type Store } from '../src/index.ts';
-import { cli, draft, folder, refusal, run, task } from './help.ts';
+import { cli, draft, folder, refusal, run, task, verified } from './help.ts';
 import { keyFile, smallServer, type SmallServer } from './small-server.ts';
 import { endAt, key, longStore, own, quick, saveMany, storeAt, tip } from './two-computers.ts';
 
@@ -60,7 +60,7 @@ test('the sentence before a push names the count, the place and who can read it 
   assert.equal((await cli(['push', '--branch', 'mail', ...at])).code, 1);
 });
 
-test('a record stays on the computer, and nothing says a word about it', async () => {
+test('a record stays on the computer, and only its seal and the number of its rows go', async () => {
   const server = await smallServer(key);
   const store = await storeAt(server);
   const record = [{ n: 0, time: '2026-01-05T09:00:00Z', kind: 'asked', text: 'Which mug is the blue one?' }];
@@ -68,7 +68,11 @@ test('a record stays on the computer, and nothing says a word about it', async (
   await save(store, draft('Second', [task('b')]), { changes: true });
   assert.deepEqual(readdirSync(join(store.dir, 'records')), [`${id}.jsonl`]);
   const { out } = await cli(['push', '--store', store.dir]);
-  const wire = server.seen.map((seen) => JSON.stringify(seen)).join('\n').replaceAll('recorded', '').replaceAll('Recorded', '');
+  const salt = readFileSync(join(store.dir, 'salts', id), 'utf8').trim();
+  const sent = JSON.parse(own(server).all.get(id)!.files['checkpoint.json']);
+  assert.deepEqual([Object.keys(sent.record), sent.record.rows], [['rows', 'seal'], 1]);
+  const wire = server.seen.map((seen) => JSON.stringify(seen)).join('\n').replaceAll('recorded', '').replaceAll('Recorded', '').replace(/\\+"record\\+": \{\\+n +\\+"rows\\+": 1,\\+n +\\+"seal\\+": \\+"[0-9a-f]{64}\\+"/, '');
+  assert.ok(!wire.includes(salt));
   for (const text of [wire, out]) assert.doesNotMatch(text, /mug|record|asked/i);
   assert.equal(own(server).all.size, 2);
 });
@@ -99,7 +103,7 @@ test('300 checkpoints go in six requests, one after the other', async () => {
   const pulled = await pull(other, quick);
   assert.deepEqual([pulled.result, pulled.new_here, pulled.fetched.checkpoints], ['moved', 300, 300]);
   assert.deepEqual((await log(other)).map(({ id }) => id), ids.toReversed());
-  assert.deepEqual(await verify(other), { ok: true, checkpoints: 300, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(other), { ok: true, checkpoints: 300, problems: [], without_event: 0 });
 });
 
 test('a request has at most 4 MB, so large checkpoints go in more of them', async () => {

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.7 (not on npm yet)
+
+**A checkpoint can say until when something is promised, and hold a seal of its record.** One that does either has the form `checkpoint/0.2`. Every other one stays the same to the byte, and so does every store of 0.1.x.
+
+**A line with one such checkpoint needs a server and readers that know 0.2.** An older server refuses the line from there on, and `pull` of 0.1.6 brings nothing of it. `save --record` seals by itself, so take `--no-seal` from the beginning as long as your server is an old one: a later one does not free the line. `push` names the checkpoint and the way around it. [`docs/SERVER.md`](docs/SERVER.md#from-version-01-to-02) says what a server has to change.
+
+**Do not let 0.1.6 save in a store with dates.** Mostly it refuses. But when a draft names each item that has a date, and names it without, it drops the dates and says "no change". Then `verify` of 0.1.7 reports a fault, and `push` refuses the line. [`docs/DECISIONS.md`](docs/DECISIONS.md#the-form) has the way out.
+
+- A task and a question can have a `due`: a minute, or a day that ends at midnight by its own clock, like `2026-12-31-08:00`. A day of a draft that names no clock gets that of the draft.
+- `checkpoint due` lists what is late and what comes, `brief` puts it first, and `events` brings `due.passed` once for each item and date.
+- `init` makes a store that only you can open on this computer. Until now others with an account on it could read the checkpoints, when the system lets them read new files. An older store: `chmod 700 .checkpoint`. When `init` cannot close the folder, it says so, and `init --json` has `open_to_others`.
+- `verify` notices when a row of a sealed record was changed. The salt of the seal stays on this computer.
+- `events --follow` gives no event twice after the file was built anew, and `diff` names a part of an item that is gone.
+- [`docs/AGENTS.md`](docs/AGENTS.md) says how an agent saves and reads by itself, with the lines for its instructions, two hooks and a script for the stop. The hooks were tried with Claude Code only.
+- The README is shorter. What it said about single commands is in [`docs/COMMANDS.md`](docs/COMMANDS.md). [`SECURITY.md`](SECURITY.md#take-a-private-text-out-again) says how to take a private text out.
+- `save --changes --delete-draft draft.json` deletes the draft once it is saved, so an agent needs no right to delete files.
+- For a program: `due`, `readEventsNow`, `NEWEST_FORMAT`, the option `seal` of `save`, `isOpenToOthers`, `records` in what `verify` gives, and `@codmir/checkpoint/schema-0.2`.
+
 ## 0.1.6 (not on npm yet)
 
 The form `checkpoint/0.1`, the files of a store and the way to talk to a server stay as they are. 0.1.5 and 0.1.6 can use the same server.

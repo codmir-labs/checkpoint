@@ -1,11 +1,11 @@
 export { CheckpointError, type ErrorCode } from './errors.ts';
-export { FORMAT } from './form/types.ts';
+export { FORMAT, NEWEST_FORMAT } from './form/types.ts';
 /** The version of this program, as in package.json. */
-export const VERSION = '0.1.6';
+export const VERSION = '0.1.7';
 export { countWords } from './form/check.ts';
 export { shown } from './form/shown.ts';
 export type * from './form/types.ts';
-export { initStore } from './git/init.ts';
+export { initStore, isOpenToOthers } from './git/init.ts';
 export { openStore, findStore, STORE_NAME, type Store } from './git/store.ts';
 export { branches, resolveRef } from './git/refs.ts';
 export { save, type SaveOptions, type Saved } from './save.ts';
@@ -25,9 +25,11 @@ export { takeBack, type TakeBackOptions } from './take-back.ts';
 export { startBranch } from './branch.ts';
 export { merge, type MergeOptions, type Merged } from './merge.ts';
 export type { Choice, Conflict, Resolver } from './items/merge.ts';
+export { due, type Due, type DueItem, type DueOptions } from './due.ts';
 export { brief, writeBrief, type Brief, type BriefOptions } from './brief.ts';
-export { readEvents, followEvents, rebuildEvents, type CheckpointEvent, type EventType } from './events.ts';
+export { readEvents, readEventsNow, followEvents, rebuildEvents, type CheckpointEvent, type EventType, type Trouble } from './events.ts';
 export { verify, type Verified } from './verify.ts';
+export type { RecordState } from './record/seal.ts';
 export { readClaudeCode, isBookmark, type Bookmark, type ChatStretch } from './read/claude-code.ts';
 export { addRemote, remotes, removeRemote, type Remote } from './remote/servers.ts';
 export type { Whose } from './remote/ends.ts';

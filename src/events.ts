@@ -8,11 +8,13 @@ import type { Counts, Envelope, Item, Span } from './form/types.ts';
 import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { compareItems, countChanges, type Comparison } from './items/compare.ts';
+import { Dates } from './dates.ts';
+import { passedEvents, tryToTell } from './passed.ts';
 import { inTurn } from './turn.ts';
 import { walk } from './walk.ts';
 import { utc } from './times.ts';
 
-export type EventType = 'checkpoint.saved' | 'checkpoint.merged' | 'memory.taken_back' | 'branch.started' | 'handover.made';
+export type EventType = 'checkpoint.saved' | 'checkpoint.merged' | 'memory.taken_back' | 'branch.started' | 'handover.made' | 'due.passed';
 
 /** One thing that happened, in the form of CloudEvents 1.0. */
 export interface CheckpointEvent {
@@ -33,6 +35,8 @@ export interface CheckpointEvent {
     lines: string[];
     item?: string;
     for?: string;
+    /** The date of `item` that has passed, as the item has it. */
+    due?: string;
   };
 }
 
@@ -55,7 +59,7 @@ function shortLines(c: Comparison): string[] {
   return lines.slice(0, LINES);
 }
 
-function makeEvent(store: Store, type: EventType, id: string, time: string, data: CheckpointEvent['data']): CheckpointEvent {
+export function makeEvent(store: Store, type: EventType, id: string, time: string, data: CheckpointEvent['data']): CheckpointEvent {
   return { specversion: '1.0', id, source: `urn:uuid:${store.id}`, type, subject: data.checkpoint, time, datacontenttype: 'application/json', data };
 }
 
@@ -135,38 +139,66 @@ export function readEvents(store: Store, since?: string): CheckpointEvent[] {
   return events.slice(at + 1);
 }
 
-/** Gives the events that are there and then each new one, until the signal ends it. */
-export async function* followEvents(store: Store, options: { since?: string; signal?: AbortSignal; everyMs?: number } = {}): AsyncGenerator<CheckpointEvent> {
-  const { signal, everyMs = 300 } = options;
+/** Hears why the dates that have passed could not be told. Whoever follows hears it once, until the reason is another one. */
+export type Trouble = (error: CheckpointError) => void;
+
+/** The same after a look at the dates: what has passed since the last look is written into the file first. */
+export async function readEventsNow(store: Store, since?: string, trouble: Trouble = () => {}): Promise<CheckpointEvent[]> {
+  const found = await tryToTell(store, new Dates(store));
+  if (found) trouble(found);
+  return readEvents(store, since);
+}
+
+/**
+ * Gives the events that are there and then each new one, until the signal ends it. Every `datesEveryMs` it looks whether
+ * a date has passed. It never sleeps until a date: a clock can be set, and a computer can sleep.
+ */
+export async function* followEvents(store: Store, options: { since?: string; signal?: AbortSignal; everyMs?: number; datesEveryMs?: number; trouble?: Trouble } = {}): AsyncGenerator<CheckpointEvent> {
+  const { signal, everyMs = 300, datesEveryMs = 15_000, trouble = () => {} } = options;
   const file = fileOf(store);
-  let last = options.since;
+  // By their ids and not by the last one: in a file that is built anew another event can stand before it.
+  const given = new Set<string>();
+  const dates = new Dates(store);
+  let looked = -Infinity;
+  let said = '';
   let place = { ino: 0, size: 0 };
   let rest = Buffer.alloc(0);
   while (!signal?.aborted) {
+    // Not by the clock of the day, which can go back.
+    if (performance.now() - looked >= datesEveryMs) {
+      const found = await tryToTell(store, dates);
+      if (found && found.message !== said) trouble(found);
+      said = found?.message ?? '';
+      looked = performance.now();
+    }
     const now = existsSync(file) ? statSync(file) : { ino: 0, size: 0 };
     if (now.ino !== place.ino || now.size < place.size) {
-      // The first look, or the file was built anew: go on behind the last event that was given.
+      // The first look, or the file was built anew.
       const size = now.size;
       const all = readEvents(store);
-      const at = last === undefined ? -1 : all.findIndex((event) => event.id === last);
-      if (at === -1 && last !== undefined && place.ino === 0) throw new CheckpointError('NOT_FOUND', 'There is no event with this id.');
+      if (place.ino === 0 && options.since !== undefined) {
+        const at = all.findIndex((event) => event.id === options.since);
+        if (at === -1) throw new CheckpointError('NOT_FOUND', 'There is no event with this id.');
+        for (const { id } of all.slice(0, at + 1)) given.add(id);
+      }
       place = { ino: now.ino, size };
       rest = Buffer.alloc(0);
-      const seen = new Set<string>();
-      for (const event of all.slice(at + 1)) {
-        seen.add(event.id);
-        last = event.id;
-        yield event;
-      }
-      // What came between the look at the size and the reading was given already.
-      for (const event of readOn()) if (!seen.has(event.id)) yield event;
-    } else {
-      yield* readOn();
+      yield* fresh(all);
     }
+    // Also what came between the look at the size and the reading.
+    yield* fresh(readOn());
     try {
       await wait(everyMs, undefined, { signal });
     } catch {
       return;
+    }
+  }
+
+  function* fresh(events: CheckpointEvent[]): Generator<CheckpointEvent> {
+    for (const event of events) {
+      if (given.has(event.id)) continue;
+      given.add(event.id);
+      yield event;
     }
   }
 
@@ -182,13 +214,13 @@ export async function* followEvents(store: Store, options: { since?: string; sig
     const end = rest.lastIndexOf(10) + 1;
     const events = rest.toString('utf8', 0, end).split('\n').map(parseEvent).filter((event) => event !== null);
     rest = rest.subarray(end);
-    last = events.at(-1)?.id ?? last;
     return events;
   }
 }
 
 /**
- * Builds the file anew from the history. Events that are not commits are carried over from the old file. A `fetch` adds
+ * Builds the file anew from the history. Events that are not commits are carried over from the old file, also of dates:
+ * one that was told by a clock that was wrong would otherwise be told twice. A `fetch` adds
  * its events and moves its ends in one turn, and this writes in one too, so nothing that came in is left out.
  */
 export async function rebuildEvents(store: Store): Promise<number> {
@@ -199,10 +231,15 @@ export async function rebuildEvents(store: Store): Promise<number> {
     for await (const step of walk(store)) {
       built.push(...commitEvents(store, step.checkpoint.id, step.checkpoint.envelope, compareItems(step.parentItems, step.checkpoint.items), filter));
     }
+    const passed = await passedEvents(store, new Dates(store));
+    const inHistory = new Set(passed.map(({ id }) => id));
     const count = await inTurn(store, async (still) => {
       if ((await refsNow(store)) !== before) return null;
-      const events = [...readEvents(store).filter((event) => event.type === 'branch.started' || event.type === 'handover.made'), ...built];
-      const at = new Map(events.map((event) => [event, Date.parse(event.time)]));
+      const old = readEvents(store);
+      const carried = old.filter(({ type }) => type === 'branch.started' || type === 'handover.made');
+      const events = [...carried, ...built, ...passed, ...old.filter(({ type, id }) => type === 'due.passed' && !inHistory.has(id))];
+      const places = placesOfDates(old);
+      const at = new Map(events.map((event) => [event, places.get(event.id) ?? Date.parse(event.time)]));
       events.sort((a, b) => at.get(a)! - at.get(b)!);
       const fresh = `${fileOf(store)}.${randomUUID()}`;
       writeFileSync(fresh, writeEvents(events));
@@ -213,6 +250,20 @@ export async function rebuildEvents(store: Store): Promise<number> {
     });
     if (count !== null) return count;
   }
+}
+
+/**
+ * A date is often told late, and then its event stands behind younger ones. It stays there, or whoever reads on from one
+ * of those with `since` would miss it.
+ */
+function placesOfDates(old: CheckpointEvent[]): Map<string, number> {
+  const places = new Map<string, number>();
+  let latest = -Infinity;
+  for (const { type, id, time } of old) {
+    latest = Math.max(latest, Date.parse(time) || 0);
+    if (type === 'due.passed') places.set(id, latest);
+  }
+  return places;
 }
 
 const refsNow = (store: Store): Promise<string> => gitText(store.dir, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads/', 'refs/remotes/']);

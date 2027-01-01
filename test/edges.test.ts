@@ -11,7 +11,7 @@ import { remember } from '../src/remote/remember.ts';
 import { readCommit } from '../src/remote/sent.ts';
 import { findRemote } from '../src/remote/servers.ts';
 import { writeSize } from '../src/remote/size.ts';
-import { cli, folder, newStore, refusal, run } from './help.ts';
+import { cli, folder, newStore, refusal, run, verified } from './help.ts';
 import { smallServer } from './small-server.ts';
 import { key, longStore, makeChain, putOnLine, quick, saveMany, storeAt, tip } from './two-computers.ts';
 
@@ -260,7 +260,7 @@ test('an end of an own branch that the server still has comes back with a fetch'
   drop(store, ids[2]!);
   assert.equal((await verify(store)).ok, false);
   assert.equal((await fetchFrom(store, quick)).checkpoints, 1);
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: 3, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 3, problems: [], without_event: 0 });
 });
 
 test('no end is remembered that is not here, because its events would be missing without a word', async () => {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
 import { blame, branches, diff, drawnLog, graph, initStore, log, merge, save, show, startBranch, takeBack, verify, type Store } from '../src/index.ts';
-import { at, cli, draft, folder, newStore, refusal, run, task } from './help.ts';
+import { at, cli, draft, folder, newStore, refusal, run, task, verified } from './help.ts';
 
 const ids = (items: { id: string }[]): string[] => items.map((item) => item.id);
 
@@ -137,7 +137,7 @@ test('20 savers at once on one branch: 20 checkpoints in a line, none lost', asy
   assert.ok(entries.every((entry, index) => index === 20 || (entry.parents.length === 1 && entry.parents[0] === entries[index + 1]!.id)));
   assert.equal(new Set(entries.map((entry) => entry.title)).size, 21);
   assert.equal((await show(store)).items.length, 21);
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: 21, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 21, problems: [], without_event: 0 });
 });
 
 test('blame goes through ten checkpoints and names who said it', async () => {
@@ -274,7 +274,7 @@ test('a store with many loose objects is packed by save, also when many save at 
   assert.deepEqual(before.filter((name) => existsSync(join(store.dir, 'objects', name))), []);
   assert.equal((await tryGit(store.dir, ['cat-file', '-p', waiting])).out.toString(), 'not reached yet');
   assert.deepEqual([(await log(store)).length, (await show(store)).items.length], [79, 79]);
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: 79, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 79, problems: [], without_event: 0 });
   assert.deepEqual([join(store.dir, 'packing'), half, young].map((file) => existsSync(file)), [false, false, true]);
 });
 

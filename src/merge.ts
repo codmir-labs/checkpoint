@@ -3,7 +3,7 @@ import { CheckpointError } from './errors.ts';
 import { clip, NO_LINE } from './events.ts';
 import { openFilter, NO_TITLE, NO_NAME } from './filter/filter.ts';
 import { itemFault } from './form/check.ts';
-import { FORMAT, type Agent, type Checkpoint, type Item, type LeftOut } from './form/types.ts';
+import type { Agent, Checkpoint, Item, LeftOut } from './form/types.ts';
 import { orderItem, writeState } from './form/write.ts';
 import { loadCheckpoint, loadItems, readMany } from './git/objects.ts';
 import { checkBranch, mergeBases, resolveRef } from './git/refs.ts';
@@ -71,7 +71,6 @@ export async function merge(store: Store, other: string, options: MergeOptions =
     const now = utc(options.now);
     return {
       envelope: {
-        format: FORMAT,
         title: filter.line(options.title ?? clip(theirs.envelope.branch === into ? `Merge what others saved on ${into}` : `Merge ${theirs.envelope.branch} into ${into}`), NO_TITLE),
         lines: tellSettled(settled, { ours: into, theirs: theirs.envelope.branch }).map((line) => filter.line(line, NO_LINE)),
         branch: into,

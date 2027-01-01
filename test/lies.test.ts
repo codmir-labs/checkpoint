@@ -8,7 +8,7 @@ import { writePulled } from '../src/cli/server.ts';
 import { tryGit } from '../src/git/run.ts';
 import { LIMITS } from '../src/remote/ask.ts';
 import { readList, type Sent } from '../src/remote/wire.ts';
-import { cli, draft, refusal, task } from './help.ts';
+import { cli, draft, refusal, task, verified } from './help.ts';
 import { madeUpKey, smallServer, type SmallServer, type Trouble } from './small-server.ts';
 import { endAt, key, longStore, makeChain, own, putOnLine, quick, remake, saveMany, storeAt } from './two-computers.ts';
 
@@ -270,7 +270,7 @@ test('what was brought before a server went wrong is kept, and the next call goe
   const { checkpoints } = await fetchFrom(store, quick);
   assert.ok(checkpoints >= 20 && checkpoints <= 25, `${checkpoints} came later`);
   assert.equal((await pull(store, quick)).checkpoint, ids.at(-1));
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: 130, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 130, problems: [], without_event: 0 });
 });
 
 test('a text that was taken out at the server stops its line and no other', async () => {
@@ -486,7 +486,7 @@ test('one bad checkpoint on one of forty lines keeps only that line away, until 
   const last = await states();
   assert.deepEqual([last.checkpoints, last.lines.new!.map(({ line }) => line), last.lines.refused], [2, ['l17'], undefined]);
   assert.equal((await pull(store, { ...shared, branch: 'l17' })).new_here, 4);
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: 4, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 4, problems: [], without_event: 0 });
 });
 
 test('a text that a server gives wrong once comes with the next fetch, and the count holds over both', async () => {
@@ -500,7 +500,7 @@ test('a text that a server gives wrong once comes with the next fetch, and the c
   server.trouble = () => null;
   assert.equal((await fetchFrom(store, quick)).checkpoints, 10);
   assert.equal((await pull(store, quick)).checkpoint, ids[69]);
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: 70, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 70, problems: [], without_event: 0 });
 });
 
 test('what is refused counts for the limit of one fetch too', async () => {

@@ -105,6 +105,7 @@ A draft that you or a script write is a JSON object with an envelope, a picture 
 | --- | --- |
 | What does a new item need? | `id`, `text` and `who`. All else has a default. Give a decision its `reason` too. |
 | How does a task end? | `{"id": "task:invite-mail", "status": "done"}` with `--changes`. When it ends without being done: `"status": "dropped"` and a `reason`. |
+| How does a promise get a date? | `"due": "2026-03-05"` in a task or a question, or a minute with its offset. A day ends at midnight by the clock of the draft, so with `Z` times it ends at midnight in UTC. `"2026-03-05-08:00"` names another clock. `null` takes it away. The prompt above does not ask for it, and `save --written` does not take it from an answer. |
 | Is a list of changes enough? | No. `--changes` is only about the items. Every draft needs a `state`, the whole picture as it is now. |
 | Which clock do the times have? | Yours, with its offset: `2026-03-02T10:30:00-08:00`. The brief then names that clock, and tells the next model that "10:30" is of it in a note that this checkpoint wrote, and can be of another in an older or merged one. `Z` says that they are in UTC. |
 | Who may `who` be? | Any name of at most 100 letters: a person, an agent, a team. Nobody has to be made known before. |

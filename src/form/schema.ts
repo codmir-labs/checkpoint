@@ -7,10 +7,10 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 type Schema = { [key: string]: Json };
 
 type Parts = { [name: string]: Schema };
-const partsOf = (name: string): Parts => (JSON.parse(readFileSync(new URL(`../../schema/${name}-0.1.schema.json`, import.meta.url), 'utf8')) as { $defs: Parts }).$defs;
+const partsOf = (name: string): Parts => (JSON.parse(readFileSync(new URL(`../../schema/${name}.schema.json`, import.meta.url), 'utf8')) as { $defs: Parts }).$defs;
 
 // Each file stands for itself, so they share some parts. A test looks that these are the same.
-const defs: Parts = { ...partsOf('record'), ...partsOf('draft'), ...partsOf('checkpoint') };
+const defs: Parts = { ...partsOf('record-0.1'), ...partsOf('draft-0.1'), ...partsOf('checkpoint-0.2') };
 const notes = new Set(['$schema', '$id', '$defs', 'title', 'description']);
 const patterns = new Map<string, RegExp>();
 
@@ -48,7 +48,8 @@ export function storedFault(look: (value: unknown) => string | null, value: unkn
   return look(value) && look(JSON.parse(JSON.stringify(value), small));
 }
 
-function check(schema: Schema, value: unknown, where: string): string | null {
+function check(schema: Schema | false, value: unknown, where: string): string | null {
+  if (schema === false) return `${where} cannot stand there: an item of this kind has none.`;
   for (const [word, rule] of Object.entries(schema)) {
     if (notes.has(word) || word === 'then') continue;
     const found = checkWord(word, rule as never, value, where, schema);
@@ -124,6 +125,8 @@ function typeWord(type: string): string {
 function hint(pattern: string): string {
   if (pattern === defs['time']!['pattern']) return ' (a time like 2026-01-31T09:30:00Z)';
   if (pattern === defs['dayOrTime']!['pattern']) return ' (a day like 2026-01-31 or a time like 2026-01-31T09:30:00Z)';
+  if (pattern === defs['due']!['pattern']) return ' (a day with its clock like 2026-01-31Z or 2026-01-31-08:00, or a minute like 2026-01-31T09:30:00Z)';
+  if (pattern === defs['dueOrNull']!['pattern']) return ' (a day like 2026-01-31, or with its clock like 2026-01-31Z or 2026-01-31-08:00, or a minute like 2026-01-31T09:30:00Z)';
   if (pattern === defs['id']!['pattern']) return ' (a kind, a colon and a name, like task:invite-mail)';
   if (pattern === defs['line']!['pattern']) return ' (one line, no space at the ends, no control characters)';
   return '';

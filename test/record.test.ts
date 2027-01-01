@@ -181,7 +181,7 @@ test('verify names a record without a checkpoint and one that cannot be read; a 
   assert.deepEqual((await verify(store)).problems.toSorted((a, b) => (a.problem < b.problem ? -1 : 1)), [problem(names[0]!, left), problem('notes.txt', ''), problem('old.part', left)]);
 
   const broken = await newStore();
-  const first = await save(broken, draft('First', [task('a')]), { record: [row(1, 'The kettle is new.')] });
+  const first = await save(broken, draft('First', [task('a')]), { record: [row(1, 'The kettle is new.')], seal: false });
   await save(broken, draft('Second', [task('b')]), { record: [row(2, 'The kettle is old.')] });
   writeFileSync(fileOf(broken, first.id), '{"n": 1, "text": "The kettle\n');
   assert.deepEqual((await verify(broken)).problems, [{ checkpoint: first.id, problem: 'The record cannot be used: line 1 is not valid JSON.' }]);

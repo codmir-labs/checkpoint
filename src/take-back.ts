@@ -3,7 +3,7 @@ import { CheckpointError } from './errors.ts';
 import { clip } from './events.ts';
 import { NO_NAME, NO_REASON, NO_TITLE, openFilter } from './filter/filter.ts';
 import { countWords, STATE_WORDS } from './form/check.ts';
-import { FORMAT, type LeftOut } from './form/types.ts';
+import type { LeftOut } from './form/types.ts';
 import { writeState } from './form/write.ts';
 import { loadCheckpoint } from './git/objects.ts';
 import type { Store } from './git/store.ts';
@@ -37,7 +37,6 @@ export async function takeBack(store: Store, item: string, options: TakeBackOpti
     const parent = await loadCheckpoint(store, tip);
     return {
       envelope: {
-        format: FORMAT,
         title,
         lines: [],
         branch,

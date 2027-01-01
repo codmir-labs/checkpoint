@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
 import { blame, brief, diff, find, log, merge, readEvents, save, show, startBranch, takeBack, unread, verify, writeBrief, type Brief, type Draft, type Store } from '../src/index.ts';
 import { offsetHere } from '../src/times.ts';
-import { cli, draft, folder, newStore, task } from './help.ts';
+import { cli, draft, folder, newStore, task, verified } from './help.ts';
 
 /** Both dates of a commit, as git keeps them. */
 async function dates(store: Store, ref = 'main'): Promise<string[]> {
@@ -70,7 +70,7 @@ test('without a time in the draft the offset is that of the computer at that mom
   // In summer the same clock is another one.
   const both = await inZone('America/Los_Angeles', async () => ['2026-01-06T09:00:00Z', '2026-07-06T09:00:00Z'].map(offsetHere));
   assert.deepEqual(both, ['-08:00', '-07:00']);
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: 2, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 2, problems: [], without_event: 0 });
 });
 
 const MAY_DIFFER = ' A clock time in the notes below is of that clock if this checkpoint wrote the note; older and merged notes can have another.';

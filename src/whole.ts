@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CheckpointError } from './errors.ts';
 import { makeFilter } from './filter/filter.ts';
-import { envelopeFault, itemFault, itemsFault, stateFault } from './form/check.ts';
+import { envelopeFault, formatFault, itemFault, itemsFault, stateFault } from './form/check.ts';
 import { cutEnd, readMessage, writeMessage } from './form/message.ts';
 import { readEnvelope, readItems } from './form/read.ts';
 import type { Content, Item, LeftOut } from './form/types.ts';
@@ -58,7 +58,7 @@ export function makeChecker(rules: RegExp[]): Checker {
     try {
       const content: Content = { envelope: readEnvelope(envelope.text), state: state.text, items: items(list.text) };
       const looks = list.text.split('\n').slice(0, -1).map((line) => lines(line));
-      const wrong = envelopeFault(content.envelope) ?? stateFault(content.state) ?? itemsFault(content.items, () => looks.find((look) => look.fault)?.fault ?? null);
+      const wrong = envelopeFault(content.envelope) ?? stateFault(content.state) ?? itemsFault(content.items, () => looks.find((look) => look.fault)?.fault ?? null) ?? formatFault(content);
       if (wrong) throw new CheckpointError('FORM', wrong);
       const parentItems = before === undefined ? undefined : commit.parents[0] && before !== null ? items(before) : [];
       const fault = against(content, commit, parentItems, envelope.text) ?? (looks.every((look) => look.oneForm) ? null : 'items.jsonl is not written in the one form.');

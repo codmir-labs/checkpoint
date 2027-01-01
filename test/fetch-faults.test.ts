@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchFrom, pull, push, verify } from '../src/index.ts';
+import { fetchFrom, pull, push } from '../src/index.ts';
+import { verified } from './help.ts';
 import { smallServer, type Trouble } from './small-server.ts';
 import { key, longStore, quick, storeAt } from './two-computers.ts';
 
@@ -28,7 +29,7 @@ test('a fetch that breaks anywhere leaves the store whole, and the second try or
         server.trouble = () => null;
         if (!once) assert.equal((await fetchFrom(store, quick)).lines[0]!.end, ids.at(-1), what);
         assert.equal((await pull(store, quick)).checkpoint, ids.at(-1), what);
-        assert.deepEqual(await verify(store), { ok: true, checkpoints: 60, problems: [], without_event: 0 }, what);
+        assert.deepEqual(await verified(store), { ok: true, checkpoints: 60, problems: [], without_event: 0 }, what);
       }
     }
   }));

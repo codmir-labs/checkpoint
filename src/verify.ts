@@ -3,12 +3,15 @@ import { join } from 'node:path';
 import { CheckpointError } from './errors.ts';
 import { readEvents } from './events.ts';
 import { loadRules } from './filter/rules.ts';
+import { fault } from './form/schema.ts';
 import { readMany, type Blob } from './git/objects.ts';
 import { git, readRows, tryGit } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { loadReader } from './reader.ts';
 import { recordAge, recordNames, recordText } from './record/files.ts';
 import { readRecord } from './record/rows.ts';
+import { lookAtSeal, type RecordState } from './record/seal.ts';
+import type { Sealed } from './form/types.ts';
 import { FILES, makeChecker, type Commit } from './whole.ts';
 
 export interface Verified {
@@ -17,6 +20,8 @@ export interface Verified {
   problems: { checkpoint: string | null; problem: string }[];
   /** Checkpoints without an event. `events --rebuild` adds them. This is not a fault of the store. */
   without_event: number;
+  /** Of each checkpoint whether the record that it was made from is still the same. Only "changed" and "cannot be told" are faults. */
+  records: { checkpoint: string; record: RecordState }[];
 }
 
 /** Looks whether the store is whole, every checkpoint keeps the form, and the filter finds nothing in it. */
@@ -38,7 +43,7 @@ export async function verify(store: Store): Promise<Verified> {
   const commits = await listWithMessages(store).catch(() => null);
   if (commits === null) {
     problems.push({ checkpoint: null, problem: 'The history cannot be read.' });
-    return { ok: false, checkpoints: 0, problems, without_event: 0 };
+    return { ok: false, checkpoints: 0, problems, without_event: 0, records: [] };
   }
 
   const names = commits.flatMap(({ id, parents }) => [...FILES.map((file) => `${id}:${file}`), `${parents[0] ?? id}:items.jsonl`]);
@@ -47,11 +52,13 @@ export async function verify(store: Store): Promise<Verified> {
   const check = makeChecker(loadRules(store));
   const events = new Set(readEvents(store).map((event) => event.id));
   let withoutEvent = 0;
+  const states: Verified['records'] = [];
 
   for (const commit of commits) {
     const [envelope, list, state, before] = [await next(), await next(), await next(), await next()];
     const fail = (problem: string): void => void problems.push({ checkpoint: commit.id, problem });
     if (!events.has(`${commit.id}:${commit.parents.length > 1 ? 'merged' : 'saved'}`)) withoutEvent++;
+    states.push({ checkpoint: commit.id, record: lookAtSeal(store, commit.id, sealIn(envelope?.text)) });
     if (!envelope || !list || !state) {
       fail('One of the three files is missing.');
       continue;
@@ -62,8 +69,8 @@ export async function verify(store: Store): Promise<Verified> {
     if (!(error instanceof CheckpointError)) throw error;
     problems.push({ checkpoint: null, problem: error.message });
   });
-  problems.push(...lookAtRecords(store, records, new Set(commits.map(({ id }) => id))));
-  return { ok: problems.length === 0, checkpoints: commits.length, problems, without_event: withoutEvent };
+  problems.push(...lookAtRecords(store, records, new Map(states.map(({ checkpoint, record }) => [checkpoint, record]))));
+  return { ok: problems.length === 0, checkpoints: commits.length, problems, without_event: withoutEvent, records: states };
 }
 
 const MINUTE = 60 * 1000;
@@ -84,21 +91,33 @@ function lookForLocks(store: Store): Verified['problems'] {
 /** A store can come from another computer, and the name of a file is printed on a terminal. */
 const shownName = (file: string): string => file.replace(/[^\x20-\x7e]/g, '?');
 
+/** One that does not keep the form has none that counts, and is named for that. */
+function sealIn(envelope: string | undefined): Sealed | undefined {
+  try {
+    const { record } = JSON.parse(envelope ?? '') as { record?: Sealed };
+    return fault('record', record, 'record') === null ? record : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A checkpoint without a record is no fault: records do not travel. A record without a checkpoint is one. */
-function lookAtRecords(store: Store, names: string[], ids: Set<string>): Verified['problems'] {
+function lookAtRecords(store: Store, names: string[], states: Map<string, RecordState>): Verified['problems'] {
   return names.flatMap((name): Verified['problems'] => {
     const id = name.replace(/\.jsonl$/, '');
-    if (id === name || !ids.has(id)) {
+    if (id === name || !states.has(id)) {
       // A save puts the record there a moment before the branch moves, and may be doing so right now.
       const ours = /^(?:[0-9a-f]{40}\.jsonl|.+\.part)$/.test(name);
       if (ours && recordAge(store, name) < MINUTE) return [];
       return [{ checkpoint: null, problem: `The file "records/${shownName(name)}" belongs to no checkpoint.${ours ? ' A save that was broken off leaves one like it, and it can be deleted.' : ''}` }];
     }
+    if (states.get(id) === 'changed') return [{ checkpoint: id, problem: `Its record "records/${name}" was changed after it was saved, or the salt beside it was.` }];
     try {
       const text = recordText(store, id);
       // As strict as for a new one: all else reads a row with a number that is too large, and only here somebody hears of it.
       if (text) readRecord(text);
-      return [];
+      if (states.get(id) !== 'cannot be told') return [];
+      return [{ checkpoint: id, problem: `Its record "records/${name}" is here, and its salt "salts/${id}" is not, or cannot be used. So nobody can tell whether a row was changed.` }];
     } catch (error) {
       return [{ checkpoint: id, problem: error instanceof CheckpointError ? error.message : 'Its record cannot be read.' }];
     }

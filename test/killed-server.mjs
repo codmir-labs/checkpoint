@@ -113,7 +113,8 @@ async function fetchRound(dir) {
   assert.deepEqual((await start('pull', '--store', dir).ended).code, 0);
   assert.deepEqual((await log(store)).map(({ id }) => id).toSorted(), all);
   assert.equal(await resolveRef(store, 'main'), tip);
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: all.length, problems: [], without_event: 0 });
+  const { records: _, ...found } = await verify(store);
+  assert.deepEqual(found, { ok: true, checkpoints: all.length, problems: [], without_event: 0 });
   assert.equal(readFileSync(join(dir, 'events.jsonl'), 'utf8').trim().split('\n').length, all.length);
 }
 

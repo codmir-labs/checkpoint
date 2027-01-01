@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fetchFrom, pull, verify, type Store } from '../src/index.ts';
 import { gitText, tryGit } from '../src/git/run.ts';
 import type { Sent } from '../src/remote/wire.ts';
-import { cli, cliFile, folder, refusal, run, type Ran } from './help.ts';
+import { cli, cliFile, folder, refusal, run, type Ran, verified } from './help.ts';
 import { smallServer, type SmallServer, type Trouble } from './small-server.ts';
 import { key, makeChain, putOnLine, quick, remake, storeAt } from './two-computers.ts';
 
@@ -36,7 +36,7 @@ test('with 40 requests an hour, 120 checkpoints come in four calls', async () =>
   assert.equal(kept.length, 4, kept.join());
   assert.ok(kept[0]! >= 36, kept.join());
   assert.equal((await pull(store, quick)).checkpoint, chain.at(-1)!.id);
-  assert.deepEqual(await verify(store), { ok: true, checkpoints: 120, problems: [], without_event: 0 });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 120, problems: [], without_event: 0 });
 });
 
 test('for every reason a call can end, what came whole before it is stored', async () => {
@@ -109,7 +109,7 @@ test('Ctrl-C stores what came before it ends a fetch or a pull', { skip: process
     assert.equal(await here(store), 8, command);
     server.trouble = () => null;
     assert.equal((await pull(store, quick)).new_here, 20);
-    assert.deepEqual(await verify(store), { ok: true, checkpoints: 20, problems: [], without_event: 0 });
+    assert.deepEqual(await verified(store), { ok: true, checkpoints: 20, problems: [], without_event: 0 });
   }));
 });
 

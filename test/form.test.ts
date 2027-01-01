@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkContent, checkDraft } from '../src/form/check.ts';
 import { readMessage, writeMessage } from '../src/form/message.ts';
@@ -62,6 +64,66 @@ test('a good checkpoint passes and survives writing and reading', () => {
   const files = writeFiles(good());
   const read = readCheckpoint('x', { envelope: files['checkpoint.json'], state: files['state.md'], items: files['items.jsonl'] });
   assert.deepEqual(read, { id: 'x', ...good() });
+});
+
+/** The same with what only the form 0.2 has. */
+function newer(): Content {
+  const content = good();
+  const [item] = content.items;
+  content.envelope = { ...content.envelope, format: 'checkpoint/0.2', record: { rows: 14, seal: 'ab'.repeat(32) } };
+  content.items = [item!, { ...item!, id: 'question:price', kind: 'question', status: 'open', due: '2026-01-07-08:00' }, { ...item!, id: 'task:invite-mail', kind: 'task', status: 'open', due: '2026-01-07T16:00:00Z' }];
+  return content;
+}
+
+test('a checkpoint with a date or a seal has the form 0.2, and its message stays as it was', () => {
+  checkContent(newer());
+  const files = writeFiles(newer());
+  const read = readCheckpoint('x', { envelope: files['checkpoint.json'], state: files['state.md'], items: files['items.jsonl'] });
+  assert.deepEqual(read, { id: 'x', ...newer() });
+  assert.match(files['items.jsonl'], /"valid_to":null,"due":"2026-01-07T16:00:00Z","supersedes"/);
+  assert.match(files['checkpoint.json'], /"left_out": \{[^}]*\},\n  "record": \{\n    "rows": 14,\n    "seal"/);
+  // An older program can still list it.
+  assert.match(writeMessage(newer().envelope, { new: 0, changed: 0, closed: 0, taken_back: 0 }), /^Format: checkpoint\/0\.1$/m);
+});
+
+test('the number of the form is the lowest that fits, and no other one is right', async () => {
+  for (const content of [put(newer(), 'envelope.format', 'checkpoint/0.1'), put(good(), 'envelope.format', 'checkpoint/0.2')]) {
+    assert.match((await refusal(() => checkContent(content))).message, /^The envelope names the form checkpoint\/0\.\d, /);
+  }
+  // Each of the two alone is enough.
+  checkContent(put(newer(), 'envelope.record', undefined));
+  checkContent({ ...newer(), items: good().items });
+});
+
+test('only a task and a question have a date, and it is a real day or a real minute', async () => {
+  const wrong: [string, unknown[]][] = [
+    ['items.2.due', [null, '', 'Friday', '2026-02-30Z', '2026-01-07', '2026-01-07+00:00', '2026-01-07-00:00', '2026-01-07+14:01', '2026-01-07-15:00', '2026-01-07+0800', '2026-01-07+08:60', '2026-01-07z', '2026-01-07T16:00:30Z', '2026-01-07T16:00:00.000Z', '2026-01-07T24:00:00Z', '2026-01-07T17:00:00+01:00', 5]],
+    ['items.0.due', ['2026-01-07Z']],
+    ['envelope.record', [null, {}, 14]],
+    ['envelope.record.rows', [-1, 1.5, null, undefined]],
+    ['envelope.record.seal', ['', 'AB'.repeat(32), 'ab'.repeat(31), undefined]],
+    ['envelope.record.mood', ['fine']],
+  ];
+  for (const [place, values] of wrong) {
+    for (const value of values) assert.equal((await refusal(() => checkContent(put(newer(), place, value)))).code, 'FORM', `${place} = ${JSON.stringify(value)}`);
+  }
+  assert.match((await refusal(() => checkContent(put(newer(), 'items.0.due', '2026-01-07Z')))).message, /items\[0\]\.due cannot stand there: an item of this kind has none/);
+  for (const right of ['2026-01-07Z', '2026-01-07+00:01', '2026-01-07-00:30', '2026-01-07+05:45', '2026-01-07-14:00', '2026-01-07+14:00', '2024-02-29Z']) checkContent(put(newer(), 'items.2.due', right));
+  for (const status of ['done', 'dropped', 'superseded', 'taken_back']) checkContent({ ...newer(), items: [{ ...newer().items[2]!, status: status as 'done', reason: 'It is over.' }] });
+});
+
+test('the schema of 0.2 is that of 0.1 and what is new, and that of 0.1 stays as it was', () => {
+  const file = (name: string): Buffer => readFileSync(new URL(`../../schema/${name}.schema.json`, import.meta.url));
+  assert.equal(createHash('sha256').update(file('checkpoint-0.1')).digest('hex'), 'ab29020c50fa68cb07aad2933946f571fabb7aae352c566238355996a9c4b259');
+  const [old, now] = ['checkpoint-0.1', 'checkpoint-0.2'].map((name) => JSON.parse(file(name).toString('utf8')).$defs);
+  assert.equal(now.item.allOf.pop().then.properties.due, false);
+  for (const [part, key] of [['item', 'due'], ['envelope', 'record']] as const) {
+    assert.ok(!now[part].required.includes(key));
+    delete now[part].properties[key];
+  }
+  for (const name of ['due', 'record']) delete now[name];
+  assert.deepEqual(now.format.enum, ['checkpoint/0.1', 'checkpoint/0.2']);
+  assert.deepEqual({ ...now, format: old.format }, old);
 });
 
 test('every field is checked, and a missing or unknown one is an error', async () => {
@@ -135,13 +197,13 @@ test('items stand in order and only once', async () => {
 });
 
 test('a newer form is refused in one sentence, before anything else is looked at', async () => {
-  for (const format of ['checkpoint/0.2', 'checkpoint/1.0']) {
+  for (const format of ['checkpoint/0.3', 'checkpoint/1.0']) {
     const envelope = JSON.stringify({ format, strange: true });
     const { code, message } = await refusal(() => readCheckpoint('x', { envelope, state: '', items: '' }));
     assert.equal(code, 'NEWER_FORMAT');
-    assert.match(message, /^This checkpoint has the form checkpoint\/\d\.\d, and this program reads up to checkpoint\/0\.1: a newer Checkpoint is needed\.$/);
+    assert.match(message, /^This checkpoint has the form checkpoint\/\d\.\d, and this program reads up to checkpoint\/0\.2: a newer Checkpoint is needed\.$/);
   }
-  assert.equal((await refusal(() => checkDraft({ envelope: { format: 'checkpoint/0.2' }, x: 1 }))).code, 'NEWER_FORMAT');
+  assert.equal((await refusal(() => checkDraft({ envelope: { format: 'checkpoint/0.3' }, x: 1 }))).code, 'NEWER_FORMAT');
   assert.equal((await refusal(() => readMessage('T\n\nFormat: checkpoint/2.0\nStrange: yes\n'))).code, 'NEWER_FORMAT');
 });
 

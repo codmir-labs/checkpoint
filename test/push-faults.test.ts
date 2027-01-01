@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fetchFrom, merge, NotRemembered, pull, push, remotes, save, startBranch, verify, type Store } from '../src/index.ts';
+import { fetchFrom, merge, NotRemembered, pull, push, remotes, save, startBranch, verify, type DraftItem, type Store } from '../src/index.ts';
 import { cli, draft, folder, refusal, task } from './help.ts';
 import { keyFile, madeUpKey, smallServer, type Trouble } from './small-server.ts';
 import { endAt, key, longStore, own, quick, saveMany, storeAt, tip } from './two-computers.ts';
@@ -87,6 +87,35 @@ test('each other refusal has a sentence of its own, and what the server says is 
   }
   // The three that mean "not with this key" have one sentence.
   assert.equal(said.size, codes.length - 2);
+});
+
+test('a server that does not know the form 0.2: the first checkpoint that needs it is named, and the way around it goes', async () => {
+  const server = await smallServer(key);
+  // As version 0.1.6 of the example server does it.
+  server.trouble = ({ method, body }) => (method === 'POST' && body.includes('checkpoint/0.2') ? { do: 'answer', status: 422, body: { code: 'bad-push', message: 'x' } } : null);
+  const store = await storeAt(server);
+  await saveMany(store, 2);
+  const record = join(folder(), 'day.jsonl');
+  writeFileSync(record, '{"n":1,"time":"2026-01-05T09:00:00Z","kind":"said","text":"The tea is here."}\n');
+  const run = (args: string[], items: DraftItem[] = []): ReturnType<typeof cli> => cli([...args, '--store', store.dir], { input: JSON.stringify(draft('The tea is counted', items)) });
+  await run(['save', '--changes', '--record', record], [task('tea')]);
+  const id = (await tip(store))!.slice(0, 10);
+  await save(store, draft('It has a date', [task('day', 'Do it.', { due: '2026-01-09' })]), { changes: true });
+  await run(['save', '--changes', '--record', record, '--no-seal'], [task('later')]);
+  const { code, err } = await run(['push']);
+  assert.equal(code, 1);
+  assert.match(err, new RegExp(`does not keep the form, and nothing of it was stored\\. The checkpoint ${id} "The tea is counted" is the first in it`));
+  const commands = [...err.matchAll(/`checkpoint ([^`]+)`/g)].map(([, words]) => words!.split(' '));
+  assert.deepEqual(commands, [['branch', 'plain', `${id}~1`], ['push', '--branch', 'plain']]);
+  assert.equal((await run(commands[0]!)).code, 0);
+  assert.equal((await run(['save', '--changes', '--branch', 'plain', '--record', record, '--no-seal'], [task('tea')])).code, 0);
+  assert.equal((await run(commands[1]!)).code, 0);
+  assert.equal(own(server).all.size, 3);
+  // Before the first checkpoint of a history nothing can begin.
+  const fresh = await storeAt(server);
+  await save(fresh, draft('First', [task('a', 'A.', { due: '2026-01-09' })]));
+  const { message } = await refusal(push(fresh, { ...quick, branch: 'main' }));
+  assert.match(message, /"First" is the first in it.*`checkpoint init <folder>` makes a new store/);
 });
 
 test('a server that takes less than the form allows gets smaller requests', async () => {

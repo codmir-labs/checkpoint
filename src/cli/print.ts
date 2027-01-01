@@ -4,12 +4,15 @@ import type { Item, Kind, LeftOut } from '../form/types.ts';
 import type { Counts } from '../form/types.ts';
 import { isLate, type Entry } from '../history.ts';
 import { isClosed, LASTING } from '../items/compare.ts';
+import { writeAge } from '../brief.ts';
+import type { Due } from '../due.ts';
 import type { Conflict } from '../items/merge.ts';
 import type { Found } from '../find.ts';
 import type { Saved } from '../save.ts';
 import type { Seen } from '../seen.ts';
 import type { Difference, Shown } from '../show.ts';
-import { clock, longSpan, type Offset } from '../times.ts';
+import type { Verified } from '../verify.ts';
+import { clock, longSpan, offsetHere, shownDue, UTC, type Offset } from '../times.ts';
 
 export const short = (id: string): string => id.slice(0, 10);
 
@@ -65,6 +68,7 @@ const writeChanged = (item: Item): string => (item.changed_by === null ? '' : ` 
 function writeItem(item: Item, offset: Offset): string {
   const lines = [`${item.id}  [${item.status}]  ${item.text}`];
   lines.push(`    ${item.who}${writeChanged(item)}, ${item.sure}, since ${clock(item.valid_from, offset)}${item.valid_to ? ` until ${clock(item.valid_to, offset)}` : ''}`);
+  if (item.due !== undefined) lines.push(`    due ${shownDue(item.due, offset)}`);
   if (item.quote !== null) lines.push(`    "${item.quote}"`);
   if (item.reason !== null) lines.push(`    why: ${item.reason}`);
   if (item.supersedes.length > 0) lines.push(`    takes the place of ${item.supersedes.join(', ')}`);
@@ -82,6 +86,7 @@ export function writeCheckpoint({ id, envelope: e, state, items, offset, record_
     `agent      ${e.agent.name}${e.agent.model ? ` (${e.agent.model})` : ''}`,
     `happened   ${longSpan(e.happened, offset)}`,
     `recorded   ${clock(e.recorded, offset)}`,
+    ...(rows === null && e.record ? [`record     ${many(e.record.rows, 'row')}, not on this computer`] : []),
     ...(rows === null ? [] : [`record     ${rows} ${rows === 1 ? 'row' : 'rows'}, only on this computer`]),
   ];
   return `${head.join('\n')}\n\n${state || '(no state)\n'}\n${items.map((item) => writeItem(item, offset)).join('\n')}${items.length > 0 ? '\n' : ''}`;
@@ -107,17 +112,38 @@ function writeField(item: Item, field: keyof Item, offset: Offset): string {
   const value = item[field];
   if (Array.isArray(value)) return value.join(', ') || 'none';
   // To the second, so that two times of one minute do not look the same. Milliseconds are only in `--json`.
-  return value !== null && (field === 'valid_from' || field === 'valid_to') ? clock(value, offset, true) : (value ?? 'none');
+  if (field === 'due' && item.due !== undefined) return shownDue(item.due, offset, true);
+  return typeof value === 'string' && (field === 'valid_from' || field === 'valid_to') ? clock(value, offset, true) : (value ?? 'none');
 }
 
 export function writeBlame(entries: BlameEntry[]): string {
   return entries.map(({ id, did, agent, recorded, offset, branch, title, item }) => {
     const quote = item.quote === null ? '' : `: "${item.quote}"`;
-    return `${short(id)}  ${clock(recorded, offset)}  ${branch}  ${did} by ${agent}  (${title})\n    ${item.text}${item.reason ? ` Why: ${item.reason}` : ''}\n    ${item.who}${writeChanged(item)}, ${item.sure}${quote}\n`;
+    return `${short(id)}  ${clock(recorded, offset)}  ${branch}  ${did} by ${agent}  (${title})\n    ${item.text}${item.due ? ` Due ${shownDue(item.due, offset)}.` : ''}${item.reason ? ` Why: ${item.reason}` : ''}\n    ${item.who}${writeChanged(item)}, ${item.sure}${quote}\n`;
   }).join('');
 }
 
+/** What is late first, because that is the order of the dates. By the clock of this computer: "in 3 hours" is said to whoever sits here. */
+export function writeDue({ items, now }: Due): string {
+  if (items.length === 0) return 'Nothing is due.\n';
+  const rows = items.map(({ item, ends, late }) => {
+    const away = writeAge(Math.abs(Date.parse(ends) - Date.parse(now)));
+    return [late ? `late by ${away}` : `in ${away}`, shownDue(item.due!, offsetHere(ends)), `${item.id}  ${item.text} (${item.who})`] as const;
+  });
+  const [first, second] = [0, 1].map((column) => Math.max(...rows.map((row) => row[column]!.length))) as [number, number];
+  return rows.map(([when, date, what]) => `${when.padEnd(first)}  ${date.padEnd(second)}  ${what}\n`).join('');
+}
+
 export const many = (count: number, one: string): string => `${count.toLocaleString('en-US')} ${one}${count === 1 ? '' : 's'}`;
+
+/** Only what is a fault has a line of its own. The others are counted. */
+export function writeRecordStates(records: Verified['records']): string {
+  const count = (state: string): number => records.filter(({ record }) => record === state).length;
+  const [whole, away, without] = [count('whole'), count('not on this computer'), count('without a seal')];
+  const are = (number: number): string => `${many(number, 'record')} ${number === 1 ? 'is' : 'are'}`;
+  const lines = records.filter(({ record }) => record === 'changed' || record === 'cannot be told').map(({ checkpoint, record }) => `${short(checkpoint)}  record ${record}\n`);
+  return `${lines.join('')}${whole === 0 ? '' : `${are(whole)} whole.\n`}${away === 0 ? '' : `${are(away)} not on this computer.\n`}${without === 0 ? '' : `${many(without, 'checkpoint')} without a seal.\n`}`;
+}
 
 export const writeBroken = (records: number): string => `${many(records, 'record')} could not be read. \`checkpoint verify\` says which.\n`;
 
@@ -150,7 +176,7 @@ export function writeBitrate(b: Bitrate): string {
 }
 
 export function writeConflicts(conflicts: Conflict[]): string {
-  const side = (item: Item | null): string => (item === null ? '(not there)' : `[${item.status}] ${item.text}${item.reason ? ` (${item.reason})` : ''}`);
+  const side = (item: Item | null): string => (item === null ? '(not there)' : `[${item.status}] ${item.text}${item.due ? ` Due ${shownDue(item.due, UTC, true)}.` : ''}${item.reason ? ` (${item.reason})` : ''}`);
   const count = conflicts.length === 1 ? '1 item was' : `${conflicts.length} items were`;
   return (
     `Nothing was written. ${count} changed on both sides:\n\n` +

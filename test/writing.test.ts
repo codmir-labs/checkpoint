@@ -9,7 +9,7 @@ import { at, cli, folder, newStore, refusal, SLOWER } from './help.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const read = (name: string): string => readFileSync(join(root, name), 'utf8');
-const schema = (name: string): any => JSON.parse(read(`schema/${name}-0.1.schema.json`));
+const schema = (name: string): any => JSON.parse(read(`schema/${name}.schema.json`));
 const page = read('docs/WRITING.md');
 
 /** What a model gives back that keeps to the prompt. */
@@ -23,18 +23,18 @@ const answer = {
 };
 
 test('the schema of a draft needs no other file, and says the same as the other one where they share a part', () => {
-  const [draft, checkpoint] = [schema('draft').$defs, schema('checkpoint').$defs];
+  const [draft, checkpoint] = [schema('draft-0.1').$defs, schema('checkpoint-0.2').$defs];
   const links = [...JSON.stringify(draft).matchAll(/"\$ref":"([^"]+)"/g)].map((match) => match[1]!);
   for (const link of links) assert.ok(Object.hasOwn(draft, link.replace('#/$defs/', '')), link);
   const shared = Object.keys(draft).filter((name) => Object.hasOwn(checkpoint, name));
   assert.ok(shared.length > 15);
   for (const name of shared) assert.deepEqual(draft[name], checkpoint[name], name);
-  assert.equal(schema('draft').$ref, '#/$defs/draft');
+  assert.equal(schema('draft-0.1').$ref, '#/$defs/draft');
   assert.equal(JSON.parse(read('package.json')).exports['./draft-schema'], './schema/draft-0.1.schema.json');
 });
 
 test('the answer of a model has a schema of plain keywords, with every field that the prompt names', () => {
-  const { written } = schema('draft').$defs;
+  const { written } = schema('draft-0.1').$defs;
   const words = new Set<string>();
   (function look(part: any): void {
     Object.keys(part).forEach((word) => words.add(word));

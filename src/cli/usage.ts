@@ -3,9 +3,11 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
   checkpoint init [folder]                make a store (default: .checkpoint)
   checkpoint save [draft.json]            save a draft from a file or stdin
       --changes                           the items are only what is new and changed
+      --delete-draft                      with --changes: delete the file of the draft once it is saved
       --branch <name>                     default: the branch in the draft, or main
       --written <file>|-                  the answer of a model to the prompt of docs/WRITING.md, as it came
       --record <file>                     keep the record of the work too, only on this computer
+      --no-seal                           without the seal by which verify notices a changed row
   checkpoint log [ref]                    the history of a branch
       --graph  --limit <n>                with lines, over all branches
   checkpoint show [ref]                   one checkpoint
@@ -15,6 +17,8 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
   checkpoint diff <a> [b]                 item by item; with one name, against its parent
   checkpoint brief [ref]                  the text for another model
       --words <n>  --for <name>           default 8000; --for notes the handover as an event
+  checkpoint due [ref]                    what has a date and is still open: what is late, then what comes
+      --within <time>                     only what is late or comes within 30m, 1h, 2d or 1w
   checkpoint branch [name] [from]         start a branch, or list them
   checkpoint merge <other>                take a branch into another one
       --into <branch>                     default: main
@@ -34,7 +38,7 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
   checkpoint events                       what happened, one JSON line each
       --since <id>  --follow  --rebuild
   checkpoint graph                        all checkpoints as JSON, for drawing
-  checkpoint verify                       look whether the store is whole
+  checkpoint verify                       look whether the store and its records are whole
   checkpoint remote add <name> <address>  say where a server is; also: remote list, remote remove <name>
       --key-file <file>                   the file of yours that holds the key; the store keeps only its path
   checkpoint push [server]                send what the server lacks of one branch

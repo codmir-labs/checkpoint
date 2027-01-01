@@ -21,10 +21,12 @@ export function orderEnvelope(e: Envelope): Envelope {
     use: known(e.use, ['turns', 'input_tokens', 'output_tokens', 'cached_tokens']),
     source: e.source && { kind: e.source.kind, session: e.source.session, from: e.source.from, to: e.source.to },
     left_out: { keys: e.left_out.keys, rules: e.left_out.rules },
+    ...(e.record && { record: { rows: e.record.rows, seal: e.record.seal } }),
   };
 }
 
-export function orderItem(i: Item): Item {
+/** A `due` of null comes from a draft. What is stored has the key only with a date. */
+export function orderItem(i: Omit<Item, 'due'> & { due?: string | null }): Item {
   return {
     id: i.id,
     kind: i.kind,
@@ -35,6 +37,7 @@ export function orderItem(i: Item): Item {
     quote: i.quote,
     valid_from: i.valid_from,
     valid_to: i.valid_to,
+    ...(i.due != null && { due: i.due }),
     supersedes: i.supersedes,
     contradicts: i.contradicts,
     source: i.source,

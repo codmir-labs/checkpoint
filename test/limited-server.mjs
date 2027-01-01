@@ -43,7 +43,8 @@ try {
   await once('push', here, new RegExp(`Sent ${number} checkpoints\\.`));
   await once('pull', there, new RegExp(`^${number} new checkpoints on main\\.`));
   assert.equal(await resolveRef(there, 'main'), ids.at(-1));
-  assert.deepEqual(await verify(there), { ok: true, checkpoints: count, problems: [], without_event: 0 });
+  const { records: _, ...found } = await verify(there);
+  assert.deepEqual(found, { ok: true, checkpoints: count, problems: [], without_event: 0 });
   assert.equal(readFileSync(join(there.dir, 'events.jsonl'), 'utf8').trim().split('\n').length, count);
   assert.equal(server.place('own', key).all.size, count);
   console.log('Both sides hold the same, and verify is clean.');

@@ -1,6 +1,7 @@
 import { CheckpointError } from '../errors.ts';
 import type { DraftItem, Item, Kind, Status } from '../form/types.ts';
 import { orderItem, sortItems } from '../form/write.ts';
+import { dayBy, UTC, type Offset } from '../times.ts';
 import { byId, isClosed, LASTING, same } from './compare.ts';
 import { otherThan, rewords } from './words.ts';
 
@@ -16,13 +17,15 @@ export interface Before {
   ended?: Item[];
   /** The draft is a whole list, which says how everything stood when it was read. Otherwise each part is said on purpose. */
   whole?: boolean;
+  /** The clock of the draft. A day that names none ends by it. */
+  offset?: Offset;
 }
 
 /** Lays the items of a draft over those of the parent. `at` is when the work ended, `agent` who wrote the draft. */
 export const layOver = (parent: Item[], draft: DraftItem[], at: string, agent: string): Item[] => layAndTell(parent, draft, at, agent).items;
 
 /** The same, and says what of the draft did not count. */
-export function layAndTell(parent: Item[], draft: DraftItem[], at: string, agent: string, { ended = [], whole = false }: Before = {}): Laid {
+export function layAndTell(parent: Item[], draft: DraftItem[], at: string, agent: string, { ended = [], whole = false, offset = UTC }: Before = {}): Laid {
   const old = byId(parent);
   const known = byId([...ended, ...parent]);
   const result = new Map(parent.filter((item) => !isClosed(item)).map((item) => [item.id, item]));
@@ -31,7 +34,7 @@ export function layAndTell(parent: Item[], draft: DraftItem[], at: string, agent
   const broughtBack = ({ id, status }: DraftItem): Item | undefined =>
     !whole && (status === 'open' || status === 'holds') ? ended.find((item) => item.id === id && item.status === 'superseded') : undefined;
   const drafted = draft
-    .map((part, index) => complete(part, old.get(part.id) ?? broughtBack(part), at, agent, index))
+    .map((part, index) => complete(part, old.get(part.id) ?? broughtBack(part), at, agent, index, offset))
     .filter((item, index) => {
       const part = draft[index]!;
       const last = known.get(item.id);
@@ -69,7 +72,7 @@ const repeats = ({ status, text }: DraftItem, item: Item, old: Item): boolean =>
 /** Whether somebody said something else now: another quote, or without a quote another text. */
 const saysAnew = (item: Item, old: Item): boolean => (item.quote === null ? item.text !== old.text : item.quote !== old.quote);
 
-function complete(part: DraftItem, old: Item | undefined, at: string, agent: string, index: number): Item {
+function complete(part: DraftItem, old: Item | undefined, at: string, agent: string, index: number, offset: Offset): Item {
   if (!old && (part.text === undefined || part.who === undefined)) {
     throw new CheckpointError('FORM', `draft.items[${index}] is not in the parent, so it needs a "text" and a "who".`);
   }
@@ -90,7 +93,8 @@ function complete(part: DraftItem, old: Item | undefined, at: string, agent: str
     sure: 'inferred',
     reason: null,
   };
-  const item = orderItem({ ...base, ...part, status: statusOf(part, kind, old, index) ?? base.status });
+  const due = dueOf(part, old, offset);
+  const item = orderItem({ ...base, ...part, ...(due !== undefined && { due }), status: statusOf(part, kind, old, index) ?? base.status });
   // A quote stays with the one who said it.
   if (old && old.quote !== null && item.quote === old.quote) item.who = old.who;
   // A draft may carry `changed_by`, because lists are copied. What it says there does not count.
@@ -104,6 +108,12 @@ function complete(part: DraftItem, old: Item | undefined, at: string, agent: str
     if (part.reason === undefined) item.reason = null;
   }
   return item;
+}
+
+/** A day without a clock gets that of the draft. The day that the item has already keeps its own: somebody far away only carries it on. */
+function dueOf({ due }: DraftItem, old: Item | undefined, offset: Offset): string | null | undefined {
+  if (due == null || due.length > 10) return due;
+  return old?.due !== undefined && old.due[10] !== 'T' && old.due.startsWith(due) ? old.due : dayBy(due, offset);
 }
 
 function statusOf({ status }: DraftItem, kind: Kind, old: Item | undefined, index: number): Status | undefined {

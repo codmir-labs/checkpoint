@@ -1,8 +1,8 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from './errors.ts';
 import { appendEvents, commitEvents } from './events.ts';
-import { checkContent } from './form/check.ts';
-import type { Content, Counts, Item } from './form/types.ts';
+import { checkContent, formatOf } from './form/check.ts';
+import type { Content, Counts, Envelope, Item } from './form/types.ts';
 import { loadItems, writeCommit } from './git/objects.ts';
 import { packWhenMany } from './git/pack.ts';
 import { branchTip, isReached, moveBranch, notMoved, type NotMoved } from './git/refs.ts';
@@ -18,7 +18,7 @@ export interface Written {
 }
 
 /** What a checkpoint is made of, and the clock that its commit names. Without one it is that of this computer. */
-export type Built = Content & { offset?: Offset | undefined };
+export type Built = Omit<Content, 'envelope'> & { envelope: Omit<Envelope, 'format'>; offset?: Offset | undefined };
 
 /** Something that lies beside a checkpoint and has to be there when the branch stands on it. */
 export interface Beside {
@@ -49,12 +49,13 @@ export async function commitOnTip(
     if (tip !== seen) tries = 0;
     seen = tip;
     const parentItems = await loadItems(store, tip);
-    const content = await build(tip, parentItems);
-    if (content === null) return null;
+    const built = await build(tip, parentItems);
+    if (built === null) return null;
+    const content: Content = { ...built, envelope: { ...built.envelope, format: formatOf(built.envelope, built.items) } };
     checkContent(content);
     const comparison = compareItems(parentItems, content.items);
     const counts = countChanges(comparison);
-    const id = await writeCommit(store, content, counts, content.offset);
+    const id = await writeCommit(store, content, counts, built.offset);
     beside?.before(id);
     const found = await moveBranch(store, branch, id, tip).catch((error: unknown) => {
       beside?.missed(id);

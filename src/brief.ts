@@ -11,7 +11,7 @@ import { resolveRef } from './git/refs.ts';
 import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { isClosed } from './items/compare.ts';
-import { clock, dayOn, longMoment, longSpan, UTC, utc, type Offset } from './times.ts';
+import { clock, dayOn, endOf, longMoment, longSpan, shownDue, UTC, utc, type Offset } from './times.ts';
 import { remember } from './walk.ts';
 
 export const NOTE =
@@ -93,8 +93,10 @@ export async function brief(store: Store, options: BriefOptions = {}): Promise<B
   const { finished, changed } = await lookBack(store, id);
   const lastChangedFirst = (a: Item, b: Item): number => changed.get(a.id)!.step - changed.get(b.id)!.step || newestFirst(a, b);
   // Goals say what the tasks are for. Then come the own words of people, which nobody can work out again.
+  // Then what has a date, by its date: so what is late stands before what comes, and the text is the same whenever it is made.
+  const dateOf = ({ due }: Item): number => (due === undefined ? Number.MAX_VALUE : endOf(due));
   const wanted = (a: Item, b: Item): number =>
-    Number(b.kind === 'goal') - Number(a.kind === 'goal') || Number(b.quote !== null) - Number(a.quote !== null) || lastChangedFirst(a, b);
+    Number(b.kind === 'goal') - Number(a.kind === 'goal') || dateOf(a) - dateOf(b) || Number(b.quote !== null) - Number(a.quote !== null) || lastChangedFirst(a, b);
   for (const group of Object.values(groups)) group.sort(wanted);
   groups.finished = finished;
   // Counted up to the end of the work and not up to today, so that the same checkpoint always gives the same text.
@@ -239,6 +241,7 @@ const ended: Partial<Record<Status, string>> = { done: 'Done.', dropped: 'Droppe
 function writeLine(item: Item, offset: Offset, unchanged?: Brief['unchanged'][number]): string {
   const more: string[] = [];
   if (isClosed(item)) more.push(ended[item.status] ?? '');
+  else if (item.due !== undefined) more.push(`Due ${shownDue(item.due, offset)}.`);
   if (item.reason !== null) more.push(`Why: ${item.reason}`);
   if (item.quote !== null) more.push(`${item.who}, ${dayOn(item.valid_from, offset)}: "${item.quote}"`);
   else if (item.kind === 'decision' || item.kind === 'rule') more.push(`${item.who}, ${dayOn(item.valid_from, offset)}.`);

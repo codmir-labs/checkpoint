@@ -2,7 +2,7 @@ import { commitOnTip, type Built, type Written } from './commit.ts';
 import { CheckpointError } from './errors.ts';
 import { openFilter, refuseHit } from './filter/filter.ts';
 import { checkDraft } from './form/check.ts';
-import { FORMAT, type Draft, type Item, type LeftOut } from './form/types.ts';
+import type { Draft, Item, LeftOut } from './form/types.ts';
 import { writeState } from './form/write.ts';
 import { checkBranch } from './git/refs.ts';
 import type { Store } from './git/store.ts';
@@ -10,7 +10,7 @@ import { countForgotten, layAndTell, type Laid } from './items/lay.ts';
 import { endedBefore } from './items/ended.ts';
 import { stageRecord } from './record/files.ts';
 import { cleanRows, readRecord, type Row } from './record/rows.ts';
-import { offsetIn, toUtc, utc, type Offset } from './times.ts';
+import { offsetHere, offsetIn, toUtc, utc, type Offset } from './times.ts';
 
 export interface SaveOptions {
   /** The items are only what is new and changed, not the whole list. */
@@ -19,6 +19,11 @@ export interface SaveOptions {
   branch?: string;
   /** What happened, as text with one row per line or as rows. It stays on this computer, beside the git data. */
   record?: string | Row[];
+  /**
+   * False saves the record without its seal. Then the form stays 0.1, and the same draft has the same id wherever it is
+   * saved, but nobody notices a changed row.
+   */
+  seal?: boolean;
 }
 export interface Saved extends Written {
   left_out: LeftOut;
@@ -52,16 +57,15 @@ export async function save(store: Store, input: Draft | string, options: SaveOpt
   let kept: number | null = null;
   let laid: Laid | undefined;
   const record = options.record === undefined ? null : cleanRows(filter, readRecord(options.record));
-  const staged = record && stageRecord(store, record.rows);
+  const staged = record && stageRecord(store, record.rows, options.seal ?? true);
 
   const build = async (tip: string | null, parentItems: Item[]): Promise<Built> => {
     kept ??= options.changes ? 0 : countForgotten(parentItems, items);
     const present = new Set(parentItems.map(({ id }) => id));
     const ended = await endedBefore(store, tip, items.map(({ id }) => id).filter((id) => !present.has(id)));
-    laid = layAndTell(parentItems, items, happened.to, given.agent.name, { ended, whole: !options.changes });
+    laid = layAndTell(parentItems, items, happened.to, given.agent.name, { ended, whole: !options.changes, offset: offset ?? offsetHere(recorded) });
     return {
       envelope: {
-        format: FORMAT,
         title: given.title,
         lines: given.lines ?? [],
         branch,
@@ -74,6 +78,7 @@ export async function save(store: Store, input: Draft | string, options: SaveOpt
         use: given.use ?? {},
         source: given.source ?? null,
         left_out: { ...filter.leftOut },
+        ...(staged?.sealed && { record: staged.sealed }),
       },
       state: writeState(draft.state),
       items: laid.items,
@@ -117,7 +122,7 @@ function clockOf({ envelope: { happened, recorded } }: Draft): Offset | undefine
 function tidy(draft: unknown): unknown {
   const lines = (value: unknown): unknown => (Array.isArray(value) ? value.map(oneLine) : value);
   const envelope = { recorded: toUtc, title: oneLine, lines, happened: (span: unknown) => mapFields(span, { from: toUtc, to: toUtc }) };
-  const item = { valid_from: toUtc, valid_to: toUtc, text: oneLine, quote: oneLine, reason: oneLine };
+  const item = { valid_from: toUtc, valid_to: toUtc, due: toUtc, text: oneLine, quote: oneLine, reason: oneLine };
   return mapFields(draft, {
     envelope: (value) => mapFields(value, envelope),
     items: (value) => (Array.isArray(value) ? value.map((entry) => mapFields(entry, item)) : value),

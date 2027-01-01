@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { accessSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
+import { accessSync, chmodSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
@@ -64,6 +64,7 @@ export async function initStore(path: string): Promise<Store> {
       mkdirSync(dir, { recursive: true });
       accessSync(dir, constants.W_OK);
       lookAt(dir);
+      closeToOthers(dir);
       mkdirSync(own);
       began = true;
       return await makeStore(dir, own);
@@ -88,6 +89,18 @@ function inWords(error: unknown): unknown {
   if (['ENOSPC', 'EDQUOT'].includes(code) || /: (?:No space left on device|Disk quota exceeded)$|: failed to write new configuration file /.test((error as Error).message)) return new CheckpointError('STORE', 'The store cannot be made here: the disk is full.');
   return error;
 }
+
+/** A checkpoint holds what people said. Git's files take the rights of the umask, so the folder around them lets nobody else in. */
+function closeToOthers(dir: string): void {
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // The folder is somebody else's, or the disk knows no rights. The store works there too, and `isOpenToOthers` says so.
+  }
+}
+
+/** Whether other accounts of this computer have a right to the folder of a store. On Windows the rights are others, and nobody looks. */
+export const isOpenToOthers = ({ dir }: Store): boolean => process.platform !== 'win32' && (statSync(dir).mode & 0o077) !== 0;
 
 function clear(own: string): void {
   try {

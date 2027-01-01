@@ -1,6 +1,6 @@
 {
   "name": "@codmir/checkpoint",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "description": "Saves what an AI agent did, decided and learned, in a form that another model can go on from.",
   "license": "Apache-2.0",
@@ -32,6 +32,7 @@
       "default": "./dist/index.js"
     },
     "./schema": "./schema/checkpoint-0.1.schema.json",
+    "./schema-0.2": "./schema/checkpoint-0.2.schema.json",
     "./draft-schema": "./schema/draft-0.1.schema.json",
     "./record-schema": "./schema/record-0.1.schema.json",
     "./keys": "./schema/keys-0.1.json"

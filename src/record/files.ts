@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CheckpointError } from '../errors.ts';
+import type { Sealed } from '../form/types.ts';
 import type { Store } from '../git/store.ts';
+import { forceFile, forceFolder, readPlain } from './disk.ts';
 import { writeRows, type Row } from './rows.ts';
+import { makeSeal, type NewSeal } from './seal.ts';
 
 // Records are files beside the git data. No commit names them, so no push and no clone takes them along.
 const folderOf = (store: Store): string => join(store.dir, 'records');
 const fileOf = (store: Store, id: string): string => join(folderOf(store), `${id}.jsonl`);
 
 export interface Staged {
+  /** For the envelope. Not there when no seal was wanted. */
+  sealed?: Sealed;
   /** Puts the record of a checkpoint into its place, before the branch stands on it. */
   before(id: string): void;
   /** The branch did not move, and nothing leads to this checkpoint. */
@@ -20,7 +25,7 @@ export interface Staged {
 }
 
 /** Writes the rows before there is a checkpoint, so that a full disk is noticed while nothing is saved yet. */
-export function stageRecord(store: Store, rows: Row[]): Staged {
+export function stageRecord(store: Store, rows: Row[], seal = true): Staged {
   const part = join(folderOf(store), `${randomUUID()}.part`);
   const drop = (): void => {
     try {
@@ -29,10 +34,13 @@ export function stageRecord(store: Store, rows: Row[]): Staged {
       // `verify` names what stays behind.
     }
   };
+  let made: NewSeal | undefined;
   try {
+    const text = writeRows(rows);
     mkdirSync(folderOf(store), { recursive: true, mode: 0o700 });
     chmodSync(folderOf(store), 0o700);
-    writeFileSync(part, writeRows(rows), { mode: 0o600, flag: 'wx' });
+    writeFileSync(part, text, { mode: 0o600, flag: 'wx' });
+    if (seal) made = makeSeal(store, rows.length, text);
   } catch {
     drop();
     throw new CheckpointError('STORE', 'The record could not be written into the store, so nothing was saved.');
@@ -40,17 +48,25 @@ export function stageRecord(store: Store, rows: Row[]): Staged {
   const placed = new Set<string>();
   const before = (id: string): void => {
     try {
+      made?.keep(id);
       copyFileSync(part, fileOf(store, id), constants.COPYFILE_EXCL);
       placed.add(id);
+      // git forces the commit to the disk too, and a branch must not stand on one whose record the power took.
+      forceFile(fileOf(store, id));
+      for (const folder of [folderOf(store), store.dir]) forceFolder(folder);
     } catch (error) {
       // Somebody saves the same draft in the same second, so the id is the same. Whoever moves the branch puts its own rows there.
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') return;
+      placed.delete(id);
+      made?.forget(id);
       rmSync(fileOf(store, id), { force: true });
       throw new CheckpointError('STORE', 'The record could not be written into the store, so nothing was saved.');
     }
   };
   const missed = (id: string): void => {
-    if (placed.delete(id)) rmSync(fileOf(store, id), { force: true });
+    if (!placed.delete(id)) return;
+    made?.forget(id);
+    rmSync(fileOf(store, id), { force: true });
   };
   const moved = (id: string): void => {
     if (placed.has(id)) return;
@@ -60,12 +76,17 @@ export function stageRecord(store: Store, rows: Row[]): Staged {
       throw new CheckpointError('STORE', `The checkpoint ${id} is saved, but its record could not be kept.`);
     }
   };
-  return { before, missed, moved, drop };
+  return { ...(made && { sealed: made.sealed }), before, missed, moved, drop };
+}
+
+/** The bytes of a record, or null when the checkpoint has none. */
+export function recordBytes(store: Store, id: string): Buffer | null {
+  return readPlain(fileOf(store, id), `records/${id}.jsonl`);
 }
 
 /** The text of a record, or null when the checkpoint has none. */
 export function recordText(store: Store, id: string): string | null {
-  return existsSync(fileOf(store, id)) ? readFileSync(fileOf(store, id), 'utf8') : null;
+  return recordBytes(store, id)?.toString('utf8') ?? null;
 }
 
 export function countRows(store: Store, id: string): number | null {

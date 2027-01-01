@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import * as print from './cli/print.ts';
 import * as told from './cli/server.ts';
@@ -17,6 +17,7 @@ const options = {
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean' },
   changes: { type: 'boolean' },
+  'delete-draft': { type: 'boolean' },
   branch: { type: 'string' },
   graph: { type: 'boolean' },
   limit: { type: 'string' },
@@ -35,12 +36,14 @@ const options = {
   from: { type: 'string' },
   'no-reports': { type: 'boolean' },
   record: { type: 'string' },
+  'no-seal': { type: 'boolean' },
   written: { type: 'string' },
   items: { type: 'boolean' },
   rows: { type: 'boolean' },
   back: { type: 'boolean' },
   ahead: { type: 'string' },
   speed: { type: 'string' },
+  within: { type: 'string' },
   'key-file': { type: 'string' },
   shared: { type: 'boolean' },
   'dry-run': { type: 'boolean' },
@@ -74,10 +77,29 @@ function number(text: string | undefined, flag: string): number | undefined {
   return Number(text);
 }
 
+const UNITS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
+
+/** `30m`, `1h`, `2d` or `1w`, in milliseconds. */
+function span(text: string | undefined): number | undefined {
+  if (text === undefined) return undefined;
+  const [, count, unit] = /^([1-9]\d{0,4})([mhdw])$/.exec(text) ?? [];
+  if (unit === undefined) throw new UsageError('--within needs a time like 30m, 1h, 2d or 1w.');
+  return Number(count) * UNITS[unit]!;
+}
+
 function readInput(file: string | undefined): string {
   if (file === undefined || file === '-') return readFileSync(0, 'utf8');
   if (!existsSync(file)) throw new CheckpointError('NOT_FOUND', 'There is no file at this place.');
   return readFileSync(file, 'utf8');
+}
+
+/** The checkpoint is there by now, so a file that stays is no fault. Of a link only the link goes. */
+function deleteDraft(file: string): void {
+  try {
+    unlinkSync(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') note('The checkpoint is saved, but the file of the draft could not be deleted.\n');
+  }
 }
 
 function readRecordFile(file: string): string {
@@ -123,23 +145,30 @@ const commands: Record<string, Command> = {
     flags: [],
     async run([folder], flags) {
       const made = await checkpoint.initStore(folder ?? flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.STORE_NAME);
-      if (flags.json) json({ store: made.dir, id: made.id });
+      const open = checkpoint.isOpenToOthers(made);
+      if (flags.json) json({ store: made.dir, id: made.id, open_to_others: open });
       else out(`Made a store in ${folder ?? flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.STORE_NAME}.\n`);
+      if (open) note('Other accounts on this computer can open this store: its folder could not be closed to them. Nothing is wrong with the store, but keep nothing private in it.\n');
     },
   },
   save: {
     words: [0, 1],
-    flags: ['changes', 'branch', 'record', 'written', 'agent'],
+    flags: ['changes', 'delete-draft', 'branch', 'record', 'no-seal', 'written', 'agent'],
     async run([file], flags) {
       if (flags.written === undefined && flags.agent !== undefined) throw new UsageError('--agent goes with --written. A draft names its agent itself.');
       if (flags.written !== undefined && file !== undefined) throw new UsageError('--written takes the place of the draft, so only one file can be read.');
+      if (flags['no-seal'] && flags.record === undefined) throw new UsageError('--no-seal goes with --record.');
+      if (flags['delete-draft'] && (!flags.changes || flags.written !== undefined || file === undefined || file === '-')) throw new UsageError('--delete-draft goes with --changes and the file of a draft.');
       const text = flags.record === undefined ? undefined : readRecordFile(flags.record);
       const record = text === undefined ? undefined : checkpoint.readRecord(text);
       const written = flags.written === undefined ? undefined : checkpoint.readWritten(readInput(flags.written), { envelope: { agent: { name: flags.agent ?? 'agent' }, ...given('happened', text === undefined ? undefined : spanOf(text)) }, ...given('record', record) });
       // The prompt asks only for what is new, changed or ended.
       const changes = written !== undefined || (flags.changes ?? false);
       const where = store(flags);
-      await said(flags, where, await checkpoint.save(where, written ?? readInput(file), { changes, ...given('branch', flags.branch), ...given('record', record) }));
+      const saved = await checkpoint.save(where, written ?? readInput(file), { changes, seal: !flags['no-seal'], ...given('branch', flags.branch), ...given('record', record) });
+      // Before the answer, because a reader that closes the pipe ends the program.
+      if (flags['delete-draft']) deleteDraft(file!);
+      await said(flags, where, saved);
     },
   },
   log: {
@@ -199,6 +228,18 @@ const commands: Record<string, Command> = {
       const { text, ...data } = await checkpoint.brief(where, { ...given('ref', ref), ...given('words', number(flags.words, 'words')), ...given('for', flags.for) });
       if (flags.json) json(data);
       else out(text);
+    },
+  },
+  due: {
+    words: [0, 1],
+    flags: ['within'],
+    async run([ref], flags) {
+      const withinMs = span(flags.within);
+      const where = store(flags);
+      if ((ref ?? 'main') === 'main' && (await checkpoint.branches(where)).length === 0) return flags.json ? json({ checkpoint: null, items: [] }) : out('There is no checkpoint yet.\n');
+      const found = await checkpoint.due(where, { ...given('ref', ref), ...given('withinMs', withinMs) });
+      if (flags.json) json(found);
+      else out(print.writeDue(found));
     },
   },
   branch: {
@@ -292,8 +333,9 @@ const commands: Record<string, Command> = {
     async run(_, flags) {
       const where = store(flags);
       if (flags.rebuild) return out(`Built ${await checkpoint.rebuildEvents(where)} events.\n`);
-      if (!flags.follow) return data(checkpoint.readEvents(where, flags.since).map((event) => `${JSON.stringify(event)}\n`).join(''));
-      for await (const event of checkpoint.followEvents(where, given('since', flags.since))) data(`${JSON.stringify(event)}\n`);
+      const trouble: checkpoint.Trouble = ({ message }) => note(`Dates that have passed cannot be told now: ${message}\n`);
+      if (!flags.follow) return data((await checkpoint.readEventsNow(where, flags.since, trouble)).map((event) => `${JSON.stringify(event)}\n`).join(''));
+      for await (const event of checkpoint.followEvents(where, { ...given('since', flags.since), trouble })) data(`${JSON.stringify(event)}\n`);
     },
   },
   graph: {
@@ -311,6 +353,7 @@ const commands: Record<string, Command> = {
       if (flags.json) json(found);
       else {
         out(found.problems.map(({ checkpoint: id, problem }) => `${id ? `${print.short(id)}  ` : ''}${problem}\n`).join(''));
+        out(print.writeRecordStates(found.records));
         if (found.without_event > 0) out(`${print.many(found.without_event, 'checkpoint')} ${found.without_event === 1 ? 'has' : 'have'} no event. \`checkpoint events --rebuild\` adds what is missing.\n`);
         const there = print.many(found.checkpoints, 'checkpoint');
         out(found.ok ? `The store is whole: ${there}.\n` : `${print.many(found.problems.length, 'problem')} in ${there}.\n`);

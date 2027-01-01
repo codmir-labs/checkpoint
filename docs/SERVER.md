@@ -2,7 +2,7 @@
 
 This page says how a store and a server talk to each other. It is enough to write a server, or another program that talks to one. What a checkpoint itself is made of stands in [`FORMAT.md`](FORMAT.md). A small server that does all of it is in [`examples/server/`](../examples/server/README.md).
 
-[`examples/cases/`](../examples/cases/README.md) has a hundred made-up pushes, right and wrong, each with the answer that this page wants. `node examples/try-server.mjs <address> --key-file <file>` sends them to a server, unless your key sees other lines in the project, and names each one where the answer is another, or where the server lets in what `checkpoint fetch` then refuses.
+[`examples/cases/`](../examples/cases/README.md) has more than a hundred made-up pushes, right and wrong, each with the answer that this page wants. `node examples/try-server.mjs <address> --key-file <file>` sends them to a server, unless your key sees other lines in the project, and names each one where the answer is another, or where the server lets in what `checkpoint fetch` then refuses.
 
 A server keeps the checkpoints of a person for one project, so that what an agent saved on one computer is there for the next one on another. `checkpoint push`, `fetch` and `pull` use three of its doors. The others are for a page that shows the checkpoints.
 
@@ -123,7 +123,10 @@ What a server looks at in each one, by the rules of [`FORMAT.md`](FORMAT.md):
 **The files**
 
 - `files` has exactly the three files, and each one is written [in the one form](FORMAT.md#the-one-form), to the byte.
-- The envelope and each item keep [the schema](../schema/checkpoint-0.1.schema.json). It has the lengths, which count code points of Unicode and not bytes.
+- The envelope and each item keep [the schema](../schema/checkpoint-0.2.schema.json). It has the lengths, which count code points of Unicode and not bytes.
+- **The `format` is one of two**, and what is in the checkpoint says which one: `checkpoint/0.2` when an item has a `due` or the envelope has a `record`, otherwise `checkpoint/0.1`. The other pairing is a `bad-push`, either way. See [below](#from-version-01-to-02).
+- A `due` stands right behind `valid_to`, and only in a task or a question. It is a minute in UTC with `:00Z` at its end, or a day with the offset of its clock: `2026-12-31Z` or `2026-12-31-08:00`. UTC is always `Z`, so there is no `+00:00` and no `-00:00`. No offset is more than `14:00`, in both directions, or has more than 59 minutes. A day alone, like `2026-12-31`, is a `bad-push`. The day exists, like every time, and there is no `24:00`. It is never `null`. It may lie in the past. It may stand in an item that ended.
+- A `record` stands last in the envelope. It has `rows`, a count, and `seal`, 64 digits out of `0-9 a-f`. It is never `null` either. A server cannot check it and need not: the record never comes to it.
 - What no schema says about times: each one exists, so there is no February 30 and no second 60. `happened.from` is not after `happened.to`.
 - The `branch` in the envelope keeps the rules for [the name of a line](#two-places).
 - The state has at most [600 words](FORMAT.md#what-a-word-is). It may have line feeds and tabs, and no other control characters. It has no white space around it, and one line feed at its end. An empty one has nothing at all.
@@ -146,7 +149,7 @@ What a server looks at in each one, by the rules of [`FORMAT.md`](FORMAT.md):
 - `<name>` is one line of at least one letter, without control characters, without half of a surrogate pair, without the characters that turn the direction, U+2028 and U+2029, and without `<` and `>`. Blanks around it are not looked at. git takes some letters out of a name, so it can differ from `agent.name`: `Bot <x> v1.` becomes `Bot x v1`. Do not compare the two.
 - `<seconds>` has at most 11 digits, no sign and no `0` in front. `0` alone is right. `<offset>` is a `+` or `-` and four digits. The program compares neither with the times in the envelope.
 - The parents in the envelope are those of the commit, in the same order, and none is there twice.
-- Behind an empty line comes [the message](FORMAT.md#the-commit). It says the same as the tree, also in its counts, which are those against the first parent. White space at its end does not count.
+- Behind an empty line comes [the message](FORMAT.md#the-commit). It says the same as the tree, also in its counts, which are those against the first parent. White space at its end does not count. Its line `Format:` is always `checkpoint/0.1`, also when the envelope says 0.2.
 
 **No key**, in the shared place: see [below](#what-looks-like-a-key).
 
@@ -157,6 +160,22 @@ What a server looks at in each one, by the rules of [`FORMAT.md`](FORMAT.md):
 - What is gone and the counts in the message can only be looked at when the text of the first parent is here. When it was taken out, a server does without. When the parent is not here at all, step 6 refuses the push.
 
 `checkpoint verify` does all of it for a store, except for the first lines of the commit. What a member's own rules find cannot be looked at by a server, because the rules never leave a computer.
+
+### From version 0.1 to 0.2
+
+A server that was written for `checkpoint/0.1` refuses a checkpoint with a date or a seal as `bad-push`, stores nothing of that push, and stays right about all others. The checkpoints stay on the computer of their writer, and that line stands still there until the server knows the new form. `save --record` gives a seal by itself, so many lines come to this point.
+
+**One such checkpoint is enough for the whole line.** It stays in the history, so a server that knows only 0.1 takes nothing that is built on it either, also when that has the form 0.1 itself: `save --no-seal` and items without a date help only before the first one. The same goes for readers. `pull` of version 0.1.6 brings nothing of a line that has one. `push` names the first one concerned, and says how to start a line before it.
+
+To take the new form, a server changes these things and nothing else:
+
+1. `format` may be `checkpoint/0.2`, and it has to fit to what is in the checkpoint.
+2. The envelope may have `record`, behind `left_out`. The one form writes it there with its two keys, `rows` and `seal`.
+3. An item may have `due`, behind `valid_to`, when its kind is `task` or `question`. It is a minute in UTC or a day with its clock, each in its one spelling, as said [above](#the-form-of-a-checkpoint).
+4. The line `Format: checkpoint/0.1` in the message stays right for both.
+5. The counts in the message, against the first parent, know the new key. A `due` that is another one, that is new or that is gone is a change of its item: `1 changed`, when it did not end. That holds for another clock of the same day too, `2026-12-31Z` for `2026-12-31-08:00`. Whoever does not count it refuses right pushes, because the message says one more. Every other door that compares two checkpoints does the same.
+
+Nothing in a push, in the list or in an answer changes, and neither do the ids of what is stored already.
 
 ### What looks like a key
 

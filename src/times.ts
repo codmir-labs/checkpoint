@@ -42,6 +42,15 @@ export const offsetHere = (time: string): Offset => offsetOf(Math.round(-new Dat
 /** A time as git takes it for the date of a commit. */
 export const gitDate = (time: string, offset: Offset): string => `@${Math.floor(Date.parse(time) / 1000)} ${offsetIn(offset).replace(':', '')}`;
 
+const isMinute = (due: string): boolean => due[10] === 'T';
+
+/** A day as a checkpoint has it: with the clock by which it ends, written in one way only. */
+export const dayBy = (day: string, offset: Offset): string => `${day}${minutesOf(offset) === 0 ? 'Z' : offsetIn(offset)}`;
+
+/** When a date is over: a minute when it comes, and a day at its end by the clock that it names. */
+export const endOf = (due: string): number =>
+  isMinute(due) ? Date.parse(due) : Date.parse(`${due.slice(0, 10)}T00:00:00Z`) + (24 * 60 - minutesOf(due.slice(10))) * MINUTE;
+
 /** `UTC`, `UTC-8` or `UTC+5:30`. */
 function nameOf(offset: Offset): string {
   const minutes = minutesOf(offset);
@@ -64,6 +73,13 @@ export const dayOn = (time: string, offset: Offset): string => onClock(time, off
 export function clock(time: string, offset: Offset, exact = false): string {
   const shown = onClock(time, offset);
   return shown.length <= 10 ? shown : `${shown.slice(0, exact ? 19 : 16).replace('T', ' ')} ${nameOf(offset)}`;
+}
+
+/** A date for a reader. A day names its clock when that is another one than theirs: `2026-03-05 UTC-8`. */
+export function shownDue(due: string, offset: Offset, exact = false): string {
+  if (isMinute(due)) return clock(due, offset, exact);
+  const own = due.slice(10);
+  return `${due.slice(0, 10)}${!exact && minutesOf(own) === minutesOf(offset) ? '' : ` ${nameOf(own)}`}`;
 }
 
 // Fixed words, so that the same store gives the same text on every computer.

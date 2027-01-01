@@ -17,6 +17,17 @@ export const item = (change: (item: any) => void) => (text: string): string => {
   change(lines.at(-1));
   return lines.map((line) => `${JSON.stringify(line)}\n`).join('');
 };
+/** Puts a key where the form wants it. */
+const behind = (part: any, before: string, key: string, value: unknown): void => {
+  const all = Object.entries(part).flatMap((entry) => (entry[0] === before ? [entry, [key, value]] : [entry]));
+  for (const old of Object.keys(part)) delete part[old];
+  Object.assign(part, Object.fromEntries(all));
+};
+const newer = envelope((e) => (e.format = 'checkpoint/0.2'));
+/** The new item has a date, and the number of the form follows. */
+const dated = (due: unknown): Change => ({ 'checkpoint.json': newer, 'items.jsonl': item((i) => behind(i, 'valid_to', 'due', due)) });
+const SEAL = '0123456789abcdef'.repeat(4);
+const sealed = (record: unknown, format = 'checkpoint/0.2'): Change => ({ 'checkpoint.json': envelope((e) => Object.assign(e, { format, record })) });
 const words = (text: string) => (): string => `${text}\n`;
 export type Change = { [name in keyof Sent['files']]?: (text: string) => string } & { commit?: (text: string) => string };
 
@@ -62,6 +73,7 @@ const push = (checkpoints: Sent[], more: object = {}): object => ({ whose: 'shar
 const good = (what: string, rule: string, checkpoints: Sent[], more: object = {}): Case => ({ what, rule, push: push(checkpoints, more), answer: { status: 200, already: false, end: checkpoints.at(-1)!.id }, fetch: 'takes' });
 const takes = (what: string, rule: string, change: Change): Case => good(what, rule, [first, changed(second, change)]);
 const refuses = (what: string, rule: string, change: Change, code = 'bad-push'): Case => ({ what, rule, push: push([first, changed(second, change)]), answer: { status: 422, code }, fetch: 'refuses' });
+const refusesAll = (what: string, rule: string, checkpoints: Sent[]): Case => ({ what, rule, push: push(checkpoints), answer: bad, fetch: 'refuses' });
 const request = (what: string, rule: string, more: object, answer: Case['answer'] = bad): Case => ({ what, rule, push: push([first, second], more), answer });
 const badLine = (what: string, line: string, rule: string): Case => ({ ...request(what, rule, { line }), fetch: 'refuses' });
 const goodLine = (what: string, line: string, rule: string): Case => ({ ...good(what, rule, [first, second], { line }), answer: { status: 200, end: second.id } });
@@ -88,6 +100,15 @@ function joined([one, other]: [Sent, Sent], order: [Sent, Sent] = [one, other]):
 const builtOn = (sent: Sent, parent: Sent): Sent => changed(sent, { 'checkpoint.json': envelope((e) => (e.parents = [parent.id])), commit: (text) => text.replace(/^parent \S+/m, `parent ${parent.id}`) });
 const side = changed(second, { 'state.md': words('Made on another computer.') });
 const closed = changed(second, { 'items.jsonl': item((i) => (i.status = 'done')), commit: (text) => text.replace('1 new, 0 changed, 0 closed', '0 new, 0 changed, 1 closed') });
+/** The new item is of another kind, which stands before a task. */
+const otherKind = (kind: string, status: string) => (text: string): string => {
+  const lines = item((i) => (Object.assign(i, { id: `${kind}:tea`, kind, status }), behind(i, 'valid_to', 'due', '2026-01-09Z')))(text).split('\n');
+  return `${[lines[1], lines[0]].join('\n')}\n`;
+};
+const counting = (words: string): Change => ({ commit: (text) => text.replace(/\d+ changed, \d+ closed/, words) });
+const dueFirst = changed(first, dated('2026-01-09-08:00'));
+/** The first item has a later date, and there is a second one. */
+const dueMoved = changed(builtOn(second, dueFirst), { 'checkpoint.json': newer, 'items.jsonl': (text) => text.replace('"valid_to":null', '"valid_to":null,"due":"2026-01-10-08:00"'), ...counting('1 changed, 0 closed') });
 const afterClosed = changed(builtOn(third, closed), { 'items.jsonl': (text) => text.split('\n').filter((line) => !line.includes('long-0001')).join('\n') });
 
 const FORM = 'The envelope and each item keep [the schema]';
@@ -122,6 +143,17 @@ export const cases: Record<string, Case> = {
   'good-contradicts-itself': takes('An item names itself in `contradicts`.', 'In `contradicts` it may.', { 'items.jsonl': item((i) => (i.contradicts = [i.id])) }),
   'good-commit-id': takes('A long id that opens nothing is no key.', 'It is the id of a commit or a request, or the fingerprint of a key.', { 'state.md': words('The token page came with commit 5643a9ac00d2f14b6a0f3f1c7c4f7e0a5b7c9d1e.') }),
   'good-word-token': takes('A sentence about keys holds no key.', 'A word like "token" can stand in one of them and the token in the next', { 'state.md': words('The password page is ready, and the token for the shop is still missing.') }),
+  'good-due-day': takes('A task that is due on a day.', 'or a day with the offset of its clock', dated('2026-01-09Z')),
+  'good-due-day-of-a-clock': takes('The day ends by the clock of whoever gave it.', 'or a day with the offset of its clock', dated('2026-01-09-08:00')),
+  'good-due-furthest-clock': takes('No clock is further away.', 'No offset is more than `14:00`', dated('2026-01-09+14:00')),
+  'good-due-minute': takes('A task that is due at a minute.', 'It is a minute in UTC', dated('2026-01-09T16:00:00Z')),
+  'good-due-long-ago': takes('A date in the past.', 'It may lie in the past.', dated('2020-01-09Z')),
+  'good-due-question': takes('A question that is due.', 'only in a task or a question', { 'checkpoint.json': newer, 'items.jsonl': otherKind('question', 'open') }),
+  'good-due-moved': good('The date of an item is another one, and nothing else is.', 'A `due` that is another one, that is new or that is gone is a change', [dueFirst, dueMoved]),
+  'good-due-other-clock': good('The same day by another clock is another date.', 'A `due` that is another one, that is new or that is gone is a change', [dueFirst, changed(dueMoved, { 'items.jsonl': (text) => text.replace('2026-01-10-08:00', '2026-01-09Z') })]),
+  'good-due-gone': good('A date is taken away, and with it what was new in the form.', 'A `due` that is another one, that is new or that is gone is a change', [dueFirst, changed(builtOn(second, dueFirst), counting('1 changed, 0 closed'))]),
+  'good-due-done': good('A task is done and keeps its date.', 'It may stand in an item that ended', [dueFirst, changed(dueMoved, { 'items.jsonl': (text) => text.replace('"status":"open"', '"status":"done"').replace('2026-01-10', '2026-01-09'), ...counting('0 changed, 1 closed') })]),
+  'good-record': takes('The seal of a record.', 'A `record` stands last in the envelope.', sealed({ rows: 14, seal: SEAL })),
   'good-line-39-digits': goodLine('39 digits are the name of a line.', 'b'.repeat(39), 'It is not 40 to 64 digits'),
   'good-line-65-digits': goodLine('65 digits too.', 'b'.repeat(65), 'It is not 40 to 64 digits'),
   'good-line-100-letters': goodLine('The longest name.', 'x'.repeat(100), 'It has 1 to 100 letters'),
@@ -189,12 +221,30 @@ export const cases: Record<string, Case> = {
   'form-letter-as-number': refuses('A letter is written as a number.', 'A letter is written as it is and never as `\\uXXXX`.', { 'items.jsonl': (text) => text.replace('"Do 1."', '"\\u0044o 1."') }),
   'form-key-twice': refuses('A key is there twice.', 'No key is there twice.', { 'items.jsonl': (text) => text.replace('{"id"', '{"reason":null,"id"') }),
   'form-no-json': refuses('A line is no JSON.', 'One JSON object per line', { 'items.jsonl': (text) => `${text}{\n` }),
+  'form-due-in-the-old-form': refuses('An item has a date, and the envelope says 0.1.', 'The other pairing is a `bad-push`, either way.', { 'items.jsonl': item((i) => behind(i, 'valid_to', 'due', '2026-01-09Z')) }),
+  'form-record-in-the-old-form': refuses('A seal, and the envelope says 0.1.', 'The other pairing is a `bad-push`, either way.', sealed({ rows: 14, seal: SEAL }, 'checkpoint/0.1')),
+  'form-new-for-nothing': refuses('The envelope says 0.2, and nothing is new.', 'The other pairing is a `bad-push`, either way.', { 'checkpoint.json': newer }),
+  'form-due-null': refuses('No date is written as `null`.', 'It is never `null`.', dated(null)),
+  'form-due-other-clock': refuses('A date by another clock than UTC.', 'It is a minute in UTC', dated('2026-01-09T17:00:00+01:00')),
+  'form-due-seconds': refuses('A date with seconds.', 'It is a minute in UTC with `:00Z` at its end', dated('2026-01-09T16:00:30Z')),
+  'form-due-february-30': refuses('A date that does not exist.', 'The day exists, like every time', dated('2026-02-30Z')),
+  'form-due-last-key': refuses('The date stands at the end of the item.', 'A `due` stands right behind `valid_to`', { 'checkpoint.json': newer, 'items.jsonl': item((i) => (i.due = '2026-01-09Z')) }),
+  'form-due-of-a-fact': refuses('A fact has no date.', 'only in a task or a question', { 'checkpoint.json': newer, 'items.jsonl': otherKind('fact', 'holds') }),
+  'form-due-day-alone': refuses('A day that does not say by which clock it ends.', 'or a day with the offset of its clock', dated('2026-01-09')),
+  'form-due-plus-zero': refuses('The clock of UTC in other letters.', 'no `+00:00` and no `-00:00`', dated('2026-01-09+00:00')),
+  'form-due-minus-zero': refuses('And in others.', 'no `+00:00` and no `-00:00`', dated('2026-01-09-00:00')),
+  'form-due-too-far': refuses('A clock that nobody has.', 'No offset is more than `14:00`', dated('2026-01-09+14:01')),
+  'form-record-null': refuses('No seal is written as `null`.', 'It is never `null` either.', sealed(null)),
+  'form-record-without-rows': refuses('A seal that does not say of how many rows.', 'It has `rows`, a count, and `seal`', sealed({ seal: SEAL })),
+  'form-record-short-seal': refuses('A seal that is too short.', '64 digits out of `0-9 a-f`', sealed({ rows: 14, seal: SEAL.slice(2) })),
 
   // The commit.
+  'commit-format': refuses('The message says 0.2 too.', 'Its line `Format:` is always `checkpoint/0.1`', { ...dated('2026-01-09Z'), commit: (text) => text.replace('Format: checkpoint/0.1', 'Format: checkpoint/0.2') }),
   'commit-encoding': refuses('A line in the head that is not one of ours.', 'there is no `encoding` and no signature', { commit: (text) => text.replace('\n\n', '\nencoding latin1\n\n') }),
   'commit-author': refuses('A `<` in the name of the author.', 'without `<` and `>`', { commit: (text) => text.replace('author builder', 'author build<er') }),
   'commit-date': refuses('A date with a `0` in front.', '`<seconds>` has at most 11 digits, no sign and no `0` in front.', { commit: (text) => text.replace(/^(author .*>) \d+/m, '$1 05') }),
   'commit-counts': refuses('The message counts something else than the tree.', 'also in its counts', { commit: (text) => text.replace('1 new', '2 new') }),
+  'commit-counts-due': refusesAll('The date of an item is another one, and the message does not count it.', 'A `due` that is another one, that is new or that is gone is a change', [dueFirst, changed(dueMoved, counting('0 changed, 0 closed'))]),
   'commit-title': refuses('The message has another title.', 'It says the same as the tree', { commit: (text) => text.replace('\n\nLong 1', '\n\nLong 2') }),
   'commit-parents-in-other-order': { what: 'The envelope names the parents in another order.', rule: 'The parents in the envelope are those of the commit, in the same order', push: push([first, second, side, joined([second, side], [side, second])]), answer: bad, fetch: 'refuses' },
 

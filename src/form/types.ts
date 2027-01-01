@@ -1,4 +1,6 @@
 export const FORMAT = 'checkpoint/0.1';
+/** Only for a checkpoint that has what 0.1 does not know: a `due` or a `record`. */
+export const NEWEST_FORMAT = 'checkpoint/0.2';
 
 export type Kind = 'goal' | 'task' | 'decision' | 'question' | 'fact' | 'rule' | 'lesson';
 export type Status = 'open' | 'holds' | 'done' | 'dropped' | 'superseded' | 'taken_back';
@@ -15,6 +17,8 @@ export interface Item {
   quote: string | null;
   valid_from: string;
   valid_to: string | null;
+  /** Until when it is promised: a day or a minute. Not there when there is no date. */
+  due?: string;
   supersedes: string[];
   contradicts: string[];
   source: string[];
@@ -51,6 +55,12 @@ export interface LeftOut {
   rules: number;
 }
 
+/** What the envelope says of a record that never leaves the computer. */
+export interface Sealed {
+  rows: number;
+  seal: string;
+}
+
 export interface Envelope {
   format: string;
   title: string;
@@ -66,6 +76,8 @@ export interface Envelope {
   use: Use;
   source: Source | null;
   left_out: LeftOut;
+  /** Not there when the checkpoint was saved without a record, or without a seal. */
+  record?: Sealed;
 }
 
 /** What stands in the three files of a checkpoint. */
@@ -78,7 +90,8 @@ export interface Checkpoint extends Content {
   id: string;
 }
 
-export type DraftItem = Pick<Item, 'id'> & Partial<Item>;
+/** `due: null` takes the date away. */
+export type DraftItem = Pick<Item, 'id'> & Partial<Omit<Item, 'due'>> & { due?: string | null };
 export interface Draft {
   envelope: {
     format?: string;

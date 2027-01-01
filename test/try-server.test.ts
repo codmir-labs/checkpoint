@@ -65,7 +65,14 @@ interface Real {
 }
 const mine = new URL('examples/server/server.mjs', root);
 const program = fileURLToPath(new URL('examples/try-server.mjs', root));
-const kept = `${Object.keys(cases).length} made-up requests go to this server now. It keeps 30 lines with 70 checkpoints in the shared place, where everybody in the project gets them, and 2 lines with 3 checkpoints in yours. A server that lets in too much keeps more. No command takes them away again. What others have in their own places here, your key cannot see.\nFrom then on your own \`fetch\` from this project names the line try-*/key-in-own, which stays away because a made-up key stands in it, and ends with 1 each time, on each of your computers. Each call of this program leaves one more such line. Your \`fetch --shared\` and your \`pull\` work as before, and so does all that others in the project call. Only when the server lets in too much, \`fetch --shared\` can end with 1 for everybody.\n`;
+/** The lines and checkpoints that a right server keeps of a place, worked out from the cases. */
+const keeps = (place: string): [number, number] => {
+  const all = Object.entries(cases).flatMap(([name, { before = [], push, answer }]) => ([...before, ...(push && answer.status === 200 ? [push] : [])] as Push[]).map((one) => ({ ...one, name })));
+  const here = all.filter(({ whose = 'own' }) => whose === place);
+  return [new Set(here.map(({ line, name }) => line.replace(LINE, name))).size, new Set(here.flatMap(({ checkpoints }) => checkpoints.map(({ id }) => id))).size];
+};
+const [inShared, inOwn] = [keeps('shared'), keeps('own')];
+const kept = `${Object.keys(cases).length} made-up requests go to this server now. It keeps ${inShared[0]} lines with ${inShared[1]} checkpoints in the shared place, where everybody in the project gets them, and ${inOwn[0]} lines with ${inOwn[1]} checkpoints in yours. A server that lets in too much keeps more. No command takes them away again. What others have in their own places here, your key cannot see.\nFrom then on your own \`fetch\` from this project names the line try-*/key-in-own, which stays away because a made-up key stands in it, and ends with 1 each time, on each of your computers. Each call of this program leaves one more such line. Your \`fetch --shared\` and your \`pull\` work as before, and so does all that others in the project call. Only when the server lets in too much, \`fetch --shared\` can end with 1 for everybody.\n`;
 /** Runs the program against a server, and looks that the key is not in what it says. */
 async function tryAt(address: string, secret: string, ...more: string[]): Promise<{ code: number | null; out: string; err: string; named: string[] }> {
   const temp = folder();
@@ -151,7 +158,7 @@ test('a server that says the key again gets it into no output, and one that fall
   assert.match((await tryAt(address, secret)).out, /It answers 422 and a code that no paper has, and right is 200\./);
   falls = true;
   const { code, err } = await tryAt(address, secret);
-  assert.deepEqual([code, err], [2, `${kept}The server gave no answer three times, the last time to commit-date.\n`]);
+  assert.deepEqual([code, err], [2, `${kept}The server gave no answer three times, the last time to ${Object.keys(cases).map((name) => `${name}.json`).toSorted()[2]!.slice(0, -5)}.\n`]);
   assert.equal((await tryAt('http://checkpoints.example/a', secret)).code, 2);
 });
 
@@ -170,7 +177,7 @@ test('a project that is in use is left alone, unless somebody says that it may b
   assert.ok(server.place('shared', key).lines.has('main'));
   // The program says how much stays, and so it is.
   const [shared, own] = ['shared', 'own'].map((whose) => server.place(whose, key));
-  assert.deepEqual([shared!.lines.size, shared!.all.size, own!.lines.size, own!.all.size], [31, 70, 2, 3]);
+  assert.deepEqual([shared!.lines.size, shared!.all.size, own!.lines.size, own!.all.size], [inShared[0] + 1, inShared[1], ...inOwn]);
 });
 
 test('the own place of somebody else is closed to the key, and the papers say so', async () => {

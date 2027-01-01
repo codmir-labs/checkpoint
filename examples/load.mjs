@@ -31,7 +31,8 @@ try {
     const { branch } = step;
     const by = { agent: { name: step.agent ?? 'builder' }, now: new Date(step.at) };
     if (step.do === 'branch') await startBranch(store, step.name, { now: new Date(step.at) });
-    else if (step.do === 'save') await save(store, step.draft, { changes: true, record: recordOf(step.turns), ...(branch && { branch }) });
+    // Without a seal: that has a salt, which is another one each time, and then the ids of this day would be too.
+    else if (step.do === 'save') await save(store, step.draft, { changes: true, record: recordOf(step.turns), seal: false, ...(branch && { branch }) });
     else if (step.do === 'take-back') await takeBack(store, step.item, { ...by, reason: step.reason });
     else {
       const { result } = await merge(store, step.other, { ...by, title: step.title, take: step.take });

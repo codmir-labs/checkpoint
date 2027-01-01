@@ -50,6 +50,51 @@ test('a new store holds what git makes and our files, and nothing else', async (
   if (process.platform !== 'win32') assert.deepEqual([statSync(join(dir, 'rules.json')).mode & 0o777, statSync(join(dir, 'HEAD')).mode], [0o600, statSync(join(plain, 'HEAD')).mode]);
 });
 
+test('a new store belongs to one account, whatever the system lets others read', { skip: process.platform === 'win32' }, async () => {
+  for (const umask of ['000', '022']) {
+    const dir = folder();
+    // One folder that is not there yet, and one that somebody made before.
+    mkdirSync(join(dir, 'made'));
+    chmodSync(join(dir, 'made'), 0o777);
+    for (const name of ['new/store', 'made']) {
+      const ran = await run('sh', ['-c', `umask ${umask}; exec "$0" "$@"`, process.execPath, cliFile, 'init', name], { cwd: dir });
+      assert.equal(ran.code, 0, ran.err);
+      assert.equal(statSync(join(dir, name)).mode & 0o777, 0o700, `${name} with ${umask}`);
+    }
+    // Only the store is closed, not the folder that had to be made for it.
+    assert.equal(statSync(join(dir, 'new')).mode & 0o777, 0o777 & ~parseInt(umask, 8));
+    await save(openStore(join(dir, 'made')), draft('Somebody opened it to others'));
+    chmodSync(join(dir, 'made'), 0o770);
+    await save(openStore(join(dir, 'made')), draft('It stays as it was opened'));
+    assert.equal(statSync(join(dir, 'made')).mode & 0o777, 0o770);
+  }
+});
+
+test('a store that cannot be closed is made, and init says that others can open it', { skip: process.platform === 'win32' }, async () => {
+  // The folder is somebody else's, or the disk takes the call and knows no rights.
+  for (const steps of ["fs.chmodSync = () => no('EPERM')", 'fs.chmodSync = () => {}']) {
+    for (const flags of [[], ['--json']]) {
+      const dir = folder();
+      chmodSync(dir, 0o777);
+      const { code, out, err } = await run(process.execPath, [...before(steps), cliFile, 'init', dir, ...flags]);
+      assert.deepEqual([code, statSync(dir).mode & 0o777], [0, 0o777]);
+      assert.match(err, /^Other accounts on this computer can open this store: [^\n]+\n$/);
+      if (flags.length > 0) assert.equal((JSON.parse(out) as { open_to_others: boolean }).open_to_others, true);
+      assert.equal((await verify(openStore(dir))).ok, true);
+    }
+  }
+  const closed = await cli(['init', join(folder(), 'store'), '--json']);
+  assert.equal((JSON.parse(closed.out) as { open_to_others: boolean }).open_to_others, false);
+  assert.equal((await cli(['init', join(folder(), 'store')])).err, '');
+});
+
+test('an init that is refused leaves the rights of the folder as they are', { skip: process.platform === 'win32' }, async () => {
+  const dir = left({ 'notes.txt': 'Mine.\n' });
+  chmodSync(dir, 0o755);
+  assert.equal((await refusal(initStore(dir))).code, 'EXISTS');
+  assert.equal(statSync(dir).mode & 0o777, 0o755);
+});
+
 test('what a killed init left holds nobody up, and nothing of it stays', async () => {
   const states: Record<string, Files> = {
     'its own folder': { [`${OWN}/HEAD.lock`]: 'ref', [`${OWN}/objects/`]: '' },

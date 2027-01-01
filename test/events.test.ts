@@ -52,6 +52,15 @@ test('--since gives only what came later', async () => {
   assert.equal((await refusal(() => readEvents(store, 'nothing'))).code, 'NOT_FOUND');
 });
 
+test('--follow --since begins behind that event, and refuses one that is not there', async () => {
+  const store = await day();
+  const events = readEvents(store);
+  const next = await followEvents(store, { since: events[3]!.id, signal: AbortSignal.timeout(5000) }).next();
+  assert.equal(next.value?.id, events[4]!.id);
+  const { code, message } = await refusal(followEvents(store, { since: 'nothing', signal: AbortSignal.timeout(5000) }).next());
+  assert.deepEqual([code, message], ['NOT_FOUND', 'There is no event with this id.']);
+});
+
 test('the file can be built anew from the history, with the same ids', async () => {
   const store = await day();
   const file = join(store.dir, 'events.jsonl');

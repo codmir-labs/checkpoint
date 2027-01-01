@@ -1,6 +1,6 @@
 import { checkFormat } from './check.ts';
 import { CheckpointError } from '../errors.ts';
-import type { Counts, Envelope, Span } from './types.ts';
+import { FORMAT, type Counts, type Envelope, type Span } from './types.ts';
 
 /** What the commit message repeats of a checkpoint, so that a graph need not open the trees. */
 export interface Summary {
@@ -13,11 +13,12 @@ export interface Summary {
 
 export const writeCounts = (c: Counts): string => `${c.new} new, ${c.changed} changed, ${c.closed} closed, ${c.taken_back} taken back`;
 
+/** `Format` names the form of the message itself. It is still the first one, so an older program can list a newer checkpoint. */
 export function writeMessage(envelope: Envelope, counts: Counts): string {
   return [
     envelope.title,
     '',
-    `Format: ${envelope.format}`,
+    `Format: ${FORMAT}`,
     `Branch: ${envelope.branch}`,
     `Happened: ${envelope.happened.from}/${envelope.happened.to}`,
     `Recorded: ${envelope.recorded}`,

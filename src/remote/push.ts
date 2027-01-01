@@ -7,6 +7,7 @@ import { tipOf } from '../seen.ts';
 import { listCommits } from '../walk.ts';
 import { openDoor, sayReadOnly, sayRefusal, type Door, type Limits, type News } from './ask.ts';
 import { NO_SUCH_NAME, type Whose } from './ends.ts';
+import { firstNewer, sayNewer } from './newer.ts';
 import { isSideOf, planRequests, type Request, type Step } from './plan.ts';
 import { remember, type Said } from './remember.ts';
 import { loadSent, makeLook } from './sent.ts';
@@ -181,7 +182,8 @@ async function sendAll(store: Store, door: Door, remote: Remote, whose: Whose, r
       }
       // The list was given to the same key a moment ago, so it is not the address and not the key that is wrong.
       if (code === null && [401, 403, 404].includes(answer.status) && counted.taken.size === 0) throw sayReadOnly(remote, whose);
-      throw sayRefusal(answer, remote, whose);
+      const newer = code === 'bad-push' ? firstNewer(checkpoints) : undefined;
+      throw newer ? sayNewer(remote.name, newer) : sayRefusal(answer, remote, whose);
     }
     // It is stored there, so a push that is cut off from now on goes on behind it.
     await keepEnds(store, door, remote, whose, [{ line, end: to }], counted.unheld);

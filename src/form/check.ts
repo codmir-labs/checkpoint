@@ -1,7 +1,7 @@
 import { CheckpointError } from '../errors.ts';
 import { denseLetters, isDense, withoutDense } from './letters.ts';
 import { fault } from './schema.ts';
-import { FORMAT, type Content, type Draft, type Envelope, type Item } from './types.ts';
+import { FORMAT, NEWEST_FORMAT, type Content, type Draft, type Envelope, type Item } from './types.ts';
 
 export const STATE_WORDS = 600;
 
@@ -24,14 +24,25 @@ export function countWords(text: string): number {
 
 /** Refuses a form that is newer than this program. It looks at nothing else, because all else may have changed. */
 export function checkFormat(format: unknown): void {
-  if (format === FORMAT) return;
+  if (format === FORMAT || format === NEWEST_FORMAT) return;
   const parts = typeof format === 'string' ? /^checkpoint\/(\d{1,4})\.(\d{1,4})$/.exec(format) : null;
   if (!parts) throw new CheckpointError('FORM', `The format is not "${FORMAT}", so this is not a checkpoint that can be read.`);
-  const newer = Number(parts[1]) > 0 || Number(parts[2]) > 1;
+  const newer = Number(parts[1]) > 0 || Number(parts[2]) > 2;
   if (newer) {
-    throw new CheckpointError('NEWER_FORMAT', `This checkpoint has the form ${parts[0]}, and this program reads up to ${FORMAT}: a newer Checkpoint is needed.`);
+    throw new CheckpointError('NEWER_FORMAT', `This checkpoint has the form ${parts[0]}, and this program reads up to ${NEWEST_FORMAT}: a newer Checkpoint is needed.`);
   }
   throw new CheckpointError('FORM', `This checkpoint has the form ${parts[0]}, which was never released.`);
+}
+
+/** A checkpoint without anything new keeps the old form, to the byte, so that every older program and server takes it. */
+export const formatOf = ({ record }: Pick<Envelope, 'record'>, items: Item[]): string =>
+  record !== undefined || items.some(({ due }) => due !== undefined) ? NEWEST_FORMAT : FORMAT;
+
+/** One content has one form, so the higher number stands only where it is needed. */
+export function formatFault({ envelope, items }: Pick<Content, 'envelope' | 'items'>): string | null {
+  const right = formatOf(envelope, items);
+  if (envelope.format === right) return null;
+  return right === FORMAT ? `The envelope names the form ${envelope.format}, and nothing in this checkpoint needs it.` : `The envelope names the form ${envelope.format}, which knows no "due" and no "record".`;
 }
 
 export function isRealTime(time: string): boolean {
@@ -62,9 +73,9 @@ export function branchFault(name: unknown): string | null {
 export function itemFault(item: unknown, where: string): string | null {
   const found = fault('item', item, where);
   if (found) return found;
-  const { id, kind, who, changed_by, valid_from, valid_to, supersedes } = item as Item;
+  const { id, kind, who, changed_by, valid_from, valid_to, due, supersedes } = item as Item;
   if (!id.startsWith(`${kind}:`)) return `${where}.id must begin with the kind of the item.`;
-  if (!isRealTime(valid_from) || (valid_to !== null && !isRealTime(valid_to))) return `${where} has a time that does not exist.`;
+  if (!isRealTime(valid_from) || (valid_to !== null && !isRealTime(valid_to)) || (due !== undefined && !isRealTime(due.slice(0, 10)))) return `${where} has a time that does not exist.`;
   if (changed_by === who) return `${where}.changed_by names the same as "who".`;
   if (supersedes.includes(id)) return `${where} supersedes itself.`;
   return null;
@@ -91,7 +102,7 @@ export function stateFault(state: string): string | null {
 }
 
 export function checkContent(content: Content, look: typeof envelopeFault = envelopeFault): void {
-  const found = look(content.envelope) ?? stateFault(content.state) ?? itemsFault(content.items);
+  const found = look(content.envelope) ?? stateFault(content.state) ?? itemsFault(content.items) ?? formatFault(content);
   if (found) throw new CheckpointError('FORM', found);
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { log, merge, pull, push, show, verify, type Store } from '../src/index.ts';
+import { log, merge, pull, push, show, type Store } from '../src/index.ts';
+import { verified } from './help.ts';
 import { smallServer } from './small-server.ts';
 import { endAt, key, quick, saveMany, storeAt, tip } from './two-computers.ts';
 
@@ -38,7 +39,7 @@ test('two computers with three checkpoints each: every order of push and pull ke
     for (const name of ['a', 'b']) for (const round of [1, 2, 3]) assert.equal(titles.filter((title) => title === `${name}-${round} 1`).length, 1, what);
     const items = (await show(stores.b)).items.map(({ id }) => id);
     assert.deepEqual(items, ['task:a-1-1', 'task:a-2-1', 'task:a-3-1', 'task:b-1-1', 'task:b-2-1', 'task:b-3-1', 'task:root-1'], what);
-    for (const store of [stores.a, stores.b]) assert.deepEqual(await verify(store), { ok: true, checkpoints: titles.length, problems: [], without_event: 0 }, what);
+    for (const store of [stores.a, stores.b]) assert.deepEqual(await verified(store), { ok: true, checkpoints: titles.length, problems: [], without_event: 0 }, what);
   };
   const waiting = orders.flatMap((order) => [{ order, early: false }, { order, early: true }]);
   await Promise.all(Array.from({ length: 4 }, async () => {

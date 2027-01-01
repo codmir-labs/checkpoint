@@ -11,7 +11,7 @@ import type { Store } from './git/store.ts';
 import { isClosed } from './items/compare.ts';
 import { loadReader } from './reader.ts';
 import { tipOf } from './seen.ts';
-import { clock, type Offset } from './times.ts';
+import { clock, shownDue, type Offset } from './times.ts';
 
 export interface UnreadCheckpoint {
   id: string;
@@ -110,8 +110,9 @@ function verb(old: Item[], now: Item): Told {
   return old.length === 0 ? 'new' : 'changed';
 }
 
-function writeItem(did: string, item: Item): string {
+function writeItem(did: string, item: Item, offset: Offset): string {
   const more = [`  ${did}  ${item.id}  ${item.text}`];
+  if (item.due !== undefined) more.push(`      Due ${shownDue(item.due, offset)}.`);
   if (item.reason !== null) more.push(`      Why: ${item.reason}`);
   if (item.quote !== null) more.push(`      ${item.who}: "${item.quote}"`);
   if (item.changed_by !== null) more.push(`      Words last changed by ${item.changed_by}, not by ${item.who}.`);
@@ -122,9 +123,9 @@ function writeItem(did: string, item: Item): string {
 function writeCheckpoint(c: UnreadCheckpoint): string {
   const pieces = c.left_out.keys + c.left_out.rules;
   const items = [
-    ...c.new.map((item) => writeItem('new', item)),
-    ...c.changed.map((item) => writeItem('changed', item)),
-    ...[...c.closed, ...c.taken_back].map((item) => writeItem(item.status.replace('_', ' '), item)),
+    ...c.new.map((item) => writeItem('new', item, c.offset)),
+    ...c.changed.map((item) => writeItem('changed', item, c.offset)),
+    ...[...c.closed, ...c.taken_back].map((item) => writeItem(item.status.replace('_', ' '), item, c.offset)),
   ];
   return [
     `${c.id.slice(0, 10)}  ${clock(c.happened.to, c.offset)}  ${c.branch}  ${c.title}`,

@@ -31,8 +31,13 @@
       "type": ["string", "null"],
       "pattern": "^(19[7-9]\\d|2\\d{3})-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z)?$"
     },
+    "dueOrNull": {
+      "description": "A day, with or without the offset of its clock, or a minute in UTC. A day without one gets that of the draft. Null takes the date away.",
+      "type": ["string", "null"],
+      "pattern": "^(19[7-9]\\d|2\\d{3})-\\d{2}-\\d{2}((Z|[+-](00:(0[1-9]|[1-5]\\d)|(0[1-9]|1[0-3]):[0-5]\\d|14:00))|T([01]\\d|2[0-3]):[0-5]\\d:00Z)?$"
+    },
     "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-    "format": { "type": "string", "const": "checkpoint/0.1" },
+    "format": { "description": "0.2 when an item has a `due` or the envelope a `record`, otherwise 0.1.", "type": "string", "enum": ["checkpoint/0.1", "checkpoint/0.2"] },
     "title": { "$ref": "#/$defs/line", "maxLength": 100 },
     "lines": {
       "description": "For people who read about the checkpoint, for example in a chat, and never open it.",
@@ -110,6 +115,7 @@
         "quote": { "$ref": "#/$defs/lineOrNull", "maxLength": 1000 },
         "valid_from": { "$ref": "#/$defs/dayOrTime" },
         "valid_to": { "$ref": "#/$defs/dayOrTimeOrNull" },
+        "due": { "$ref": "#/$defs/dueOrNull" },
         "supersedes": { "$ref": "#/$defs/ids" },
         "contradicts": { "$ref": "#/$defs/ids" },
         "source": { "$ref": "#/$defs/places" },

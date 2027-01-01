@@ -26,6 +26,39 @@ What could have gone another way, and why it went this way, one line each.
 - Control characters and characters that turn the direction of writing are refused, because the texts are printed on terminals. The marks U+200E, U+200F and U+061C, and other letters that nobody sees, are not: some languages need them, and stores have them. They are written out where a text is read, and never in the store. Which ones that are is said by Unicode (`Default_Ignorable_Code_Point`) and not by a list of ours, which would always miss one. It may differ from one version of Node to the next, because nothing that is stored depends on it. U+FFF9 to U+FFFB are added: Unicode wants them drawn, and many programs do not. What people write with stays, only where it does its work: the fillers of an old Korean syllable, U+180E before a last Mongolian vowel, one U+200B between Khmer letters, which Khmer keyboards write between words, and the beams and slurs at a note. The Hangul filler U+3164 is written out, because no syllable needs it and it is a blank that hides, and so are the Khmer U+17B4 and U+17B5, whose use Unicode itself advises against, and the signs of shorthand. After a black flag only the name of a place counts as a flag, because otherwise a whole sentence could stand there unseen.
 - The commit author is the agent with the time of the work, the committer is `checkpoint` with the time of the writing, so git's own two dates say the same as ours.
 
+- **What is new gets a new number, and only where it is.** A checkpoint with a `due` or a `record` is `checkpoint/0.2`, every other one stays `checkpoint/0.1` to the byte. We tried what the unchanged version 0.1.6 does with one. With the new fields under the old number it says `items[0] has an unknown field "due"`, which reads like a broken store. With the new number it says that a newer Checkpoint is needed, as the form had promised.
+- **The commit message keeps `Format: checkpoint/0.1`.** With 0.2 there, `log` and `graph` of 0.1.6 refused the whole history for one new checkpoint. The message itself has not changed, so its line is right, and an older program lists everything and opens all that is old. The price is that the two numbers can differ, which the paper has to say.
+- An older program cannot save beside an item with a date that it does not touch: it refuses, and says that it does not know `due`. One case is left, and nobody can mend it from here: when 0.1.6 changes every item that has a date in the same draft, it writes them all without, and says "no change". The dates are in the history. But the message of that checkpoint counts no change where 0.1.7 sees one, so `verify` names it as a fault and `push` refuses the line from there on. What helps is a new line from the last good checkpoint, and what came after it saved there again: `checkpoint branch mended <id>`, `checkpoint save --changes --branch mended`, `checkpoint push --branch mended`. Who wants to keep the name `main` can move it there, when no agent is at work: `git -C .checkpoint branch -f main mended`. We tried both.
+- A number that is too high for what is in the checkpoint is refused like one that is too low, so that one content has one form and one id.
+- The new keys are missing when there is nothing to say, and not `null` like the others: a key with `null` would change the bytes and the id of every old checkpoint.
+- The schema of 0.1 stays a file of its own and never changes. That of 0.2 describes both, so a server needs only one.
+
+## Dates
+
+- Only a task and a question have a `due`. A goal is reached through its tasks, and what is true is not due.
+- **A day names the clock by which it ends**, `2026-12-31-08:00`, as a date with a time zone in XML Schema does. Without it a reader would need the clock of the checkpoint that gave the date, and every program and server would have to look for that one in the history. With the clock of the newest checkpoint the end would jump by hours when somebody far away only changed a word.
+- A draft may leave the clock out, because people and models say "Friday". Then it is that of the draft. When the item has that day already it stays as it is: a list that is copied far away is no new promise. With its clock it is said on purpose.
+- The clock of UTC is `Z` and nothing else, and an item never holds a day alone. Two spellings of one date would be two dates, two events and two ids.
+- `due` shows a day with its clock when that is another one than that of the computer, because it counts from now for whoever sits there. `brief`, `show` and the others compare with the clock of the checkpoint, by which they show every time: their text is the same on every computer.
+- Two people with other clocks who give an item the same day on two branches have a conflict in the merge. They do mean two moments.
+- The offset is a fixed one, as everywhere here. Across a clock change a day ends an hour early or late. A name like `Europe/Berlin` would do better, and would say where somebody lives.
+- `due` stores a minute and no seconds: nobody promises a second, and one moment written in two ways would be two dates.
+- What is late always stands in `checkpoint due`, also with `--within`: whoever asks what comes in the next hour should not overlook what should have been there yesterday.
+- `brief` does not say "late". Its text is the same whenever it is made, and it shows the date itself. What has a date stands behind the goals and before the rest, by its date, so what is late comes first. The price: a date far away also stands before a person's own words.
+- **`due.passed` follows from the history** and not from what somebody saw at the moment. So a computer that was off, a file that is built anew and two programs at once come to the same events. The other way was to look only at what is open now: then a promise that was kept two days late would never have been late.
+- Its id has the item and the date and no commit, because two branches can carry the same promise, and because a date that is moved back is no new one.
+- The event of a day names the clock of that day, in `data.due`, its id and its `time`. Events do not have an offset otherwise. Without it the event would be of no use.
+- **It follows what was saved, not what was done.** Whoever saves at the end of the work at ten past five has an event for what was done at a quarter to five and due at five. `valid_to` would tell, but with it an event could be right today and wrong after the next save, and somebody has acted on it by then.
+- An item that is late already when it is saved brings its event at once. The other way was to say nothing, and then `due` would call something late that no event ever told.
+- **A branch that a merge took in says nothing more.** Without that, each finished branch would tell of its old promises for ever. A branch that goes on alone counts, also when main has done the work since: nobody can tell from outside that it was forgotten. The other way round nothing is over: a side that takes in main to be up to date does not speak for main, or main would be late and no event would say so.
+- A checkpoint whose branch is not in the store, or not that far, is over with whatever is built on it. Whoever pulls only a side has a checkpoint of main in its history that no main here goes on from, and it would be late there for ever.
+- When the clock goes back, nothing is told twice, because the event is in the file. One that a clock told too early stays there, also when the file is built anew: a message that went out cannot be called back.
+- After a rebuild an event of a date that was told late keeps its place behind the younger ones, and `time` says when it was. Sorted by time, it would stand before the event at which somebody reads on, and they would miss it.
+- When a passed date cannot be written, `events` says so beside the events and gives all others: an agent may have no right to write in the store. It does not print the date either, because without the file nobody knows whether it was told before.
+- `--follow` looks every 15 seconds and does not sleep until the next date, because clocks are set and computers sleep. It reads the history once and then only what is new.
+- `checkpoint events` writes before it reads. It is the only place where a date is told, so `due`, `brief` and all others leave no trace. In a program `readEvents` only reads, and `readEventsNow` looks at the dates first.
+- Of 10,000 checkpoints without a date the look takes about half a second, and longer the more dates they hold. A file that remembers how far somebody looked would save that, and would be one more thing that can be wrong.
+
 ## Saving
 
 - A draft is `{envelope, state, items}`, the same three parts as in the store.
@@ -63,6 +96,19 @@ What could have gone another way, and why it went this way, one line each.
 - Line breaks in a row become spaces, as in a draft; other control characters are refused and not taken out, because a record with them was made wrongly.
 - `verify` checks the form of the records and does not run the filter over them, because `find` does that with each row that it prints.
 - A leftover of a `save` that was broken off is named by `verify` after an hour; before that the `save` may still be running.
+
+- **The seal of a record has a salt.** Without one, somebody who has only the checkpoint could guess: a record of one row is often "yes", with a time that the envelope names. They would try what is likely and compare. With 32 random bytes that stay on the computer there is nothing to compare with. It costs three things: the seal can be checked only where the salt is, whoever loses the salt has lost the check, and the same draft with the same record has another id each time.
+- The rows are counted in the envelope, because otherwise nobody could tell a row that was added later from one that was slipped in. So the checkpoint says how long the record was. Who does not want that takes `--no-seal`.
+- `--no-seal` is also for the example day, whose ids are the same on every computer, and for whoever sends to a server that does not know `checkpoint/0.2` yet. There it has to be there from the beginning. **A line with one sealed or dated checkpoint needs a server and readers that know 0.2**, and a later `--no-seal` does not free it, because that checkpoint stays in the history.
+- The seal is on by default all the same. A record that nobody can check later is a loss that nobody notices, and a server that refuses says so at once: `push` names the checkpoint and the way around it.
+- Each record has a salt of its own, so two seals never say that two records are the same, and with a record its salt can go too.
+- The salts lie in `salts/` and not in `records/`, where `verify` of an older version would call each of them a file that belongs to no checkpoint.
+- The seal is made from the bytes as they are stored, behind the filter, and not from what the rows mean: another program can work it out without knowing our JSON.
+- A record without its salt is a fault. If it were none, whoever changes a row would only have to delete the salt too.
+- `verify` gives a line only to a record that was changed or cannot be told. Those that are whole, those that are not on this computer and the checkpoints without a seal are counted: a long store would otherwise print pages to say that nothing is wrong. `--json` has each one.
+- A salt whose record is gone does no harm, and nobody names it.
+- Record and salt are forced to the disk before the branch moves, as git does it with the commit, or a cut of the power could leave a checkpoint whose record cannot be told. It costs a `save` about 5 milliseconds.
+- What stands in the place of a record or a salt and is no ordinary file is a fault. A pipe would otherwise hold up `verify` for ever.
 
 ## Finding
 
@@ -249,6 +295,14 @@ What could have gone another way, and why it went this way, one line each.
 - The bookmark also holds the time of the last line and the last message, so that a pause or a message across the bookmark is counted once.
 - Reports are given as they are, without the filter, because nothing is written; `save` filters them.
 - The shape of the chat lines is not documented and can change. The tests use made-up lines.
+
+## Hooks for agents
+
+- The stop script is an example to copy and not a command, because what the programs of the agents give to a hook can change without us. It is written for Node and not for a shell with `jq`: who has Checkpoint has Node.
+- It tells when it asked last by the time of an empty file in the folder for temporary files, and does not look when the last save was. So it can ask although the agent has just saved. Then the agent has nothing new and ends.
+- For Claude Code the start hook brings the lines for the agent, and not `CLAUDE.md`: that file is read only in a folder that somebody has accepted, and nothing says when it was not.
+- The draft goes through a file in `.checkpoint/`, with a name of its own for each session, because `claude -p` refused a `<<'END'` with JSON in it, and because git ignores that folder.
+- `save --delete-draft` is there so that nobody has to allow an agent `rm`: a rule like `Bash(rm .checkpoint/draft-*.json)` also allows other files in the same call. It deletes only a file that was a draft and is saved.
 
 ## Building
 

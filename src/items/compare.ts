@@ -37,7 +37,7 @@ export function compareItems(before: Item[], after: Item[]): Comparison {
     else if (isClosed(now) && !(was && isClosed(was))) result.closed.push(now);
     else if (!was) result.new.push(now);
     else {
-      const fields = (Object.keys(now) as (keyof Item)[]).filter((key) => JSON.stringify(now[key]) !== JSON.stringify(was[key]));
+      const fields = ([...new Set([...Object.keys(now), ...Object.keys(was)])] as (keyof Item)[]).filter((key) => JSON.stringify(now[key]) !== JSON.stringify(was[key]));
       result.changed.push({ id: now.id, fields, old: was, now });
     }
   }

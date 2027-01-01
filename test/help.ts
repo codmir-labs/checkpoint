@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initStore, type Draft, type DraftItem, type Store } from '../src/index.ts';
+import { initStore, verify, type Draft, type DraftItem, type Store, type Verified } from '../src/index.ts';
 import { tryGit } from '../src/git/run.ts';
 
 const made: string[] = [];
@@ -50,6 +50,13 @@ export function run(program: string, args: string[], options: { input?: string; 
 export const cli = (args: string[], options: Parameters<typeof run>[2] = {}): Promise<Ran> =>
   run(process.execPath, [cliFile, ...args], options);
 
+/** A file `checkpoint` in a folder of its own, for a shell that looks for the command. */
+export function program(): string {
+  const file = join(folder(), 'checkpoint');
+  writeFileSync(file, `#!/bin/sh\nexec "${process.execPath}" "${cliFile}" "$@"\n`, { mode: 0o755 });
+  return file;
+}
+
 /** Every object of a store as one text, also those that no branch reaches. */
 export async function allObjects(store: Store): Promise<string> {
   const { out } = await tryGit(store.dir, ['cat-file', '--batch', '--batch-all-objects']);
@@ -63,4 +70,10 @@ export async function refusal(work: Promise<unknown> | (() => unknown)): Promise
     return { code: (error as { code: string }).code, message: (error as Error).message };
   }
   throw new Error('It should have been refused.');
+}
+
+/** What `verify` says, without the list of the records. */
+export async function verified(store: Store): Promise<Omit<Verified, 'records'>> {
+  const { records: _, ...rest } = await verify(store);
+  return rest;
 }
