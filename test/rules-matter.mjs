@@ -394,6 +394,8 @@ const rules = [
   { rule: 'Nobody says so into JSON.', file: 'src/cli.ts', old: '  if (flags.json) return work({});\n', now: '', tests: ['stop'] },
   { rule: 'No line has moved is said only while it is so.', file: 'src/cli/server.ts', old: "news.done < news.of ? moved : ''", now: 'moved', tests: ['stop'] },
   { rule: 'A lock that cannot be deleted hides no reason.', file: 'src/turn.ts', old: '    } catch {\n      // The disk', now: '    } catch (error) {\n      throw error;\n      // The disk', tests: ['turn'] },
+  { rule: 'Nor does the file of whoever packs.', file: 'src/git/pack.ts', old: '    } catch {\n      // The disk', now: '    } catch (error) {\n      throw error;\n      // The disk', tests: ['turn'] },
+  { rule: 'Events that cannot be written are named.', file: 'src/events.ts', old: "  } catch {\n    throw new CheckpointError('STORE', 'The events", now: "  } catch (error) {\n    if (error) throw error;\n    throw new CheckpointError('STORE', 'The events", tests: ['turn'] },
   { rule: 'A fault of git names its work.', file: 'src/git/run.ts', old: "args[args[0] === '-c' ? 2 : 0]", now: 'args[0]', tests: ['turn'] },
   { rule: 'A line that is there twice is none.', file: 'src/remote/wire.ts', old: 'times.get(name)! > 1', now: 'times.get(name)! > 9', tests: ['lies'] },
   { rule: 'A wrong name is written out.', file: 'src/remote/wire.ts', old: '/[^\\x20-\\x7e]/gu', now: '/[^\\0-\\uffff]/gu', tests: ['lies'] },

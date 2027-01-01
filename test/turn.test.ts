@@ -6,7 +6,9 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
+import { addMissing, type CheckpointEvent } from '../src/events.ts';
 import { CheckpointError, fetchFrom, push, readEvents, verify, type Store } from '../src/index.ts';
+import { packNow } from '../src/git/pack.ts';
 import { git } from '../src/git/run.ts';
 import { inTurn } from '../src/turn.ts';
 import { cli, folder, newStore, refusal } from './help.ts';
@@ -102,8 +104,21 @@ test('on a disk that takes nothing any more the first reason is said, and a faul
     syncBuiltinESMExports();
     assert.deepEqual(await refusal(inTurn(store, () => Promise.reject(new CheckpointError('STORE', 'Full.')))), { code: 'STORE', message: 'Full.' });
     assert.equal(existsSync(fileOf(store)), true);
+    // What was saved is saved, so packing says nothing of its own.
+    await packNow(store);
   } finally {
     fs.rmSync = real;
+    syncBuiltinESMExports();
+  }
+  const append = fs.appendFileSync;
+  try {
+    fs.appendFileSync = () => {
+      throw Object.assign(new Error('made up'), { code: 'EROFS' });
+    };
+    syncBuiltinESMExports();
+    assert.match((await refusal(() => addMissing(store, [{ id: 'a' } as CheckpointEvent]))).message, /^The events could not be written into the store\. /);
+  } finally {
+    fs.appendFileSync = append;
     syncBuiltinESMExports();
   }
   assert.match((await refusal(git(store.dir, ['-c', 'core.fsync=none', 'index-pack', '--stdin'], 'no pack'))).message, /^git index-pack failed: /);

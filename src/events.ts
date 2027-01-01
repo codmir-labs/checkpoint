@@ -106,7 +106,12 @@ export function addMissing(store: Store, events: CheckpointEvent[]): void {
   if (events.length === 0) return;
   const known = new Set(readEvents(store).map(({ id }) => id));
   const missing = events.filter(({ id }) => !known.has(id));
-  if (missing.length > 0) appendEvents(store, missing);
+  if (missing.length === 0) return;
+  try {
+    appendEvents(store, missing);
+  } catch {
+    throw new CheckpointError('STORE', 'The events could not be written into the store. Look at the rights of its folder and at the room on the disk, and call it again.');
+  }
 }
 
 /** A program that died while writing, or a full disk, leaves half a line. The next event must not be glued to it. */

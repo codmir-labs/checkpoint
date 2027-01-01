@@ -55,6 +55,10 @@ export async function packNow(store: Store): Promise<void> {
   } catch {
     // git could not be started, or a half pack cannot be deleted. The next save tries again.
   } finally {
-    rmSync(busy, { force: true });
+    try {
+      rmSync(busy, { force: true });
+    } catch {
+      // The disk takes nothing any more. The file is simply old some day.
+    }
   }
 }
