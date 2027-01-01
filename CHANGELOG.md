@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.11 (not on npm yet)
+
+**The stop hook is no longer silent where it should ask.** Whoever uses it copies `ask-to-save.mjs` anew. The form of the checkpoints and the files of a store stay as they are.
+
+- It asks again after the clock of the computer was set back. Until now it waited until it was that late again.
+- It asks when the name of a session is very long. Two sessions whose names are in other letters than a to z no longer share one clock and one draft.
+- It finds the store when the agent works in a folder that is a link to one below the project, as the commands did before.
+- Where the folder for temporary files is full, closed or gone, or where it hears nothing from the agent, it says so in one line and not with a list of places in the code.
+- A file that has a second name in the folder for temporary files keeps its date.
+- An empty `CHECKPOINT_STORE` counts as none for all commands. Until now `init` then made the store in the folder itself and not in `.checkpoint`, and the others did not find the one in `.checkpoint`.
+
 ## 0.1.10 (not on npm yet)
 
 **`verify` sees what `push` sees,** except for the size of a checkpoint: how much a server takes, only `push` asks. Until now it could call a checkpoint whole that `push` and `fetch` refuse. What `save`, `merge` and `take-back` write is not touched by this: only a commit that somebody made by hand or with another program can be named now and was not before. The form of the checkpoints and the files of a store stay as they are.

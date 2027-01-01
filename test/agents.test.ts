@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -179,7 +179,9 @@ test('each session has its own clock, and no name of a session leads out of the 
   await ask({ session_id: 'one' });
   age(marks, 31);
   assert.deepEqual(await ask({ session_id: '../../two' }), {});
-  assert.deepEqual(readdirSync(marks).sort(), ['checkpoint-asked-one', 'checkpoint-asked-two']);
+  const [first, second, ...others] = readdirSync(marks).sort();
+  assert.deepEqual([first, others], ['checkpoint-asked-one', []]);
+  assert.match(second!, /^checkpoint-asked-two-\w{16}$/);
   assert.equal((await ask({ session_id: 'one' })).decision, 'block');
 
   // Copilot writes the name of this field in another way.
@@ -187,6 +189,69 @@ test('each session has its own clock, and no name of a session leads out of the 
   await copilot.ask({ sessionId: 'one' });
   await copilot.ask({ sessionId: 'two' });
   assert.deepEqual(readdirSync(copilot.marks).sort(), ['checkpoint-asked-one', 'checkpoint-asked-two']);
+});
+
+test('a session with a long name, or in other letters, is asked too, and has a clock and a draft of its own', async () => {
+  const long = 'x'.repeat(60);
+  for (const names of [[`${long}-1`, `${long}-2`], ['y'.repeat(230), 'y'.repeat(300)], ['сессия один', 'другая'], ['会话', ''], ['a.b', 'ab']]) {
+    const { marks, ask } = await asker();
+    for (const session_id of names) assert.deepEqual(await ask({ session_id }), {});
+    assert.equal(readdirSync(marks).length, 2, String(names));
+    const then = new Date(Date.now() - 31 * 60_000);
+    for (const mark of readdirSync(marks)) utimesSync(join(marks, mark), then, then);
+    const files = [];
+    for (const session_id of names) {
+      files.push(/into the file (\S+\.json),/.exec((await ask({ session_id })).reason ?? '')?.[1]);
+      assert.deepEqual(await ask({ session_id }), {}, 'right after it asked');
+    }
+    assert.ok(files[0] && files[1] && files[0] !== files[1], String(files));
+  }
+});
+
+test('after the clock of the computer was set back, the 30 minutes begin again', async () => {
+  const { marks, ask } = await asker();
+  await ask({ session_id: 'one' });
+  // As if the first stop had been a year later.
+  age(marks, -365 * 24 * 60);
+  assert.deepEqual(await ask({ session_id: 'one' }), {});
+  assert.ok(Math.abs(Date.now() - lstatSync(join(marks, 'checkpoint-asked-one')).mtimeMs) < 60_000);
+  age(marks, 31);
+  assert.equal((await ask({ session_id: 'one' })).decision, 'block');
+});
+
+test('where it cannot keep its clock, the stop script says so in one line', async () => {
+  const [cwd, gone] = [folder(), join(folder(), 'gone')];
+  await cli(['init'], { cwd });
+  const { code, out, err } = await run(process.execPath, [script], { cwd, input: JSON.stringify({ cwd, session_id: 'one' }), env: { TMPDIR: gone, TEMP: gone, TMP: gone } });
+  assert.deepEqual([code, out], [1, '']);
+  assert.match(err, /^The stop hook of Checkpoint cannot keep its clock in .*gone \(ENOENT\), so it does not ask to save\.\n$/);
+});
+
+test('without JSON about the stop, the stop script says so in one line', async () => {
+  for (const input of ['', 'null', '7', '{"session_id": "on']) {
+    const { code, out, err } = await run(process.execPath, [script], { input });
+    assert.deepEqual([code, out, err], [1, '', 'The stop hook of Checkpoint got no JSON about the stop, so it does not ask to save.\n'], input);
+  }
+});
+
+test('it finds the store above the folder that a link leads to, as the commands do', { skip: process.platform === 'win32' }, async () => {
+  const { marks, cwd, ask } = await asker();
+  const [below, link] = [join(cwd, 'below'), join(folder(), 'link')];
+  mkdirSync(below);
+  symlinkSync(below, link);
+  await cli(['save'], { cwd: link, input: '{"envelope": {"title": "First", "agent": {"name": "builder"}}, "state": "It stands.", "items": []}' });
+  assert.match((await cli(['brief'], { cwd: link })).out, /It stands\./);
+  assert.deepEqual(await ask({ session_id: 'one', cwd: link }), {});
+  age(marks, 31);
+  assert.equal((await ask({ session_id: 'one', cwd: link })).decision, 'block');
+});
+
+test('an empty CHECKPOINT_STORE counts as none for the commands, as it does for the stop script', async () => {
+  const cwd = folder();
+  const env = { CHECKPOINT_STORE: '' };
+  assert.equal((await cli(['init'], { cwd, env })).code, 0);
+  assert.deepEqual(readdirSync(cwd), ['.checkpoint']);
+  assert.equal((await cli(['brief'], { cwd, env })).code, 0);
 });
 
 test('it asks only where there is a store, also from a folder below it', async () => {
@@ -228,6 +293,12 @@ test('what has the name of a mark and is not ours stays as it is', { skip: proce
     assert.deepEqual([readFileSync(other, 'utf8'), lstatSync(other).mtimeMs, lstatSync(mark).isSymbolicLink()], [text, before, true]);
     await run('rm', [mark]);
   }
+  // `other` is empty now, and has a second name in the folder of the marks.
+  const before = lstatSync(other).mtimeMs;
+  linkSync(other, mark);
+  assert.deepEqual(await ask({ session_id: 'one' }), {}, 'a second name of a file elsewhere');
+  assert.equal(lstatSync(other).mtimeMs, before);
+  await run('rm', [mark]);
   writeFileSync(mark, 'Mine.');
   age(marks, 31);
   assert.deepEqual(await ask({ session_id: 'one' }), {}, 'a file with content');

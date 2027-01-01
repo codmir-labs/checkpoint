@@ -2,17 +2,50 @@
 // An agent stops after each answer. When 30 minutes have gone by since its first stop, or since the last time it was
 // asked, this asks it to save and lets it go on once. It reads what the agent's program says on stdin, and answers with JSON.
 // Where there is no store it asks nothing.
-import { closeSync, existsSync, lstatSync, lutimesSync, openSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, existsSync, lstatSync, lutimesSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const MINUTES = 30;
-const input = JSON.parse(readFileSync(0, 'utf8'));
+const input = read();
 // Grok Build says conversation_id, and Antigravity conversationId.
-const session = String(input.session_id ?? input.sessionId ?? input.conversation_id ?? input.conversationId ?? 'none').replace(/[^\w-]/g, '');
+const session = nameOf(String(input.session_id ?? input.sessionId ?? input.conversation_id ?? input.conversationId ?? 'none'));
 // The folder in which the agent is at work, and not the one in which this hook happens to run.
 const named = input.cwd ?? input.workspace_roots?.[0];
-const here = resolve(named ?? '.');
+const here = real(resolve(named ?? '.'));
+
+/** What the agent's program says about the stop. */
+function read() {
+  try {
+    const said = JSON.parse(readFileSync(0, 'utf8'));
+    if (said && typeof said === 'object') return said;
+  } catch {
+    // It is no JSON, which is as good as nothing.
+  }
+  return fail('got no JSON about the stop');
+}
+
+/** One line, because an agent shows the first line of what a hook says when it fails. */
+function fail(why) {
+  console.error(`The stop hook of Checkpoint ${why}, so it does not ask to save.`);
+  process.exit(1);
+}
+
+/** The name of the session as part of a file's name. One that is long, or has other letters, gets a number of its own, so that no two are the same. */
+function nameOf(text) {
+  if (/^[\w-]{1,60}$/.test(text)) return text;
+  return `${text.replace(/[^\w-]/g, '').slice(0, 40)}-${createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
+}
+
+/** Where a link leads, because `checkpoint` looks above that folder too. */
+function real(dir) {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
 
 /** The store that `checkpoint` finds from there: in this folder or in one above it. */
 function findStore() {
@@ -52,9 +85,12 @@ function isTime() {
     make(mark);
     return false;
   }
-  // Others can write in this folder too. What is not an empty file of ours is not touched.
-  if (!about.isFile() || about.size > 0 || (process.getuid && about.uid !== process.getuid())) return false;
-  if (Date.now() - about.mtimeMs < MINUTES * 60_000) return false;
+  // Others can write in this folder too. What is not an empty file of ours is not touched, and neither is one that has a second name elsewhere.
+  if (!about.isFile() || about.size > 0 || about.nlink > 1 || (process.getuid && about.uid !== process.getuid())) return false;
+  const age = Date.now() - about.mtimeMs;
+  // The computer's clock was set back. Without a new start it would ask nothing until it is that late again.
+  if (age < -60_000) lutimesSync(mark, new Date(), new Date());
+  if (age < MINUTES * 60_000) return false;
   // Two hooks can read the same time at the same moment. Only the one that makes the file for this time asks.
   const isFirst = make(`${mark}.${about.mtimeMs}`);
   lutimesSync(mark, new Date(), new Date());
@@ -66,7 +102,7 @@ function isTime() {
  * agent's program named the folder: otherwise nobody knows where its shell stands.
  */
 function question() {
-  const name = `draft-${session.slice(0, 60)}.json`;
+  const name = `draft-${session}.json`;
   const draft = named && store === join(here, '.checkpoint') ? `.checkpoint/${name}` : `'${join(store, name).replaceAll("'", "'\\''")}'`;
   // The form stands here too: an agent that has not read its instructions, or lost them when its chat was shortened, guesses it one field after the other.
   const form = '{"envelope": {"title": "...", "agent": {"name": "..."}}, "state": "the whole picture now", "items": [{"id": "task:some-name", "text": "...", "who": "..."}]}';
@@ -89,4 +125,10 @@ function answer() {
   if (input.client_type === 'kimi_code_cli') return { hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: question() } };
   return { decision: input.conversationId ? 'continue' : 'block', reason: question() };
 }
-console.log(JSON.stringify(answer()));
+try {
+  console.log(JSON.stringify(answer()));
+} catch (error) {
+  if (!error.code) throw error;
+  // The folder is full, closed or gone.
+  fail(`cannot keep its clock in ${tmpdir()} (${error.code})`);
+}

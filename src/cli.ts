@@ -70,7 +70,7 @@ const data = (text: string): void => void process.stdout.write(text);
 const json = (value: unknown): void => data(`${JSON.stringify(value, null, 2)}\n`);
 
 function store(flags: Values): Store {
-  const dir = flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.findStore(process.cwd());
+  const dir = flags.store ?? (process.env['CHECKPOINT_STORE'] || checkpoint.findStore(process.cwd()));
   if (dir === null) throw new CheckpointError('STORE', 'There is no store here. `checkpoint init` makes one.');
   return checkpoint.openStore(dir);
 }
@@ -81,7 +81,7 @@ async function verified(flags: Values): Promise<[Store, Awaited<ReturnType<typeo
     const where = store(flags);
     return [where, await checkpoint.verify(where)];
   } catch (error) {
-    const dir = flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.findStore(process.cwd());
+    const dir = flags.store ?? (process.env['CHECKPOINT_STORE'] || checkpoint.findStore(process.cwd()));
     const piece = dir === null || !existsSync(join(dir, 'store.json')) ? null : foreignPiece({ dir });
     if (piece !== null) note(whoseIs(shownName(piece)));
     throw error;
@@ -161,10 +161,10 @@ const commands: Record<string, Command> = {
     words: [0, 1],
     flags: [],
     async run([folder], flags) {
-      const made = await checkpoint.initStore(folder ?? flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.STORE_NAME);
+      const made = await checkpoint.initStore(folder ?? flags.store ?? (process.env['CHECKPOINT_STORE'] || checkpoint.STORE_NAME));
       const open = checkpoint.isOpenToOthers(made);
       if (flags.json) json({ store: made.dir, id: made.id, open_to_others: open });
-      else out(`Made a store in ${folder ?? flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.STORE_NAME}.\n`);
+      else out(`Made a store in ${folder ?? flags.store ?? (process.env['CHECKPOINT_STORE'] || checkpoint.STORE_NAME)}.\n`);
       if (open) note(`Other accounts on this computer can open this store: its folder ${isOfAnother(made) ? 'belongs to one of them' : 'could not be closed to them'}. Nothing is wrong with the store, but keep nothing private in it.\n`);
     },
   },
