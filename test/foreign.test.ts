@@ -79,17 +79,17 @@ test('a link in place of a piece, or a section that names hooks, is refused', as
   }
 });
 
-test('the settings of a store cannot put its branches into another folder', async () => {
+test('the settings of a store lead git into no other folder', async () => {
   const withLine = async (line: string): Promise<string> => {
     const { dir } = await newStore();
     appendFileSync(join(dir, 'config'), `${line}\n`);
     return dir;
   };
-  for (const line of ['[extensions]\n\trefStorage = files:///other', '[extensions] refstorage = "files://../other"', '[extensions]\n\trefStorage = files\\\n://other']) {
+  for (const line of ['[extensions]\n\trefStorage = files:///other', '[extensions] refstorage = "files://../other"', '[extensions]\n\trefStorage = files\\\n://other', '[core]\n\tworktree = ..', '[core] WorkTree="/other"']) {
     const dir = await withLine(line);
     assert.equal((await refusal(() => openStore(dir))).message, '"config" in the store leads git to another folder, and that is not allowed.', line);
   }
-  for (const line of ['[extensions]\n\trefStorage = files', '[extensions]\n\trefStorage = "files" ; as always', '# refStorage = files:///other']) openStore(await withLine(line));
+  for (const line of ['[extensions]\n\trefStorage = files', '[extensions]\n\trefStorage = "files" ; as always', '# refStorage = files:///other', '[extensions]\n\tworktreeConfig = true', '[core]\n\tbare = false']) openStore(await withLine(line));
 });
 
 test('a folder in the place of a file, and a file in the place of a folder, is named', async () => {
@@ -160,7 +160,7 @@ test('an item of the history that does not keep the form is refused and never pr
 });
 
 test('a named pipe in the place of a file of the store keeps nobody waiting', { skip: process.platform === 'win32' }, async () => {
-  const pieces = ['store.json', 'rules.json', 'events.jsonl', 'reader.json', 'packed-refs', 'config', 'HEAD', 'shallow', 'index', 'info/grafts', 'info/attributes'];
+  const pieces = ['store.json', 'rules.json', 'events.jsonl', 'reader.json', 'packed-refs', 'config', 'HEAD', 'shallow', 'index', 'info/grafts', 'info/attributes', '.gitattributes'];
   const below = ['objects/info/commit-graph', 'objects/pack/multi-pack-index', `objects/ab/${'c'.repeat(38)}`, 'logs/refs/heads/main', 'refs/heads/mail', 'worktrees/a/gitdir'];
   await Promise.all([...pieces, ...below].map(async (name) => {
     const { dir } = await newStore();

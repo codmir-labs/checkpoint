@@ -43,7 +43,7 @@ export const shownName = (file: string): string => file.replace(/[^\x20-\x7e]/g,
 /** What a store and the git in it are made of. Other files, like the draft of somebody, are not ours. */
 export const PIECES = [
   ...['store.json', 'events.jsonl', 'records', 'salts', 'rules.json', 'reader.json', 'servers'],
-  ...['HEAD', 'config', 'config.worktree', 'packed-refs', 'shallow', 'index', 'info', 'info/grafts', 'info/attributes', 'worktrees', 'logs', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags', 'refs/remotes'],
+  ...['HEAD', 'config', 'config.worktree', 'packed-refs', 'shallow', 'index', 'info', 'info/grafts', 'info/attributes', '.gitattributes', 'worktrees', 'logs', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags', 'refs/remotes'],
 ];
 
 export function listObjects(dir: string): Dirent[] {
@@ -99,6 +99,8 @@ function checkBelow(dir: string, place: string): void {
 const SECTION = /\[(hook|include|includeif|fsck|mailmap)[\s."\]]/iu;
 /** Newer versions of git find the branches in the folder that stands here. The bare name of a form is none. */
 const OTHER_REFS = /^[^#;\n]*\brefstorage\s*=(?!\s*"?\w+"?\s*(?:[#;]|$))/imu;
+/** With this git goes into the folder that stands here before it packs, and reads a file there. Our own `core.bare` or `core.worktree` does not keep it from that. */
+const WORK_TREE = /^[^#;\n]*\bworktree\s*=/imu;
 
 function checkConfig(dir: string, name: string): void {
   let text: string;
@@ -109,7 +111,7 @@ function checkConfig(dir: string, name: string): void {
   }
   const section = SECTION.exec(text)?.[1]?.toLowerCase();
   if (section !== undefined) throw new CheckpointError('STORE', `"${name}" in the store has a section "${section}", and that is not allowed.`);
-  if (OTHER_REFS.test(text)) throw new CheckpointError('STORE', `"${name}" in the store leads git to another folder, and that is not allowed.`);
+  if (OTHER_REFS.test(text) || WORK_TREE.test(text)) throw new CheckpointError('STORE', `"${name}" in the store leads git to another folder, and that is not allowed.`);
 }
 
 /** A store can come from another computer. It must not lead our writing to another place, nor git to another program. */

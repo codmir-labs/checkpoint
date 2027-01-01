@@ -4,8 +4,8 @@
 
 **A store that somebody else made holds up nobody, and `verify` goes on behind what is broken.** The form of the checkpoints and the files of a store stay as they are.
 
-- A store with a section `fsck` or `mailmap` in its `config` is refused, like one with hooks or an include. With these git read a file that the store names, and `verify` could print words of it. So is one whose `config` puts the branches into another folder, which newer versions of git can do. `init` writes none of this. Did you write such a section yourself? Take it out.
-- A named pipe, a socket or a device is refused wherever git or Checkpoint would read it, also as `store.json` or `shallow`, and so is a link in the folders of `objects/`. Until now some commands waited for ever.
+- A store with a section `fsck` or `mailmap` in its `config` is refused, like one with hooks or an include. With these git read a file that the store names, and `verify` could print words of it. So is one whose `config` puts the branches into another folder, which newer versions of git can do, or names a `worktree`, in which git then reads a file. `init` writes none of this. Did you write such a section yourself? Take it out.
+- A named pipe, a socket or a device is refused wherever git or Checkpoint would read it, also as `store.json`, `shallow` or `.gitattributes`, and so is a link in the folders of `objects/`. Until now some commands waited for ever.
 - One commit that cannot be read no longer hides all others: `verify` names it and looks at the rest. Until now it said only "The history cannot be read".
 - No file of a checkpoint may have more than 64 MB. A larger one is named and not read, and `save` does not write one.
 - A folder as `events.jsonl`, a file as `records`, and a lock file that is a link to itself are named in one sentence. Until now `verify` said "Something went wrong inside checkpoint".
