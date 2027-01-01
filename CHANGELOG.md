@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.15 (not on npm yet)
+
+**A store that somebody else made can no longer start a program of its own, and no rule in it runs without an end.** If you open stores from other people, take this version. The form of the checkpoints and the files of a store stay as they are.
+
+- git is started by its full name, and only from folders of your `PATH` that have a full name. Until now an empty place or a `.` in `PATH` was enough, and a program named `git` in the store ran instead of yours. On Windows that could happen with any `PATH`, as far as we know; we have not tried it there.
+- A pattern in `rules.json` can try so many ways that it never ends. It now gets 3 seconds for a text, and a second more for each 200,000 letters. Then the command ends and names the rule. `verify` names it once and looks at the rest without the rules. A pattern that repeats something, like `project-\d+`, costs a little time for each text: with such rules `verify` can take up to three times as long. `project-\d{4}` costs nothing more.
+- Small files no longer end Node or fill the memory. `events.jsonl` may have 2 million lines and a record 10 million. JSON in a store may be 64 million letters long and 100 steps deep, and what is more counts as no JSON. A commit of more than 600 MB is not read, and `verify` names it.
+- A store is refused when a folder in `worktrees/` leads git to another repository.
+- The signs from U+007F to U+009F, which some terminals obey, no longer reach the screen from the name of a branch or from an event. With `--json` they are written as `\u009b`.
+- The setting `i18n.logOutputEncoding` of a store no longer changes what is read. With it `verify` found faults in a store in good order.
+- When git keeps a list of all commits, as after `git gc`, `log` and `seen` no longer pass over a commit that is gone: they stop and name it. `log --limit` can stop too when the gap lies just behind what it shows. `verify` knew of it before.
+- `events --rebuild` goes by the branches and by the lines of the servers. A tag on something else no longer stops it.
+- An item that is no item, or JSON that is far too deep, is called that, and no longer "Something went wrong inside checkpoint".
+- A store can have 60,000 branches, and `verify` is more than twice as fast with very many different items.
+
 ## 0.1.14 (not on npm yet)
 
 **A folder that nobody may look into no longer ends `verify`, and `push` no longer needs more memory the longer the history is.** The form of the checkpoints and the files of a store stay as they are.
