@@ -14,7 +14,7 @@ A program that knows only 0.1 says of a newer one that a newer Checkpoint is nee
 
 A store is a bare git repository of its own. A branch of memory is a git branch (`refs/heads/<name>`), the first one is `main`. A checkpoint is a commit. A merge is a commit with two parents.
 
-Four files and three folders lie beside the git data. They are not part of any commit and do not travel with a `git push` or a clone:
+Five files and three folders lie beside the git data. They are not part of any commit and do not travel with a `git push` or a clone:
 
 | File | What it is |
 | --- | --- |
@@ -22,13 +22,14 @@ Four files and three folders lie beside the git data. They are not part of any c
 | `rules.json` | The owner's rules for what may stand nowhere. Private, therefore never in a commit. |
 | `events.jsonl` | The events, one per line. |
 | `reader.json` | How far a person has read, and how far an agent may be ahead: see [The reader](#the-reader). Not there until somebody says so. |
+| `.gitignore` | `*`, so that a code repository around the store does not see it. |
 | `records/` | What happened in full, one file for a checkpoint: see [The record](#the-record). |
 | `salts/` | What the seals of the records were made with, one file for each: see [The seal](#the-seal). Not there until a record is sealed. |
 | `servers/` | The servers that the store talks to, one file for each: see [The servers](#the-servers). Not there until one is added. |
 
 An empty file `open-on-purpose` is made by the owner and says that the store may be open to other accounts, so nobody has to be told. `open.said.<day>` is there when `save` has said on that day that it is open. Every program can pass over both.
 
-For a moment there can be `events.writing`: whoever adds the events of what came from a server, builds them anew or takes a server away holds this file and gives it a new time each second. One that nobody has touched for five seconds was left by a program that was killed, and the next one takes it over.
+For a moment there can be `events.writing`: whoever adds the events of what came from a server, builds them anew or takes a server away holds this file and gives it a new time each second. One that nobody has touched for five seconds was left by a program that was killed, and the next one takes it over. `packing`, `servers.new.<id>`, `init.new.<id>` and `events.jsonl.<id>` are there for a moment too.
 
 ## The tree of a checkpoint
 
@@ -36,7 +37,7 @@ Exactly three files, all UTF-8, all ending in a line feed (an empty file stays e
 
 #### The one form
 
-One content has exactly one form, to the byte, so that `git diff` shows only real changes. A reader refuses every other one.
+One content has exactly one form, to the byte, so that `git diff` shows only real changes. `verify`, `push`, `fetch` and a server refuse every other one. The commands that only read, like `show` and `brief`, check the fields and not the bytes.
 
 - The envelope is JSON with two spaces of indent, each entry on a line of its own, `": "` behind a key, and one line feed at the end. An empty list is `[]` and an empty object `{}`.
 - An item is JSON on one line, without white space between the parts.
@@ -55,14 +56,14 @@ JSON with two spaces of indent and the keys in this order. Every key is there, b
 | `title` | One line, 1 to 100 letters. A letter is a code point of Unicode, here and in all lengths. |
 | `lines` | None to five sentences of at most 150 letters each. They are for people who read about the checkpoint, for example in a chat, and never open it. A merge names here what was settled by taking one side. |
 | `branch` | The branch it was made on. Its name has 1 to 100 letters, in parts between `/`, each one a letter or digit and then letters, digits, `.`, `_` and `-`. It is not `HEAD`, has no `..` and no part that ends in `.` or `.lock`, and is not 40 to 64 digits out of `0-9 a-f`. |
-| `parents` | Commit ids, the same and in the same order as in the commit. None, one or several, none of them twice. |
-| `agent` | `{name, model}`. `model` may be `null`. |
-| `session` | An id, or `null`. |
+| `parents` | Commit ids of 40 digits, the same and in the same order as in the commit. None, one or several, none of them twice. The schema also takes ids of 64 digits, which neither `init` nor a server knows. |
+| `agent` | `{name, model}`, each at most 100 letters. `model` may be `null`. |
+| `session` | An id of at most 200 letters, or `null`. |
 | `happened` | `{from, to}`: when the work was. `from` is not after `to`. |
 | `recorded` | When it was written down. |
 | `time` | `{worked_ms, waited_ms}`. What is not known is left out. |
 | `use` | `{turns, input_tokens, output_tokens, cached_tokens}`. What is not known is left out. |
-| `source` | `{kind, session, from, to}`: where in which chat. The last three may be `null`, and so may the whole. |
+| `source` | `{kind, session, from, to}`: where in which chat. `kind` has at most 100 letters, the others 200. The last three may be `null`, and so may the whole. |
 | `left_out` | `{keys, rules}`: how many pieces the filter took out. Counts only. |
 | `record` | `{rows, seal}`, or the key is missing: see [The seal](#the-seal). |
 
@@ -101,15 +102,15 @@ One JSON object per line, sorted by the bytes of `id`, each `id` once, all keys 
 | `kind` | `goal`, `task`, `decision`, `question`, `fact`, `rule` or `lesson`. The same word as at the front of `id`. |
 | `text` | One or two sentences on one line, at most 500 letters. |
 | `status` | See below. |
-| `who` | Who said or did it. |
-| `changed_by` | The name of the agent or person who last gave the item other words (`text`, `reason`, `quote`), when that is somebody else than `who`. Otherwise `null`: the same name in both is refused. |
+| `who` | Who said or did it, at most 100 letters. |
+| `changed_by` | The name, at most 100 letters, of the agent or person who last gave the item other words (`text`, `reason`, `quote`), when that is somebody else than `who`. Otherwise `null`: the same name in both is refused. |
 | `quote` | Their own words, at most 1000 letters, or `null`. |
 | `valid_from` | Since when it holds, and beside a quote when that was said. A time, or only a day (`2026-01-31`). |
 | `valid_to` | Until when it held, or `null`. |
 | `due` | Until when it is promised: a day with its clock (`2026-01-31Z`, `2026-01-31-08:00`) or a minute in UTC (`2026-01-31T16:00:00Z`). Only a task or a question can have it, and it is never `null`: see [A date](#a-date). |
 | `supersedes` | Ids of items that this one takes the place of, never its own. At most 50, none twice, as in the next two lists. |
 | `contradicts` | Ids of items that say something else about the same matter. A merge writes it. |
-| `source` | Places where it can be looked up: a turn, an address. |
+| `source` | Places where it can be looked up: a turn, an address. At most 300 letters each. |
 | `sure` | `said` (somebody said it), `done` (it was done and seen), `inferred` (the agent concluded it). |
 | `reason` | Why, at most 500 letters. A must for `dropped`, `superseded` and `taken_back`, otherwise it may be `null`. |
 
@@ -132,9 +133,11 @@ An item is **closed** when it is neither `open` nor `holds`.
 
 The rules:
 
-1. A closed item stands in the checkpoint that closes it and is gone from the next one.
+1. A closed item stands in the checkpoint that closes it and is gone from the next one. It stands there once more when a draft changes something in it, or when a merge takes in a side that closed it some checkpoints ago.
 2. An item that is not closed never just disappears: what stands in the first parent and is not closed there stands in the child too.
-3. A new item that names an old one in `supersedes` closes it: the old one becomes `superseded`, with the reason `By <id>.`
+3. An item that is not closed and names another one in `supersedes` for the first time closes it: that one becomes `superseded`, with the reason `By <id>.` and, when it had no `valid_to`, with the `valid_from` of the item that took its place.
+
+`verify`, `push` and a server refuse only what breaks rule 2. `save` takes care of the other two, and another program has to do so by itself. Nobody looks whether `valid_to` comes after `valid_from`, or whether an id in `supersedes` or `contradicts` exists.
 
 History keeps everything.
 
@@ -152,7 +155,7 @@ A task and a question can have a date, `due`, until which somebody promised it.
 
 ## What happened to an item
 
-Between a checkpoint and its first parent each item gets exactly one word, the first that fits:
+Between a checkpoint and its first parent each item in which something changed gets exactly one word, the first that fits. One that is the same gets none.
 
 | Word | When |
 | --- | --- |
@@ -180,7 +183,9 @@ Items: 2 new, 1 changed, 1 closed, 0 taken back
 
 The words behind `Items` are those of [the section above](#what-happened-to-an-item), against the first parent. The message ends in one line feed. More white space at the end does not count, for a reader and for `verify`, because git and people leave some there.
 
-The author is the agent, with the date `happened.to`. The committer is `checkpoint`, with the date `recorded`. The mail addresses end in `.invalid`, they belong to nobody. git takes `<` and `>` out of the name of the author, and some signs at its ends, so it can differ from `agent.name`. The envelope counts.
+The author is the agent, with the date `happened.to`. The committer is `checkpoint`, with the date `recorded`. The mail addresses end in `.invalid`, they belong to nobody. git takes `<` and `>` out of the name of the author, and some signs at its ends, so it can differ from `agent.name`. When nothing is left of it, the author is `agent`. The envelope counts.
+
+`verify`, `push` and `fetch` refuse other mail addresses, another committer, an `encoding`, a signature and a date that no checkpoint can have. They do not compare the name and the dates with the envelope. [`SERVER.md`](SERVER.md#the-form-of-a-checkpoint) has the exact lines.
 
 ### The offset
 
@@ -203,17 +208,17 @@ With `--json`, `log`, `graph`, `show`, `diff`, `brief`, `blame`, `unread` and `f
 - Other letters that nobody sees are taken, because some languages need them. A model reads them and a person does not, so whatever is made to be read (what the commands print, the text of `brief` and of `unread`) has them written out, like `<U+200F>`. `--json`, `graph` and `events` give the text as it is stored.
   - Written out is each letter that has the property `Default_Ignorable_Code_Point` in Unicode, and U+FFF9 to U+FFFB. For a language without this property, all of them together: U+00AD, U+034F, U+061C, U+115F to U+1160, U+17B4 to U+17B5, U+180B to U+180F, U+200B to U+200F, U+202A to U+202E, U+2060 to U+206F, U+3164, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF.
   - Never written out are U+200C, U+200D and the variation signs: U+180B to U+180D, U+180F, U+FE00 to U+FE0F and U+E0100 to U+E01EF.
-  - Some stay only where they do their work: behind the black flag U+1F3F4 the three to seven tag letters and digits of a place with U+E007F at their end; U+115F and U+1160 in an old Korean syllable, for the part that it lacks; U+180E between a Mongolian letter and a last U+1820 or U+1821; one U+200B between two Khmer letters; and up to four of U+1D173 to U+1D17A at a note, those that begin something before it and those that end something behind it.
+  - Some stay only where they do their work: behind the black flag U+1F3F4 the three to seven tag letters and digits of a place with U+E007F at their end; U+115F and U+1160 in an old Korean syllable, for the part that it lacks; U+180E between a Mongolian letter and a U+1820 or U+1821; one U+200B between two Khmer letters; and up to four of U+1D173 to U+1D17A at a note, those that begin something before it and those that end something behind it.
 
 ## The draft
 
 `checkpoint save` takes one JSON object: `{"envelope": {...}, "state": "...", "items": [...]}`. [`WRITING.md`](WRITING.md) says how a model writes one.
 
-In the envelope only `title` and `agent.name` are a must, and `lines` are wanted. `parents` and `left_out` cannot be given, `save` sets them. Times may carry any offset (`+02:00`), they are stored in UTC, and the commit keeps [one offset](#the-offset) for its readers. Default for `recorded` is now, for `happened` it is `recorded`, for `branch` it is `main`.
+All three are a must, and `state` is not blank. In the envelope only `title` and `agent.name` are a must, and `lines` are wanted. `happened` needs both its parts, and `source` all four. `parents`, `left_out` and `record` cannot be given, `save` sets them. `format` may stand there and does not count. Times may carry any offset (`+02:00`), they are stored in UTC (`24:00` as `00:00` of the next day), and the commit keeps [one offset](#the-offset) for its readers. Default for `recorded` is now, for `happened` it is `recorded`, for `branch` it is `main`.
 
-An item must have an `id`. A part that is left out comes from the parent's item with the same id. For a new item `text` and `who` are a must, and `due` is a minute with any offset, which is stored in UTC, or a day. A day can name its clock, in the form in which it is stored. One that names none gets the clock of the draft, which is [the offset](#the-offset) of its commit. Only when the item has that same day already, it keeps it with its clock, so somebody far away who carries it on changes nothing. `due` is not there when the draft does not name it, and `null` takes away the one that a known item has. The other defaults are: `kind` from the id, `status` `open` or `holds`, whichever fits the kind, `sure` `inferred`, `valid_from` the end of `happened`, lists empty, the rest `null`. An item that is closed without a `valid_to` gets the end of `happened`. Line breaks inside `lines`, `text`, `quote` and `reason` become spaces.
+An item must have an `id`. A part that is left out comes from the parent's item with the same id. For a new item `text` and `who` are a must, and `due` is a minute with any offset, which is stored in UTC, or a day. A day can name its clock, in the form in which it is stored. One that names none gets the clock of the draft, which is [the offset](#the-offset) of its commit. Only when the item has that same day already, it keeps it with its clock, so somebody far away who carries it on changes nothing. `due` is not there when the draft does not name it, and `null` takes away the one that a known item has. The other defaults are: `kind` from the id, `status` `open` or `holds`, whichever fits the kind, `sure` `inferred`, `valid_from` the end of `happened`, lists empty, the rest `null`. An item that is closed without a `valid_to` gets the end of `happened`. One that is opened again loses its `valid_to` and its `reason`, unless the draft gives them. In `title`, `lines`, `text`, `quote` and `reason` each run of white space, line breaks too, becomes one space, and what stands at the ends goes.
 
-When a draft gives a known item another `quote`, or an item without a quote another `text`, and no `valid_from`, the item holds from the end of `happened` on. Another `text` beside the same quote keeps the date, because that is the date of the quote.
+When a draft gives a known item another `quote`, or an item without a quote another `text`, and no `valid_from`, the item holds from the end of `happened` on. Another `text` beside the same quote keeps the date, because that is the date of the quote. An item that ends before this checkpoint keeps its beginning.
 
 The status in a draft:
 
@@ -225,7 +230,7 @@ The status in a draft:
 
 A draft that repeats the `quote` of a known item does not change its `who`. An item that was `taken_back` in one of the last 50 checkpoints, also on a branch that was merged, stays so when a draft gives it with the same `text` and `quote`. `save` names such items. With other words it comes back; while it still stands in the parent, the draft has to give a new `status` too.
 
-An item that was `superseded` in one of the last 50 checkpoints stays so as well, when a whole list gives it with the same `text` and `quote`, and `save` names it with the item in its place. With `--changes`, `"status": "holds"` (or `"open"`) brings it back, because that is said on purpose. Items that are `done` or `dropped` are not held back: a list that names a task as `open` opens it again.
+An item that was `superseded` in one of the last 50 checkpoints stays so as well, when a whole list gives it with the same `text` and `quote`, and `save` names it with the item in its place. With `--changes`, `"status": "holds"` (or `"open"`) brings it back, because that is said on purpose. Without a `status` it stays closed there too. Items that are `done` or `dropped` are not held back: a list that names a task as `open` opens it again.
 
 `items` is the whole list, or with `--changes` only what is new and changed. Rule 2 holds for both: an item that a whole list forgot is kept, and `save` says how many it kept.
 
@@ -248,7 +253,7 @@ One JSON object per line in the form of CloudEvents 1.0.
 | `branch.started` | A branch was made. `data.checkpoint` is where it starts. | a uuid |
 | `handover.made` | A brief was made for somebody. `data.for` names them. | a uuid |
 
-`lines` are those of the envelope. When it has none, they are worked out from what happened to the items: at most five, each at most 100 letters. A line that the filter hits when the event is written is replaced by "A line was left out.", and such a title by "Untitled". The first four types can be built anew from the history, with the same ids. The other two exist only in the file.
+For `checkpoint.saved` and `checkpoint.merged`, `lines` are those of the envelope; the one above had this line. When it has none, they are worked out from what happened to the items: at most five, each at most 100 letters. The other types have one or two lines of their own. A line that the filter hits when the event is written is replaced by "A line was left out.", and such a title by "Untitled". The first four types can be built anew from the history, with the same ids. The other two exist only in the file.
 
 ### When a date passes
 
@@ -280,15 +285,15 @@ It is a UTF-8 file with one JSON object per line. [`schema/record-0.1.schema.jso
 | --- | --- |
 | `n` | A whole number from 0 on that stands once in the file. |
 | `time` | When it happened. |
-| `kind` | A short word in small letters. Ours are `asked` (words of a person), `said` (words of the agent), `did` (what one command was for), `told` (a message from another agent or a job) and `thought` (what the model gave out of its own thinking). Others are allowed. |
+| `kind` | A short word: at most 30 letters out of `a-z 0-9 _ -`, a small letter first. Ours are `asked` (words of a person), `said` (words of the agent), `did` (what one command was for), `told` (a message from another agent or a job) and `thought` (what the model gave out of its own thinking). Others are allowed. |
 | `text` | One line without control characters, as long as it needs to be. |
-| `source` | Where the row came from. May be missing. |
+| `source` | Where the row came from, at most 300 letters. May be missing. |
 
-`checkpoint save --record <file>` takes all rows of the file and keeps them in the store as `records/<commit id>.jsonl`, readable for the owner only (the file 0600, the folder 0700). Line breaks and tabs in a text become spaces and times become UTC, as in a draft; other control characters are refused. A row that the filter hits is left out and counted. `left_out` in the envelope does not count these rows, because they are not in the checkpoint. When a row does not keep the form, nothing is saved.
+`checkpoint save --record <file>` takes all rows of the file and keeps them in the store as `records/<commit id>.jsonl`, readable for the owner only (the file 0600, the folder 0700). Each run of white space in a text becomes one space, and times become UTC, as in a draft; other control characters are refused. A row that the filter hits is left out and counted, and so are two that give a hit only together. `left_out` in the envelope does not count these rows, because they are not in the checkpoint. When a row does not keep the form, nothing is saved.
 
 A `thought` holds only what the model gave out. Many models give out no thinking, or only a summary of it, and nobody can write down what a model does not give out. A record without such rows does not say that nothing was thought, and one with them does not say that this was all.
 
-A checkpoint without a record is no fault. A file in `records/` that belongs to no checkpoint is one, and `verify` names it: a `save` that was ended before its branch moved leaves one behind, and it can be deleted.
+A checkpoint without a record is no fault. A file in `records/` that belongs to no checkpoint is one: a `save` that was ended before its branch moved leaves one behind, and it can be deleted. `verify` names it when it is older than a minute, and a half-written `.part` after an hour.
 
 ### The seal
 
@@ -321,7 +326,7 @@ A seal says that the rows are still the same. It does not say that they were rig
 
 ## The reader
 
-`reader.json` says what a person has read, and how far an agent may be ahead of them. `checkpoint seen` and `checkpoint bitrate` write it, readable for the owner only (0600): first into `reader.json.lock`, which only one program can make, and then it is renamed. A program that was killed can leave the lock behind, and `verify` names it.
+`reader.json` says what a person has read, and how far an agent may be ahead of them. `checkpoint seen` and `checkpoint bitrate` write it, readable for the owner only (0600): first into `reader.json.lock`, which only one program can make, and then it is renamed. A program that was killed can leave the lock behind, and `verify` names it after a minute.
 
 ```json
 {"format": "checkpoint-reader/0.1", "ahead": 15, "speed": 200, "seen": ["e33c00e5a2bbfc99ae21ceaf16eaba33146cba5d"]}
@@ -332,7 +337,7 @@ A seal says that the rows are still the same. It does not say that they were rig
 | `format` | `"checkpoint-reader/0.1"` |
 | `ahead` | How many minutes of reading may be unread, a whole number from 0 on. `null` when a limit was taken out, missing when there never was one. |
 | `speed` | How many words the person reads in a minute, from 1 on. Missing means 238. |
-| `seen` | Commit ids. Read are these checkpoints and everything before them, on whichever branch. Everything else is unread. |
+| `seen` | Commit ids, and a must. Read are these checkpoints and everything before them, on whichever branch. Everything else is unread. |
 
 There is one reader for a store and one list for all branches: what was read on one branch is read on the other after a merge, and what was not is unread there. Without the file nothing was read and there is no limit. The first limit puts the newest checkpoint of every branch into `seen`, so that it counts from then on.
 
@@ -342,7 +347,7 @@ A file that cannot be read, has an unknown field, or names a commit that the sto
 
 ## The servers
 
-`checkpoint remote add` writes `servers/<name>.json`, readable for the owner only (0600). A name has 1 to 40 small letters, digits and `-`.
+`checkpoint remote add` writes `servers/<name>.json`, readable for the owner only (0600). A name has 1 to 40 small letters, digits and `-`, and begins and ends with a letter or digit.
 
 ```json
 {"format": "checkpoint-remote/0.1", "address": "https://checkpoints.example/api/v1/project/tea-shop/checkpoints", "key_file": "/home/ingrid/.keys/tea-shop", "file": "1311041"}
@@ -357,5 +362,7 @@ Where a line of a server ended at the last look stands in `refs/remotes/<name>/o
 ```json
 {"rules": [{"name": "client", "words": ["Blue Heron"], "patterns": ["project-\\d{4}"]}]}
 ```
+
+Each rule has a `name` and at least one entry in `words` or `patterns`, and nothing else. No file means no rules. With one that cannot be read, nothing is saved.
 
 `words` match whole words without regard to case, and a space in them also matches `-`, `_` or a line break. Chinese, Japanese, Thai, Lao, Khmer, Burmese and Korean letters match wherever they stand, with or without a space, so a short word of them also matches inside a longer one. Other endings need a word or a pattern of their own: `Heron` does not match `Herons`. `patterns` are JavaScript regular expressions, also without regard to case.

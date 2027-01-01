@@ -14,7 +14,7 @@ What could have gone another way, and why it went this way, one line each.
 - `changed_by` in a draft is allowed and does not count: refusing it would break copied lists, and believing it would let an agent wipe off its name.
 - `verify` refuses a `changed_by` that is the same as `who`, so that there is one way to say "nobody else".
 - `contradicts` is a field of every item, because `merge --both` needs it.
-- All keys of the envelope and of an item are always there; only the parts of `time` and `use` may be missing, because zero is not the same as unknown.
+- All keys of the envelope and of an item are always there, but for [`record` and `due`](FORMAT.md#the-two-versions). The parts of `time` and `use` may be missing too, because zero is not the same as unknown.
 - Times are stored in UTC, a draft may use any offset; a time without an offset is refused, because nobody knows what it means.
 - The offset of the writer's clock stands in the dates of the commit and in no field: git has the place for it, the form stays as it is, and version 0.1.1 can read it.
 - One checkpoint has one offset, that of the end of the work, also when a clock changed during the work or `recorded` has another one: two clocks in one line are easily mixed up.
@@ -23,8 +23,10 @@ What could have gone another way, and why it went this way, one line each.
 - `lines` are for people and stay out of the brief, which has the same in more detail.
 - `text` has at most 500 letters, `quote` 1000, `reason` 500, a list 50 entries: without a limit an item becomes a page.
 - Of a script without spaces two letters count as one word. The letters are fixed ranges and not the names of scripts in Unicode, so that a store that is valid here is valid with every version of Node.
-- Control characters and characters that turn the direction of writing are refused, because the texts are printed on terminals. The marks U+200E, U+200F and U+061C, and other letters that nobody sees, are not: some languages need them, and stores have them. They are written out where a text is read, and never in the store. Which ones that are is said by Unicode (`Default_Ignorable_Code_Point`) and not by a list of ours, which would always miss one. It may differ from one version of Node to the next, because nothing that is stored depends on it. U+FFF9 to U+FFFB are added: Unicode wants them drawn, and many programs do not. What people write with stays, only where it does its work: the fillers of an old Korean syllable, U+180E before a last Mongolian vowel, one U+200B between Khmer letters, which Khmer keyboards write between words, and the beams and slurs at a note. The Hangul filler U+3164 is written out, because no syllable needs it and it is a blank that hides, and so are the Khmer U+17B4 and U+17B5, whose use Unicode itself advises against, and the signs of shorthand. After a black flag only the name of a place counts as a flag, because otherwise a whole sentence could stand there unseen.
+- Control characters and characters that turn the direction of writing are refused, because the texts are printed on terminals. The marks U+200E, U+200F and U+061C, and other letters that nobody sees, are not: some languages need them, and stores have them. They are written out where a text is read, and never in the store. Which ones that are is said by Unicode (`Default_Ignorable_Code_Point`) and not by a list of ours, which would always miss one. It may differ from one version of Node to the next, because nothing that is stored depends on it. U+FFF9 to U+FFFB are added: Unicode wants them drawn, and many programs do not. What people write with stays, only where it does its work: the fillers of an old Korean syllable, U+180E before two Mongolian vowels, one U+200B between Khmer letters, which Khmer keyboards write between words, and the beams and slurs at a note. The Hangul filler U+3164 is written out, because no syllable needs it and it is a blank that hides, and so are the Khmer U+17B4 and U+17B5, whose use Unicode itself advises against, and the signs of shorthand. After a black flag only the name of a place counts as a flag, because otherwise a whole sentence could stand there unseen.
 - The commit author is the agent with the time of the work, the committer is `checkpoint` with the time of the writing, so git's own two dates say the same as ours.
+- `verify` looks at the head of a commit as `push` does. Until 0.1.9 it did not, and called a checkpoint whole that no server would get.
+- `blame` gives the name of the agent out of the envelope and not that of the author, because git takes signs out of a name.
 
 - **What is new gets a new number, and only where it is.** A checkpoint with a `due` or a `record` is `checkpoint/0.2`, every other one stays `checkpoint/0.1` to the byte. We tried what the unchanged version 0.1.6 does with one. With the new fields under the old number it says `items[0] has an unknown field "due"`, which reads like a broken store. With the new number it says that a newer Checkpoint is needed, as the form had promised.
 - **The commit message keeps `Format: checkpoint/0.1`.** With 0.2 there, `log` and `graph` of 0.1.6 refused the whole history for one new checkpoint. The message itself has not changed, so its line is right, and an older program lists everything and opens all that is old. The price is that the two numbers can differ, which the paper has to say.
@@ -72,17 +74,17 @@ What could have gone another way, and why it went this way, one line each.
 - An item whose new form the filter drops stays as it was in the parent, because that form was clean.
 - A quote stays with the one who said it, also when a draft names somebody else beside it: models mix up who said what. Somebody else needs a quote of their own.
 - An item that was taken back does not come back with the same text and the same quote, because a list can be older than the taking back. `save` looks for it in the last 50 checkpoints.
-- The same holds for an item that was replaced, when a whole list brings it again. With `--changes` its `status` is said on purpose and brings it back; for what was taken back that is not enough, because it was wrong from the beginning.
+- The same holds for an item that was replaced, when a whole list brings it again. With `--changes` a `status` is said on purpose and brings it back, and without one it stays replaced; for what was taken back that is not enough, because it was wrong from the beginning.
 - What is done or dropped is not held back in this way: work is often opened again in the same words.
 
 ## Writing
 
 - The schema of a draft is a file of its own that needs no other, because tools for structured output cannot follow a link into a second file; a test looks that the shared parts are the same.
 - That file holds two things: the draft as `save` takes it, and `written`, the answer to our prompt. The answer has `rows`, which the form does not know, and no envelope, which code knows better than a model.
-- `written` uses only plain keywords and names every field as a must, because structured output often allows no more. The limits stand in the descriptions, and `save` checks them.
+- `written` uses only plain keywords and names every field as a must, because structured output often allows no more. The limits stand in the descriptions. They are narrower than those of the form, and `save` checks only those of the form.
 - The checks before saving are described and not built in: what counts as a name or a forgotten word is a guess that each program should make for itself. The example has them.
 
-- `save --written` reads the answer strictly: it looks for the one JSON object in the text and mends nothing in it, because a mended answer could say something else. Only parts that say "nothing" may be missing.
+- `save --written` reads the answer strictly: it looks for the one JSON object in the text and mends nothing in it, because a mended answer could say something else. Only parts that say "nothing" may be missing, and `kind`, which stands at the front of the `id`.
 - Two answers in one text are refused, because nobody can tell which one the model means. So is a row that the record does not have, because it proves nothing.
 - `save --written` is always `--changes`: the prompt asks for no whole list.
 
@@ -93,9 +95,9 @@ What could have gone another way, and why it went this way, one line each.
 - The rows are written before the commit and stand under its name before the branch moves, so a full disk or a bad row is noticed while nothing is saved yet, and a checkpoint that counts always has its record. A `save` that is ended in between leaves a record without a checkpoint: `verify` names it when it is older than a minute, and it can go.
 - Rows that the filter left out are told by `save` and are not counted in the envelope, because the envelope is about the checkpoint and travels.
 - Two rows that give a hit only together are both left out: one can say "here is the token" and the next one be the token.
-- Line breaks in a row become spaces, as in a draft; other control characters are refused and not taken out, because a record with them was made wrongly.
+- Each run of white space in a row becomes one space, as in a draft; other control characters are refused and not taken out, because a record with them was made wrongly.
 - `verify` checks the form of the records and does not run the filter over them, because `find` does that with each row that it prints.
-- A leftover of a `save` that was broken off is named by `verify` after an hour; before that the `save` may still be running.
+- A half-written `.part` of a `save` that was broken off is named by `verify` after an hour; before that the `save` may still be running.
 
 - **The seal of a record has a salt.** Without one, somebody who has only the checkpoint could guess: a record of one row is often "yes", with a time that the envelope names. They would try what is likely and compare. With 32 random bytes that stay on the computer there is nothing to compare with. It costs three things: the seal can be checked only where the salt is, whoever loses the salt has lost the check, and the same draft with the same record has another id each time.
 - The rows are counted in the envelope, because otherwise nobody could tell a row that was added later from one that was slipped in. So the checkpoint says how long the record was. Who does not want that takes `--no-seal`.
@@ -149,10 +151,10 @@ What could have gone another way, and why it went this way, one line each.
 - After "is" a plain word, a date or a number like B-12 is no password. After a colon less is believed.
 - The id behind the word commit or request and a fingerprint like `SHA256:…` are not taken for a key, because they say what they are and open nothing. The same string beside "token" is.
 - The texts of an event go through the filter again when the event is written, because a rule can be younger than the item.
-- A title, a name or a reason with a hit is replaced by a neutral word; a branch name with a hit is refused, because there is no neutral name for it.
+- A title, the name of an agent or the reason of a `take-back` with a hit is replaced by a neutral word, and a session, a model or a source by `null`. An item with a hit in any of its texts goes as a whole. A branch name with a hit is refused, because there is no neutral name for it.
 - Of the `lines` only the one with a hit goes; when they give a hit only together, all go.
 - The filter runs before the form is checked, and no message repeats a value from a draft; also the messages of `JSON.parse` are not shown, because they quote.
-- When `rules.json` cannot be read, nothing is saved.
+- When `rules.json` cannot be read, nothing is saved. When it is not there, there are no rules.
 - `rules.json` and the events are files beside the git data, not commits: the rules name what shall stand nowhere.
 
 ## Clocks
@@ -166,8 +168,8 @@ What could have gone another way, and why it went this way, one line each.
 - `find` shows the rows of a record by the clock of their checkpoint, because a row keeps no offset of its own.
 - `diff` shows both sides by the clock of the newer checkpoint, so that two times can be compared.
 - `save --written` takes the offset of the last row of the record, because the model wrote its notes from these rows. In a program `readRecord` gives the rows in UTC, and a model that gets those writes in UTC.
-- `--json` has `offset` beside the times in UTC, and events do not: an event is made to be passed on, and an offset says roughly where somebody lives.
-- `verify` does not look at the dates of a commit, as before: the offset is a hint, and a store with old and new checkpoints is whole.
+- `--json` has `offset` beside the times in UTC, and events do not, but for the day of a [`due.passed`](#dates): an event is made to be passed on, and an offset says roughly where somebody lives.
+- `verify` does not compare the dates of a commit with the envelope: the offset is a hint, and a store with old and new checkpoints is whole. It refuses only a date that no checkpoint can have, as `push` and `fetch` do.
 - The times of the example day end in `Z`, and its merges keep that, so its ids are the same on every computer.
 
 ## Merging
@@ -184,7 +186,7 @@ What could have gone another way, and why it went this way, one line each.
 - A newer picture of a branch takes the place of the one that an earlier merge brought from it.
 - `--take ours:<id>` goes before `--take` for the rest. An id that is in no conflict stops the merge, because it is a slip of the pen or the conflict is another one than somebody thought.
 - One matter under two ids is no conflict: to see that two texts mean the same needs a reader or a model, and a merge has neither.
-- With `--both` the second copy gets the id `<id>~<branch>`.
+- With `--both` the second copy gets the id `<id>~<branch>`, cut to 110 letters, and with `~2` behind it when that id is there already.
 
 ## Reading out
 
@@ -207,7 +209,7 @@ What could have gone another way, and why it went this way, one line each.
   | | 0.1.1 | 40 | 30 | 21 | 15 | 14 | 14 | 6 | 38 |
 
   A decision that Osman changed on day 20 stands in the brief of day 21 now, and did not before. In a small trial on our own work, which we cannot show, a model answered as many questions right with it as with the old one, and no more of them wrong. Nobody has measured yet what it brings after some weeks.
-- Within a group the items with a quote come first, then what changed last; goals stay on top of the open work, and what ended goes by its end. When the quotes alone fill the share of a group, a fresh item without one is only named at the end.
+- Within a group the goals come first, then what has a date, the soonest first, then the items with a quote, then what changed last. What ended goes by its end. When the quotes alone fill the share of a group, a fresh item without one is only named at the end.
 - A group stops at its first item that does not fit, and does not look for a shorter one behind it: otherwise it would prefer what is short. Only the first item of a group may be a shorter one, so that no group is left without any.
 - What fell away is named at the end by its id, with at most 4 words of a hundred. The groups take turns, because otherwise the first long one would use up all the room. `checkpoint blame <id>` is named beside it, because it is the command that shows a single item, with its words and its reason.
 - For the choice in the brief it counts when the line of an item changed last along the first parents, and not its date: a decision with a new reason is fresh, whenever it was made. What came in through a merge counts from the merge on.
@@ -222,7 +224,7 @@ What could have gone another way, and why it went this way, one line each.
 - `diff` gives an item that is gone in its closed form, looked up between the two checkpoints. When the other checkpoint is an older one or on another branch, the item may not have ended at all: then it is only gone.
 - `diff` pairs by id first. What only one side has is paired by `source`, within one kind: two branches often write down one matter from one turn under two ids. It stays a hint beside the two texts. The counts of a checkpoint do not know it, because the form says what "new" and "gone" mean there.
 - `brief` on a store without a checkpoint is no fault for the command. In the library it stays an error, because there is no checkpoint that it could give.
-- `take-back` works on what stands in the newest checkpoint of a branch, and adds one sentence to the state, which may still speak of the matter.
+- `take-back` works on what stands in the newest checkpoint of a branch, and adds one sentence to the state when there is room, because the state may still speak of the matter.
 
 ## How far an agent may be ahead
 
@@ -327,6 +329,6 @@ What could have gone another way, and why it went this way, one line each.
 - `init` looks twice into a folder that is open: once so that a refusal leaves its rights alone, and once when it is closed, because until then others can put something in. It does not open the folder again when only the second look refuses: another `init` may have made its store there by then.
 - What belongs neither to us nor to the owner of the folder is of another account. We do not compare with ourselves alone, because on a disk without rights everything has one owner, also what we make.
 - That a store is open is no fault for `verify`, because the store is whole and programs go by its exit code. `save` says it on the channel for errors, once for each store and day, and with `--json` only in the answer: an agent may read both channels as one and has to get JSON. `brief` and the others stay quiet, because what they print goes to a model.
-- An empty file in the store keeps that quiet, and not a flag or a variable: it is about this one store, and holds for each program that saves in it.
+- An empty file in the store keeps `save` quiet about that, and not a flag or a variable: it is about this one store, and holds for each program that saves in it. `verify` still says in one line that the file is there, because somebody else can have made it.
 - A lock file that a killed git left behind is named by `save` and `verify` and never deleted by us: git writes no name into it, so nobody can tell from outside whether its program is dead or only paused, and a paused one that goes on would write over somebody else.
 - The store holds a `.gitignore` with `*`, so it does not show up in the code repository around it.
