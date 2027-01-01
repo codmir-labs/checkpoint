@@ -79,6 +79,8 @@ function checkFiles(dir: string): void {
   for (const name of PIECES) {
     const about = lstatSync(join(dir, name), { throwIfNoEntry: false });
     if (about?.isSymbolicLink()) isLink(name);
+    // Whoever reads a pipe waits until somebody writes into it.
+    if (about && !about.isFile() && !about.isDirectory()) throw new CheckpointError('STORE', `"${name}" in the store is no ordinary file, and that is not allowed.`);
     // Newer versions of git take hooks from the config too. They have names, so no setting of ours can switch them all off.
     if (about && name.startsWith('config') && /\[(?:hook|include|includeif)[\s."\]]/iu.test(readFileSync(join(dir, name), 'utf8'))) {
       throw new CheckpointError('STORE', `"${name}" in the store has a section "hook" or "include", and that is not allowed.`);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -135,6 +135,38 @@ test('verify names the head of a commit that push would refuse, with the same wo
     assert.deepEqual((await verify(store)).problems, [{ checkpoint: odd.id, problem }], what);
     assert.equal((await refusal(push(store, quick))).message, `The checkpoint ${odd.id.slice(0, 10)} does not leave this computer, and nothing was sent. ${problem} \`checkpoint verify\` shows all of them.`, what);
   }));
+});
+
+test('verify goes on behind a checkpoint whose items are none', async () => {
+  const [root] = makeChain(1) as [Sent];
+  // The last one is nested so deeply that `JSON.stringify` has no room left for it.
+  for (const items of ['null\n', 'Hush.\n', `{"id":"task:long-0000","text":${'['.repeat(200_000)}${']'.repeat(200_000)}}\n`]) {
+    const odd = remake(root, { 'items.jsonl': items });
+    const [next] = makeChain(1, odd.id) as [Sent];
+    const store = await storeAt(await smallServer(key));
+    await putSent(store, [odd, next]);
+    const { problems } = await verify(store);
+    assert.deepEqual(problems.map(({ checkpoint }) => checkpoint), [odd.id, next.id], items.slice(0, 30));
+    assert.equal(problems[1]!.problem, 'The items of the checkpoint before it do not keep the form, so nobody can tell what this one changed.');
+    assert.match((await refusal(push(store, quick))).message, new RegExp(`^The checkpoint ${odd.id.slice(0, 10)} does not leave this computer`));
+  }
+});
+
+test('verify calls no store whole whose history is cut off, because push would refuse it', async () => {
+  const store = await storeAt(await smallServer(key));
+  await save(store, draft('First', [task('a')]));
+  // It changes no item, so its message is also right beside no parent at all.
+  const { id } = await save(store, draft('Second', [], {}, 'Another picture.'), { changes: true });
+  mkdirSync(join(store.dir, 'info'));
+  for (const name of ['shallow', 'info/grafts']) {
+    writeFileSync(join(store.dir, name), `${id}\n`);
+    const { ok, checkpoints, problems } = await verify(store);
+    assert.deepEqual([ok, checkpoints], [false, 1], name);
+    assert.match(problems[0]!.problem, new RegExp(`^The file "${name}" hides a part of the history from git`));
+    assert.match((await refusal(push(store, quick))).message, /does not leave this computer/, name);
+    rmSync(join(store.dir, name));
+  }
+  assert.equal((await verify(store)).ok, true);
 });
 
 test('blame prints no name out of an envelope that does not keep the form', async () => {

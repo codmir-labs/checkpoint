@@ -12,6 +12,12 @@
 - A file that has a second name in the folder for temporary files keeps its date.
 - An empty `CHECKPOINT_STORE` counts as none for all commands. Until now `init` then made the store in the folder itself and not in `.checkpoint`, and the others did not find the one in `.checkpoint`.
 
+**`verify` names three more things.**
+
+- A store whose history git cuts off is no longer called whole. A copy by `git clone --depth` is one: `push` refused it, and `verify` did not see it.
+- It goes on behind a checkpoint whose items somebody replaced by hand, and names both. Until now it ended there with an error.
+- A named pipe in the place of a file of the store is refused. Until now every command waited for ever.
+
 ## 0.1.10 (not on npm yet)
 
 **`verify` sees what `push` sees,** except for the size of a checkpoint: how much a server takes, only `push` asks. Until now it could call a checkpoint whole that `push` and `fetch` refuse. What `save`, `merge` and `take-back` write is not touched by this: only a commit that somebody made by hand or with another program can be named now and was not before. The form of the checkpoints and the files of a store stay as they are.
@@ -24,7 +30,7 @@
 - `blame` names the agent as the envelope does. git takes some signs out of a name, so `Bot <x> v1.` was `Bot x v1` there. When one of those envelopes does not keep the form, `blame` now names that checkpoint and gives nothing.
 - [`docs/FORMAT.md`](docs/FORMAT.md) has the lengths and rules that stood only in the schema or in the code, and says which command refuses what. Where it and [`docs/DECISIONS.md`](docs/DECISIONS.md) did not agree with the code or with each other, they do now.
 - [`docs/AGENTS.md`](docs/AGENTS.md) begins with one table of all agents, and has samples for Gemini CLI, Qwen Code, Droid and Devin CLI. They follow the documents of each agent, and nobody has tried them yet.
-- The stop hook asks nobody whose answer was broken off in Grok Build or Antigravity. With GitHub Copilot CLI it works from a folder below the project. Claude Code gets the brief also when `memory.md` is missing. Of two stop hooks at the same moment only one asks. Whoever uses the hook copies `ask-to-save.mjs` anew.
+- The stop hook asks nobody whose answer was broken off in Grok Build or Antigravity. With GitHub Copilot CLI it works from a folder below the project. Claude Code gets the brief also when `memory.md` is missing. Of two stop hooks at the same moment only one asks. Whoever uses the hooks copies `ask-to-save.mjs` anew, and for Claude Code and GitHub Copilot CLI also the hooks from [`docs/AGENTS.md`](docs/AGENTS.md).
 
 ## 0.1.9 (not on npm yet)
 

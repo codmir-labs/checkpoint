@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
 import { blame, brief, openStore, save, show, verify, type Item, type Store } from '../src/index.ts';
-import { draft, folder, newStore, refusal, run, task } from './help.ts';
+import { cliFile, draft, folder, newStore, refusal, run, task } from './help.ts';
 
 // A store that came from another computer, with files and settings of its own.
 
@@ -112,4 +113,15 @@ test('an item of the history that does not keep the form is refused and never pr
   // The name that git has is never shown, so it can hold what it wants.
   assert.deepEqual((await blame(third, 'task:a')).map(({ did, agent }) => [did, agent]), [['brought', 'builder'], ['changed', 'builder']]);
   assert.equal((await verify(third)).ok, false);
+});
+
+test('a named pipe in the place of a file of the store keeps nobody waiting', { skip: process.platform === 'win32' }, async () => {
+  await Promise.all(['rules.json', 'events.jsonl', 'reader.json', 'packed-refs', 'config', 'HEAD'].map(async (name) => {
+    const { dir } = await newStore();
+    rmSync(join(dir, name), { force: true });
+    assert.equal((await run('mkfifo', [join(dir, name)])).code, 0);
+    // With an end, so that a red test does not go on for ever.
+    const { status, stderr } = spawnSync(process.execPath, [cliFile, 'verify', '--store', dir], { encoding: 'utf8', timeout: 5000 });
+    assert.deepEqual([name, status, stderr], [name, 1, `"${name}" in the store is no ordinary file, and that is not allowed.\n`]);
+  }));
 });

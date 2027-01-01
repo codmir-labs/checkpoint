@@ -50,6 +50,16 @@ export function makeChecker(rules: RegExp[]): Checker {
   const lines = remember((text) => lookAtLine(text, count), 50_000);
   const items = (text: string): Item[] => readItems(text, (line) => lines(line).item);
   const inState = remember((text) => count({ state: text }));
+  /** The items of the checkpoint before. Somebody can have put anything in their place by hand, and then there is nothing to compare with. */
+  const itemsBefore = (text: string): Item[] => {
+    try {
+      const found = items(text);
+      if (text.split('\n').slice(0, -1).every((line) => lines(line).fault === null)) return found;
+    } catch (error) {
+      if (!(error instanceof CheckpointError)) throw error;
+    }
+    throw new CheckpointError('FORM', 'The items of the checkpoint before it do not keep the form, so nobody can tell what this one changed.');
+  };
 
   return (commit, texts, before) => {
     const [envelope, list, state] = texts;
@@ -60,7 +70,7 @@ export function makeChecker(rules: RegExp[]): Checker {
       const looks = list.text.split('\n').slice(0, -1).map((line) => lines(line));
       const wrong = envelopeFault(content.envelope) ?? stateFault(content.state) ?? itemsFault(content.items, () => looks.find((look) => look.fault)?.fault ?? null) ?? formatFault(content);
       if (wrong) throw new CheckpointError('FORM', wrong);
-      const parentItems = before === undefined ? undefined : commit.parents[0] && before !== null ? items(before) : [];
+      const parentItems = before === undefined ? undefined : commit.parents[0] && before !== null ? itemsBefore(before) : [];
       const fault = against(content, commit, parentItems, envelope.text) ?? (looks.every((look) => look.oneForm) ? null : 'items.jsonl is not written in the one form.');
       if (fault) problems.push({ kind: 'form', problem: fault });
       const found = count({ envelope: content.envelope }) + inState(state.text) + looks.reduce((all, look) => all + look.hits, 0);

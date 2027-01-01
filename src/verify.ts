@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CheckpointError } from './errors.ts';
 import { readEvents } from './events.ts';
@@ -38,7 +38,7 @@ export async function verify(store: Store): Promise<Verified> {
     const others = faults.filter((line) => !/^error: refs\/\S+\.lock: /.test(line));
     if (faults.length === 0 || others.length > 0) problems.push({ checkpoint: null, problem: `git fsck finds a fault: ${others[0] ?? `code ${fsck.code}`}` });
   }
-  problems.push(...lookForLocks(store));
+  problems.push(...lookForLocks(store), ...lookForCuts(store));
   // Listed before the commits, so that the record of a save in the meantime is not taken for one without a checkpoint.
   const records = recordNames(store);
   const commits = await listWithMessages(store).catch(() => null);
@@ -96,6 +96,13 @@ function lookForLocks(store: Store): Verified['problems'] {
       return about && Date.now() - about.mtimeMs > MINUTE ? [file] : [];
     });
   return files('').map((file) => ({ checkpoint: null, problem: `The lock file "${shownName(file)}" is older than a minute and can stop every save and every \`seen\`. If no program is using the store, delete it.` }));
+}
+
+/** With one of these files git leaves out what stands before some commits, or puts something else there, and says nothing of it. */
+function lookForCuts(store: Store): Verified['problems'] {
+  return ['shallow', 'info/grafts']
+    .filter((name) => existsSync(join(store.dir, name)))
+    .map((name) => ({ checkpoint: null, problem: `The file "${name}" hides a part of the history from git, so nobody can tell here whether all of it is whole. A copy by \`git clone --depth\` has the file "shallow".` }));
 }
 
 /** One that does not keep the form has none that counts, and is named for that. */
