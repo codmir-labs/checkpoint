@@ -300,6 +300,29 @@ test('the command says how many lines it did not look at, and how one of them co
   assert.deepEqual([json.code, json.err, lines.map(({ line }) => line), not_looked_at], [1, '', ['main'], 10_000]);
 });
 
+test('when the events of others have used up the room, the line that somebody waits for still comes', async () => {
+  const server = await smallServer(key);
+  const main = chainOf('main', 2);
+  putOnLine(server, 'main', main);
+  putOnLine(server, 'flood', chainOf('flood', 20));
+  const store = await storeAt(server);
+  await fetchFrom(store, quick);
+  const file = join(store.dir, 'events.jsonl');
+  const eventBytes = statSync(file).size;
+  putOnLine(server, 'main', goOn(main, 2));
+  const fetched = await fetchFrom(store, at({ eventBytes }));
+  assert.deepEqual([states(fetched)['main'], statSync(file).size], ['refused', eventBytes]);
+  const pulled = await pull(store, at({ eventBytes }));
+  assert.deepEqual([pulled.result, pulled.new_here, states(pulled.fetched)], ['moved', 4, { main: 'moved', flood: 'same' }]);
+  assert.equal(readEvents(store).length, 24);
+  // That room has an end too.
+  putOnLine(server, 'main', goOn(goOn(main, 2), 20));
+  const long = await pull(store, at({ eventBytes }));
+  assert.equal(long.result, 'refused');
+  assert.ok(statSync(file).size <= eventBytes * 1.5);
+  await sound(store);
+});
+
 test('two fetches at once do not fill the file of the events beyond its limit', async () => {
   const server = await smallServer(key);
   putOnLine(server, 'main', chainOf('main', 3));

@@ -410,6 +410,8 @@ const rules = [
   { rule: 'And said.', file: 'src/cli.ts', old: ' + told.writeOthers(fetched)', now: '', tests: ['flood'] },
   { rule: 'And fetch ends with 1.', file: 'src/cli.ts', old: 'fetched.not_looked_at > 0 || ', now: '', tests: ['flood'] },
   { rule: 'Two fetches at once do not fill the file of the events beyond its limit.', file: 'src/remote/remember.ts', old: 'sizeNow + needs > eventBytes', now: 'sizeNow < 0', tests: ['flood'] },
+  { rule: 'The line that somebody waits for has room of its own there.', file: 'src/remote/fetch.ts', old: 'most.eventBytes * 1.5', now: 'most.eventBytes', tests: ['flood'] },
+  { rule: 'And no other one.', file: 'src/remote/fetch.ts', old: 'await keep(false, most.eventBytes)', now: 'await keep(false, most.eventBytes * 1.5)', tests: ['flood'] },
   { rule: 'What another one wrote is no reason as long as there is room.', file: 'src/remote/remember.ts', old: '  return done ?? remember(', now: "  if (!done) throw new CheckpointError('BUSY', 'x');\n  return done ?? remember(", tests: ['flood'] },
   { rule: 'One person makes only so many lines in the shared place.', file: 'examples/server/server.mjs', old: '>= this.linesEach)', now: '< 0)', tests: ['example-server'] },
   { rule: 'A line that is there goes on all the same.', file: 'examples/server/server.mjs', old: "whose === 'shared' && !place.lines.has(line) && ", now: "whose === 'shared' && ", tests: ['example-server'] },

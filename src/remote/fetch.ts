@@ -8,7 +8,7 @@ import type { Store } from '../git/store.ts';
 import { LIMITS, openDoor, type Door, type Given, type Limits, type News } from './ask.ts';
 import { endsNow, NO_SUCH_NAME, type Whose } from './ends.ts';
 import { storeSent } from './pack.ts';
-import { remember } from './remember.ts';
+import { remember, type Remembered } from './remember.ts';
 import { writeSize } from './size.ts';
 import { makeLook, readCommit, type Looked } from './sent.ts';
 import { findRemote, type Remote } from './servers.ts';
@@ -109,7 +109,13 @@ async function fetchThrough(store: Store, door: Door, remote: Remote, whose: Who
   const { count, bad, slow } = await bring(store, door, wanted, missing, wrong, bytes, most, options);
   const came = whole.filter(({ end }) => !bad.has(end));
   await checkComplete(store, came.map(({ end }) => end));
-  const { before, now, unheld, full } = await remember(store, door, remote, whose, came.map(({ name, end }) => ({ line: name, end })), { eventBytes: most.eventBytes, signal: options.signal });
+  /** The line that somebody waits for has room of its own for its events, or others could use up all of it and no command would bring this one any more. */
+  const keep = (isFirst: boolean, eventBytes: number): Promise<Remembered> =>
+    remember(store, door, remote, whose, came.filter(({ name }) => (name === options.line) === isFirst).map(({ name, end }) => ({ line: name, end })), { eventBytes, signal: options.signal });
+  const [first, then] = [await keep(true, most.eventBytes * 1.5), await keep(false, most.eventBytes)];
+  const { before } = first;
+  const { now } = then;
+  const [unheld, full] = [new Set([...first.unheld, ...then.unheld]), new Map([...first.full, ...then.full])];
   const states = lines.map((line): FetchedLine => {
     const refused = bad.get(line.end);
     if (refused === 'gone' || cut.has(line.end)) return { line: line.name, end: line.end, state: 'incomplete' };
