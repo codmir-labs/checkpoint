@@ -787,12 +787,23 @@ const rules = [
   { rule: 'Who follows from an event that is not there hears it.', file: 'src/events.ts', old: "        if (at === -1) throw new CheckpointError('NOT_FOUND', 'There is no event with this id.');\n        for", now: '        for', tests: ['events'] },
 ];
 
+/** Without its rule a test can wait for an answer that never comes. That is as good as red, but it has to end: with all that it started. */
+const LIMIT = Number(process.env.RULE_LIMIT_MS ?? 5 * 60_000);
+
 function run(program, args, cwd, env = {}) {
   return new Promise((resolve) => {
-    const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'], detached: true });
     let out = '';
+    let still = false;
+    const limit = setTimeout(() => {
+      still = true;
+      process.kill(-child.pid, 'SIGKILL');
+    }, LIMIT);
     child.stdout.on('data', (chunk) => (out += chunk));
-    child.on('close', (code) => resolve({ code, out }));
+    child.on('close', (code) => {
+      clearTimeout(limit);
+      resolve({ code, out, still });
+    });
   });
 }
 
@@ -811,7 +822,8 @@ async function look({ rule, file, old, now, tests, orders = '' }) {
     if (built.code !== 0) return { rule, result: 'does not compile', good: false, out: built.out };
     cpSync(join(copy, 'schema'), join(copy, 'build/schema'), { recursive: true });
     symlinkSync(join(copy, 'build/src'), join(copy, 'dist'));
-    const { code, out } = await run(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...tests.map((name) => `build/test/${name}.test.js`)], copy, { ORDERS: orders });
+    const { code, out, still } = await run(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...tests.map((name) => `build/test/${name}.test.js`)], copy, { ORDERS: orders });
+    if (still) return { rule, result: 'stood still', good: Boolean(file), out };
     // A test that the system stopped, for example for want of memory, says nothing about the rule.
     if (/SIGKILL|SIGTERM/.test(out)) return { rule, result: 'stopped', good: false, out };
     const red = code !== 0;
