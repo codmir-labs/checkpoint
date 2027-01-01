@@ -36,7 +36,7 @@ Find your agent here:
    - [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like.
    - [`ask-to-save.mjs`](../examples/agents/ask-to-save.mjs) is the stop hook, the same for all agents. It needs only Node.
 
-   With Codex CLI, Qwen Code, Droid, GitHub Copilot CLI and Gemini CLI the project has to be the root of a git repository. If it is not, write the full path of `ask-to-save.mjs` into the command. Otherwise the stop hook fails, and the agent is never asked to save. GitHub Copilot CLI reads `.github/hooks` only in the root of the repository, so there the file goes into that root, and not into your project.
+   With Codex CLI, Droid and GitHub Copilot CLI the project has to be the root of a git repository. If it is not, write the full path of `ask-to-save.mjs` into the command. Otherwise the stop hook fails, and the agent is never asked to save. GitHub Copilot CLI reads `.github/hooks` only in the root of the repository, so there the file goes into that root, and not into your project.
 3. Put the sample of your agent into its file. If you have hooks there, add these two.
 4. With every agent but Claude Code, put the lines of `memory.md` into `AGENTS.md`.
 5. Start the agent in the folder of your project. From a folder below it Claude Code does not read `.claude/settings.json`, [by its documents](https://code.claude.com/docs/en/settings).
@@ -111,14 +111,14 @@ The three take the same text, each in its own file: `.codex/hooks.json`, `.qwen/
       { "hooks": [{ "type": "command", "command": "checkpoint brief --words 1200 2>/dev/null || true", "timeout": 30 }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10 }] }
+      { "hooks": [{ "type": "command", "command": "node \"${QWEN_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10 }] }
     ]
   }
 }
 ```
 
 - **Codex CLI.** Written from its documentation on January 1, 2027, not tried. Trust the project, then look at both hooks with `/hooks` and allow them. [Until then none runs](https://learn.chatgpt.com/docs/hooks.md), and after each change you have to allow it again. Codex shows the model about 2,500 tokens of a hook, and its source counts four bytes as one token. Of a longer text it shows the beginning and the end, and the name of a file with all of it. The brief of a made-up memory of 21 days had 7,476 bytes. In Chinese or Cyrillic the limit comes much sooner.
-- **Qwen Code.** Written from its documentation on January 1, 2027, not tried. At the next start it lists [the hooks of a project](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md) and asks you to approve them, and after each change again. With `qwen -p` it does not ask, and runs them unless you have refused them.
+- **Qwen Code.** Written from its documentation on January 1, 2027, not tried. At the next start it lists [the hooks of a project](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md) and asks you to approve them, and after each change again. With `qwen -p` it does not ask, and runs them unless you have refused them. It names the folder of your project in `QWEN_PROJECT_DIR`, so that need not be the root of a git repository. Codex CLI and Droid do not set this name, and there the command asks git.
 - **Droid.** Written from its documentation on January 1, 2027, not tried. `.factory` stands in the root of your git, or in a folder between that and the one where you start. It runs [no hook](https://docs.factory.com/harness/hooks.md) before you have trusted the folder, but `droid exec` does not ask for that and runs them anyway. If you have a `.factory/hooks.json`, put both hooks there, with no `hooks` around them: what it has for an event replaces what `settings.json` has for it.
 
 ## GitHub Copilot CLI
@@ -158,7 +158,7 @@ Written from its documentation on January 1, 2027, not tried.
       { "hooks": [{ "type": "command", "command": "checkpoint brief --words 1200 2>/dev/null | node -p 'JSON.stringify({ hookSpecificOutput: { hookEventName: \"SessionStart\", additionalContext: require(\"fs\").readFileSync(0, \"utf8\") } })'", "timeout": 30000 }] }
     ],
     "AfterAgent": [
-      { "hooks": [{ "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10000 }] }
+      { "hooks": [{ "type": "command", "command": "node \"${GEMINI_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10000 }] }
     ]
   }
 }
@@ -169,6 +169,10 @@ Written from its documentation on January 1, 2027, not tried. Three things go wr
 - **Is it Gemini CLI that you have?** Since June 18, 2026 the free plan and the Google AI plans are on [Antigravity CLI](https://github.com/google-gemini/gemini-cli#readme), which does not read this file: [its own sample](#antigravity-cli).
 - **Its [times are milliseconds](https://github.com/google-gemini/gemini-cli/blob/main/docs/hooks/reference.md).** A `30` from another sample would end the hook after 0.03 seconds.
 - **It reads `AGENTS.md` only when `context.fileName` names it.** Without that line it looks for `GEMINI.md` alone.
+
+It names the folder of your project in `GEMINI_PROJECT_DIR`, so that need not be the root of a git repository. Keep the braces around the name: by its source Gemini CLI puts the path in place of a bare `$GEMINI_PROJECT_DIR` by itself, with quotes of its own when there is a space in it, and inside the quotes of the command that path is wrong.
+
+When Gemini CLI shortens a long chat, [it does not run the start hook again](https://github.com/google-gemini/gemini-cli/blob/main/docs/hooks/reference.md#sessionstart), so the brief does not come back there. After `/clear` it does.
 
 ## Devin CLI
 

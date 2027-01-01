@@ -2,6 +2,10 @@
 
 ## 0.1.12 (not on npm yet)
 
+The form of the checkpoints and the files of a store stay as they are.
+
+- With Qwen Code and Gemini CLI the project need not be the root of a git repository any more. The stop hook in [`docs/AGENTS.md`](docs/AGENTS.md) goes by the folder that each of them names, and asks git only where none is named. Copy the command anew if your project lies below the root, or in no repository. It follows their documents and their source, and nobody has tried it in the agents yet.
+- The page says that Gemini CLI does not run the start hook again when it shortens a chat, so the brief does not come back there.
 - Of several `init` at the same moment the one that makes the store no longer leaves a folder `init.new.…` in it. It did no harm.
 
 ## 0.1.11 (not on npm yet)

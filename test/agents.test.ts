@@ -386,6 +386,29 @@ test('the hooks of the page are JSON, and their commands give what each agent wa
   }
 });
 
+test('Qwen Code and Gemini CLI name the project, so their stop hook asks below the root of a git and without one', async () => {
+  for (const [part, name] of [['Codex CLI, Qwen Code and Droid', 'QWEN_PROJECT_DIR'], ['Gemini CLI', 'GEMINI_PROJECT_DIR']] as const) {
+    const stop = Object.entries(settings.find(({ agent }) => agent === part)!.hooks).find(([event]) => isStop(event))![1][0]!;
+    for (const where of ['below the root', 'without git']) {
+      const above = folder();
+      if (where === 'below the root') await run('git', ['init', '--quiet'], { cwd: above });
+      const cwd = join(above, "the shop's pages");
+      mkdirSync(join(cwd, '.checkpoint-hooks'), { recursive: true });
+      await cli(['init'], { cwd });
+      await run('cp', [script, join(cwd, '.checkpoint-hooks')]);
+      const marks = folder();
+      const call = (dir: string) => run('sh', ['-c', commandOf(stop)], { cwd, env: { TMPDIR: marks, [name]: dir }, input: JSON.stringify({ session_id: 'one', cwd }) });
+      assert.deepEqual(await call(cwd), { code: 0, out: '{}\n', err: '' }, `${part}, ${where}`);
+      age(marks, 31);
+      const { code, out, err } = await call(cwd);
+      assert.deepEqual([code, err], [0, ''], `${part}, ${where}`);
+      assert.equal((JSON.parse(out) as Answer).decision, 'block', `${part}, ${where}`);
+      // An empty name counts as none. Then git is asked, and it knows nothing of this folder.
+      assert.equal((await call('')).code, 1, `${part}, ${where}, with no name`);
+    }
+  }
+});
+
 test('each time limit is in the unit of its agent: Gemini CLI counts milliseconds', () => {
   for (const { agent, hooks } of settings) {
     const limits = Object.values(hooks).map(([entry]) => entry!.hooks?.[0] ?? entry!).map(({ timeout, timeoutSec }) => timeout ?? timeoutSec);
