@@ -104,5 +104,11 @@ export function recordAge(store: Store, name: string): number {
 /** The names of the files in the folder. A part that is young may belong to a `save` that is still running. */
 export function recordNames(store: Store): string[] {
   if (!existsSync(folderOf(store))) return [];
-  return readdirSync(folderOf(store)).filter((name) => !name.endsWith('.part') || recordAge(store, name) > HOUR);
+  let names: string[];
+  try {
+    names = readdirSync(folderOf(store));
+  } catch {
+    throw new CheckpointError('STORE', '"records" in the store cannot be read. Look at its rights, and whether it is a folder.');
+  }
+  return names.filter((name) => !name.endsWith('.part') || recordAge(store, name) > HOUR);
 }

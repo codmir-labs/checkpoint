@@ -10,6 +10,9 @@ import { gitDate, offsetHere, offsetIn, type Offset } from '../times.ts';
 import { git, gitText } from './run.ts';
 import type { Store } from './store.ts';
 
+/** Nothing has this id. */
+const NOTHING = '0'.repeat(40);
+
 export interface Blob {
   id: string;
   type: string;
@@ -18,10 +21,28 @@ export interface Blob {
   utf8: boolean;
 }
 
-/** Reads many objects with one git process. What is missing comes back as null. */
-export async function readObjects(store: Store, names: string[]): Promise<(Blob | null)[]> {
+/** A text of more bytes is neither written nor read. In the store it can take a two hundredth of that, so nobody sees it from outside. */
+export const TEXT_BYTES = 64 * 1024 * 1024;
+export const tooLargeWords = (bytes: number): string => `is ${Math.ceil(bytes / 1024 ** 2)} MB long, and no more than ${TEXT_BYTES / 1024 ** 2} MB are read`;
+
+/** Hears of a text that is too large to be read. */
+export type TooLong = (name: string, bytes: number) => void;
+const refuseLong: TooLong = (name, bytes) => {
+  const [id, file] = name.split(':');
+  throw new CheckpointError('STORE', `${file ? `The file ${file} of the checkpoint ${id!.slice(0, 10)}` : `The checkpoint ${id!.slice(0, 10)}`} ${tooLargeWords(bytes)}.`);
+};
+
+/** Reads many objects with one git process. What is missing comes back as null, and so does what is too long when `tooLong` lets it pass. */
+export async function readObjects(store: Store, names: string[], tooLong: TooLong = refuseLong): Promise<(Blob | null)[]> {
   if (names.length === 0) return [];
-  const out = await git(store.dir, ['cat-file', '--batch'], `${names.join('\n')}\n`);
+  const sizes = (await gitText(store.dir, ['cat-file', '--batch-check=%(objectsize)'], `${names.join('\n')}\n`)).split('\n');
+  const wanted = names.map((name, index) => {
+    const size = /^\d+$/.test(sizes[index] ?? '') ? Number(sizes[index]) : 0;
+    if (size <= TEXT_BYTES) return name;
+    tooLong(name, size);
+    return NOTHING;
+  });
+  const out = await git(store.dir, ['cat-file', '--batch'], `${wanted.join('\n')}\n`);
   const found: (Blob | null)[] = [];
   let at = 0;
   while (at < out.length) {
@@ -42,6 +63,18 @@ export async function readObjects(store: Store, names: string[]): Promise<(Blob 
   return found;
 }
 
+/** The same when git may stop at one of them. Then it is asked for fewer at a time, until only that one is missing. */
+export async function readEach(store: Store, names: string[], tooLong?: TooLong): Promise<(Blob | null)[]> {
+  try {
+    return await readObjects(store, names, tooLong);
+  } catch (error) {
+    if (!(error instanceof CheckpointError) || error.code !== 'GIT') throw error;
+    if (names.length === 1) return [null];
+    const half = Math.ceil(names.length / 2);
+    return [...(await readEach(store, names.slice(0, half), tooLong)), ...(await readEach(store, names.slice(half), tooLong))];
+  }
+}
+
 /** Which of these commits the store has. */
 export async function commitsHere(store: Store, ids: Iterable<string>): Promise<Set<string>> {
   const names = [...new Set(ids)];
@@ -52,8 +85,8 @@ export async function commitsHere(store: Store, ids: Iterable<string>): Promise<
 }
 
 /** The same in portions, so that a long history does not have to fit into memory. */
-export async function* readMany(store: Store, names: string[], portion = 500): AsyncGenerator<Blob | null> {
-  for (let at = 0; at < names.length; at += portion) yield* await readObjects(store, names.slice(at, at + portion));
+export async function* readMany(store: Store, names: string[], portion = 500, read: (store: Store, names: string[]) => Promise<(Blob | null)[]> = readObjects): AsyncGenerator<Blob | null> {
+  for (let at = 0; at < names.length; at += portion) yield* await read(store, names.slice(at, at + portion));
 }
 
 /** The clock of a checkpoint, out of its commit as `readObjects` gives it. */
@@ -92,6 +125,10 @@ export async function writeCommit(store: Store, content: Content, counts: Counts
   const { envelope } = content;
   const clock = offset ?? offsetHere(envelope.recorded);
   const files = Object.entries(writeFiles(content));
+  for (const [name, text] of files) {
+    const bytes = Buffer.byteLength(text);
+    if (bytes > TEXT_BYTES) throw new CheckpointError('FORM', `The file ${name} of this checkpoint ${tooLargeWords(bytes)}, so nothing was saved.`);
+  }
   const parents = envelope.parents.flatMap((parent) => ['-p', parent]);
   const message = writeMessage(envelope, counts);
   const names = {

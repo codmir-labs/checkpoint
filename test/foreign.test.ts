@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, lutimesSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
@@ -31,8 +32,8 @@ test('what a store lacks is missing, and is not fetched from a place that its se
 
 test('the settings of a store cannot make git start a program or write less carefully', async () => {
   const store = await newStore();
-  appendFileSync(join(store.dir, 'config'), '[core]\n\tfsmonitor = true\n\tpager = other\n\tfsync = none\n\tfsyncMethod = writeout-only\n[log]\n\tshowSignature = true\n[commit]\n\tgpgSign = true\n[maintenance]\n\tauto = true\n[gc]\n\tauto = 1\n');
-  const wanted = { 'core.fsmonitor': 'false', 'core.pager': 'cat', 'core.fsync': 'committed,loose-object,reference', 'core.fsyncMethod': 'fsync', 'log.showSignature': 'false', 'commit.gpgSign': 'false', 'maintenance.auto': 'false', 'gc.auto': '0' };
+  appendFileSync(join(store.dir, 'config'), '[core]\n\tfsmonitor = true\n\tpager = other\n\tfsync = none\n\tfsyncMethod = writeout-only\n\tattributesFile = other\n[log]\n\tshowSignature = true\n[commit]\n\tgpgSign = true\n[maintenance]\n\tauto = true\n[gc]\n\tauto = 1\n');
+  const wanted = { 'core.fsmonitor': 'false', 'core.pager': 'cat', 'core.fsync': 'committed,loose-object,reference', 'core.fsyncMethod': 'fsync', 'core.attributesFile': devNull, 'log.showSignature': 'false', 'commit.gpgSign': 'false', 'maintenance.auto': 'false', 'gc.auto': '0' };
   for (const [name, value] of Object.entries(wanted)) assert.equal((await tryGit(store.dir, ['config', '--get', name])).out.toString(), `${value}\n`, name);
 });
 
@@ -71,11 +72,54 @@ test('a link in place of a piece, or a section that names hooks, is refused', as
     assert.equal((await refusal(() => openStore(whole.dir))).message, `"${name}" in the store leads git to another folder, and that is not allowed.`);
     rmSync(join(whole.dir, name));
   }
-  for (const section of ['[hook "a"]\n\tevent = none', '[include]\n\tpath = none', '[includeIf "gitdir:x"]\n\tpath = none']) {
+  for (const [section, name] of [['[hook "a"]\n\tevent = none', 'hook'], ['[include]\n\tpath = none', 'include'], ['[includeIf "gitdir:x"]\n\tpath = none', 'includeif'], ['[fsck]\n\tskipList = draft.json', 'fsck'], ['[FSCK "a"]\n\tb = c', 'fsck'], ['[mailmap] file = draft.json', 'mailmap']] as const) {
     const { dir } = await newStore();
     appendFileSync(join(dir, 'config'), `${section}\n`);
-    assert.match((await refusal(() => openStore(dir))).message, /"config" in the store has a section "hook" or "include"/);
+    assert.equal((await refusal(() => openStore(dir))).message, `"config" in the store has a section "${name}", and that is not allowed.`);
   }
+});
+
+test('the settings of a store cannot put its branches into another folder', async () => {
+  const withLine = async (line: string): Promise<string> => {
+    const { dir } = await newStore();
+    appendFileSync(join(dir, 'config'), `${line}\n`);
+    return dir;
+  };
+  for (const line of ['[extensions]\n\trefStorage = files:///other', '[extensions] refstorage = "files://../other"', '[extensions]\n\trefStorage = files\\\n://other']) {
+    const dir = await withLine(line);
+    assert.equal((await refusal(() => openStore(dir))).message, '"config" in the store leads git to another folder, and that is not allowed.', line);
+  }
+  for (const line of ['[extensions]\n\trefStorage = files', '[extensions]\n\trefStorage = "files" ; as always', '# refStorage = files:///other']) openStore(await withLine(line));
+});
+
+test('a folder in the place of a file, and a file in the place of a folder, is named', async () => {
+  const put = async (name: string): Promise<Store> => {
+    const store = await newStore();
+    await save(store, draft('First', [task('a')]));
+    const isFolder = ['records', 'objects', 'refs'].includes(name);
+    rmSync(join(store.dir, name), { recursive: true, force: true });
+    if (isFolder) writeFileSync(join(store.dir, name), '');
+    else mkdirSync(join(store.dir, name));
+    return store;
+  };
+  for (const [name, message] of [['config', 'its file "config"'], ['objects', 'its folder "objects"'], ['refs', 'its folder "refs"']] as const) {
+    const { dir } = await put(name);
+    assert.equal((await refusal(() => openStore(dir))).message, `The store cannot be opened: ${message} cannot be read.`);
+  }
+  // With these the history is still there, so verify says it and goes on.
+  for (const [name, kind] of [['events.jsonl', 'file'], ['records', 'folder']] as const) {
+    const { checkpoints, problems, without_event } = await verify(openStore((await put(name)).dir));
+    assert.deepEqual([checkpoints, without_event, problems], [1, 0, [{ checkpoint: null, problem: `"${name}" in the store cannot be read. Look at its rights, and whether it is a ${kind}.` }]]);
+  }
+});
+
+test('a lock that is a link to itself is named like any other', { skip: process.platform === 'win32' }, async () => {
+  const store = await newStore();
+  symlinkSync('config.lock', join(store.dir, 'config.lock'));
+  assert.equal((await verify(store)).ok, true);
+  const old = new Date(Date.now() - 5 * 60_000);
+  lutimesSync(join(store.dir, 'config.lock'), old, old);
+  assert.match((await verify(store)).problems.map(({ problem }) => problem).join(), /^The lock file "config\.lock" is older than a minute/);
 });
 
 /** Puts a checkpoint on main that `save` would refuse, with these lines as its items. */
@@ -116,12 +160,15 @@ test('an item of the history that does not keep the form is refused and never pr
 });
 
 test('a named pipe in the place of a file of the store keeps nobody waiting', { skip: process.platform === 'win32' }, async () => {
-  await Promise.all(['rules.json', 'events.jsonl', 'reader.json', 'packed-refs', 'config', 'HEAD'].map(async (name) => {
+  const pieces = ['store.json', 'rules.json', 'events.jsonl', 'reader.json', 'packed-refs', 'config', 'HEAD', 'shallow', 'index', 'info/grafts', 'info/attributes'];
+  const below = ['objects/info/commit-graph', 'objects/pack/multi-pack-index', `objects/ab/${'c'.repeat(38)}`, 'logs/refs/heads/main', 'refs/heads/mail', 'worktrees/a/gitdir'];
+  await Promise.all([...pieces, ...below].map(async (name) => {
     const { dir } = await newStore();
     rmSync(join(dir, name), { force: true });
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
     assert.equal((await run('mkfifo', [join(dir, name)])).code, 0);
     // With an end, so that a red test does not go on for ever.
-    const { status, stderr } = spawnSync(process.execPath, [cliFile, 'verify', '--store', dir], { encoding: 'utf8', timeout: 5000 });
+    const { status, stderr } = spawnSync(process.execPath, [cliFile, 'verify', '--store', dir], { encoding: 'utf8', timeout: 10_000 });
     assert.deepEqual([name, status, stderr], [name, 1, `"${name}" in the store is no ordinary file, and that is not allowed.\n`]);
   }));
 });

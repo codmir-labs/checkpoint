@@ -131,7 +131,12 @@ function parseEvent(line: string): CheckpointEvent | null {
 }
 
 export function readEvents(store: Store, since?: string): CheckpointEvent[] {
-  const text = existsSync(fileOf(store)) ? readFileSync(fileOf(store), 'utf8') : '';
+  let text = '';
+  try {
+    if (existsSync(fileOf(store))) text = readFileSync(fileOf(store), 'utf8');
+  } catch {
+    throw new CheckpointError('STORE', '"events.jsonl" in the store cannot be read. Look at its rights, and whether it is a file.');
+  }
   const events = text.split('\n').map(parseEvent).filter((event) => event !== null);
   if (since === undefined) return events;
   const at = events.findIndex((event) => event.id === since);

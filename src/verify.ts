@@ -1,12 +1,13 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CheckpointError } from './errors.ts';
 import { readEvents } from './events.ts';
 import { loadRules } from './filter/rules.ts';
 import { fault } from './form/schema.ts';
-import { readMany, type Blob } from './git/objects.ts';
+import { readEach, readMany, tooLargeWords, type Blob } from './git/objects.ts';
 import { git, readRows, tryGit } from './git/run.ts';
 import { shownName, type Store } from './git/store.ts';
+import { listOneByOne } from './one-by-one.ts';
 import { loadReader } from './reader.ts';
 import { recordAge, recordNames, recordText } from './record/files.ts';
 import { readRecord } from './record/rows.ts';
@@ -40,26 +41,36 @@ export async function verify(store: Store): Promise<Verified> {
   }
   problems.push(...lookForLocks(store), ...lookForCuts(store));
   // Listed before the commits, so that the record of a save in the meantime is not taken for one without a checkpoint.
-  const records = recordNames(store);
-  const commits = await listWithMessages(store).catch(() => null);
-  if (commits === null) {
+  const records = tryTo(() => recordNames(store), [], problems);
+  const listed = await listWithMessages(store).then((all) => ({ commits: all, unread: null })).catch(() => listOneByOne(store).catch(() => null));
+  if (listed === null) {
     problems.push({ checkpoint: null, problem: 'The history cannot be read.' });
     return { ok: false, checkpoints: 0, problems, without_event: 0, records: [] };
   }
+  const { commits } = listed;
+  const unread = new Set(listed.unread);
+  if (listed.unread?.length === 0) problems.push({ checkpoint: null, problem: 'git cannot list the history, though every commit in it can be read.' });
+  for (const id of unread) problems.push({ checkpoint: id, problem: 'This commit cannot be read, so nobody can tell here what came before it.' });
 
   const names = commits.flatMap(({ id, parents }) => [id, ...FILES.map((file) => `${id}:${file}`), `${parents[0] ?? id}:items.jsonl`]);
-  const blobs = readMany(store, names);
+  const tooLong = new Map<string, number>();
+  const blobs = readMany(store, names, 500, (from, some) => readEach(from, some, (name, bytes) => void tooLong.set(name, bytes)));
   const next = async (): Promise<Blob | null> => (await blobs.next()).value ?? null;
   const check = makeChecker(loadRules(store));
-  const events = new Set(readEvents(store).map((event) => event.id));
+  const events = tryTo(() => new Set(readEvents(store).map((event) => event.id)), null, problems);
   let withoutEvent = 0;
   const states: Verified['records'] = [];
 
   for (const commit of commits) {
     const [own, envelope, list, state, before] = [await next(), await next(), await next(), await next(), await next()];
     const fail = (problem: string): void => void problems.push({ checkpoint: commit.id, problem });
-    if (!events.has(`${commit.id}:${commit.parents.length > 1 ? 'merged' : 'saved'}`)) withoutEvent++;
+    if (events && !events.has(`${commit.id}:${commit.parents.length > 1 ? 'merged' : 'saved'}`)) withoutEvent++;
     states.push({ checkpoint: commit.id, record: lookAtSeal(store, commit.id, sealIn(envelope?.text)) });
+    const long = ['', ...FILES].find((file) => tooLong.has(file ? `${commit.id}:${file}` : commit.id));
+    if (long !== undefined) {
+      fail(`Its ${long || 'commit'} ${tooLargeWords(tooLong.get(long ? `${commit.id}:${long}` : commit.id)!)}.`);
+      continue;
+    }
     if (!own || !envelope || !list || !state) {
       fail('One of the three files is missing.');
       continue;
@@ -73,14 +84,30 @@ export async function verify(store: Store): Promise<Verified> {
     // The text of the commit itself, as it would leave the computer. git log shows neither its mail addresses nor what else stands in its head.
     const read = lookAtCommit({ id: commit.id, commit: own.text });
     if ('problem' in read) fail(read.problem);
-    for (const problem of check('problem' in read ? commit : read, [envelope, list, state], before?.text ?? null)) fail(problem.problem);
+    // What nobody can read is not taken for a parent without items.
+    const isHidden = unread.has(commit.parents[0] ?? '') || tooLong.has(`${commit.parents[0]}:items.jsonl`);
+    for (const problem of check('problem' in read ? commit : read, [envelope, list, state], isHidden ? undefined : (before?.text ?? null))) fail(problem.problem);
   }
   await loadReader(store).catch((error: unknown) => {
     if (!(error instanceof CheckpointError)) throw error;
     problems.push({ checkpoint: null, problem: error.message });
   });
-  problems.push(...lookAtRecords(store, records, new Map(states.map(({ checkpoint, record }) => [checkpoint, record]))));
+  // Behind a commit that git cannot read there can be one to which a record belongs.
+  const known = new Map(states.map(({ checkpoint, record }) => [checkpoint, record]));
+  const mine = records.filter((name) => unread.size === 0 || !/^[0-9a-f]{40}\.jsonl$/.test(name) || known.has(name.slice(0, 40)));
+  problems.push(...lookAtRecords(store, mine, known));
   return { ok: problems.length === 0, checkpoints: commits.length, problems, without_event: withoutEvent, records: states };
+}
+
+/** What one piece of the store makes impossible keeps nobody from hearing of the rest. */
+function tryTo<T>(work: () => T, otherwise: T, problems: Verified['problems']): T {
+  try {
+    return work();
+  } catch (error) {
+    if (!(error instanceof CheckpointError)) throw error;
+    problems.push({ checkpoint: null, problem: error.message });
+    return otherwise;
+  }
 }
 
 const MINUTE = 60 * 1000;
@@ -92,7 +119,7 @@ function lookForLocks(store: Store): Verified['problems'] {
       const file = place === '' ? entry.name : `${place}/${entry.name}`;
       // The objects lie in 256 folders of their own, and git locks nothing there. An `init` that came too late has a folder of its own for a moment.
       if (entry.isDirectory()) return /^(?:records|init\.new\..+|objects\/[0-9a-f]{2})$/.test(file) ? [] : files(file);
-      const about = file.endsWith('.lock') ? statSync(join(store.dir, file), { throwIfNoEntry: false }) : undefined;
+      const about = file.endsWith('.lock') ? lstatSync(join(store.dir, file), { throwIfNoEntry: false }) : undefined;
       return about && Date.now() - about.mtimeMs > MINUTE ? [file] : [];
     });
   return files('').map((file) => ({ checkpoint: null, problem: `The lock file "${shownName(file)}" is older than a minute and can stop every save and every \`seen\`. If no program is using the store, delete it.` }));

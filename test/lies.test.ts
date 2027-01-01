@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
-import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { blame, fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
 import { writePulled } from '../src/cli/server.ts';
+import { TEXT_BYTES } from '../src/git/objects.ts';
 import { gitText, tryGit } from '../src/git/run.ts';
 import { LIMITS } from '../src/remote/ask.ts';
 import { readList, type Sent } from '../src/remote/wire.ts';
 import { FILES, treeBytes } from '../src/whole.ts';
-import { cli, draft, newStore, refusal, task, verified } from './help.ts';
+import { cli, draft, folder, newStore, refusal, run, task, verified } from './help.ts';
 import { madeUpKey, smallServer, type SmallServer, type Trouble } from './small-server.ts';
 import { endAt, key, longStore, makeChain, own, putOnLine, putSent, quick, remake, saveMany, storeAt } from './two-computers.ts';
 
@@ -150,6 +151,88 @@ test('verify goes on behind a checkpoint whose items are none', async () => {
     assert.equal(problems[1]!.problem, 'The items of the checkpoint before it do not keep the form, so nobody can tell what this one changed.');
     assert.match((await refusal(push(store, quick))).message, new RegExp(`^The checkpoint ${odd.id.slice(0, 10)} does not leave this computer`));
   }
+});
+
+/** Puts an object into the store that git itself would not make. */
+async function putCommit(store: Store, text: string): Promise<string> {
+  const { code, out, err } = await tryGit(store.dir, ['hash-object', '-t', 'commit', '-w', '--stdin', '--literally'], text);
+  assert.equal(code, 0, err);
+  return out.toString().trim();
+}
+const HIDDEN = 'This commit cannot be read, so nobody can tell here what came before it.';
+
+test('a commit that cannot be read is named, and the others are looked at all the same', async () => {
+  const [root, next] = makeChain(2) as [Sent, Sent];
+  const items = next.files['items.jsonl'].trimEnd().split('\n').map((line) => JSON.parse(line) as Item);
+  const bad = remake(root, { 'state.md': 'Hello.\u0007\n' });
+  const scenes: Record<string, (store: Store) => Promise<string>> = {
+    'no tree': (store) => putCommit(store, `tree none\n\n${next.commit}`),
+    'half of a parent': (store) => putCommit(store, next.commit.replace(/^parent .*$/m, 'parent 12')),
+    'not there': async () => 'e'.repeat(40),
+    'no commit': async (store) => gitText(store.dir, ['rev-parse', 'main^{tree}']),
+    'damaged on the disk': async (store) => {
+      const id = await putCommit(store, `${next.commit}More.\n`);
+      const file = join(store.dir, 'objects', id.slice(0, 2), id.slice(2));
+      chmodSync(file, 0o600);
+      writeFileSync(file, 'x');
+      return id;
+    },
+  };
+  for (const [what, make] of Object.entries(scenes)) {
+    const store = await newStore();
+    await putSent(store, [root, next]);
+    const odd = await make(store);
+    const [child, grandchild] = makeChain(2, odd, items) as [Sent, Sent];
+    // Like a branch whose end was written by hand. `update-ref` and `index-pack` would not take them.
+    for (const { files, commit } of [child, grandchild, bad]) {
+      for (const text of Object.values(files)) await gitText(store.dir, ['hash-object', '-w', '--stdin'], text);
+      const blobs = await Promise.all(FILES.map((name) => gitText(store.dir, ['hash-object', '--stdin'], files[name])));
+      await gitText(store.dir, ['mktree'], FILES.map((name, index) => `100644 blob ${blobs[index]}\t${name}\n`).join(''));
+      await putCommit(store, commit);
+    }
+    for (const [name, { id }] of Object.entries({ mail: grandchild, shop: bad })) writeFileSync(join(store.dir, 'refs/heads', name), `${id}\n`);
+    // The record of a checkpoint that stood before the one that is hidden now.
+    mkdirSync(join(store.dir, 'records'));
+    const record = join(store.dir, 'records', `${'d'.repeat(40)}.jsonl`);
+    writeFileSync(record, '');
+    utimesSync(record, 1, 1);
+    const { ok, checkpoints, problems } = await verify(store);
+    assert.deepEqual([ok, checkpoints], [false, 5], what);
+    assert.deepEqual(problems.filter(({ checkpoint }) => checkpoint), [{ checkpoint: odd, problem: HIDDEN }, { checkpoint: bad.id, problem: 'The state holds control characters.' }], what);
+    assert.ok(problems.every(({ checkpoint, problem }) => checkpoint || problem.startsWith('git fsck finds a fault: ')), what);
+  }
+});
+
+test('a history that git cannot list is a fault, also when every commit is sound', { skip: process.platform === 'win32' }, async () => {
+  const store = await newStore();
+  await save(store, draft('First', [task('a')]));
+  // A git that fails at one thing, as with a list of commits that it keeps and that is damaged.
+  const bin = folder();
+  const { out } = await run('sh', ['-c', 'command -v git']);
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" log "*) echo "fatal: no list" >&2; exit 128;; esac\nexec "${out.trim()}" "$@"\n`, { mode: 0o755 });
+  const said = await cli(['verify', '--store', store.dir], { env: { PATH: `${bin}:${process.env['PATH']}` } });
+  assert.deepEqual([said.code, said.out.split('\n')[0]], [1, 'git cannot list the history, though every commit in it can be read.']);
+  assert.match(said.out, /1 problem in 1 checkpoint\.\n$/);
+});
+
+test('a text of more than 64 MB is not read, and verify names it and goes on', async () => {
+  const store = await newStore();
+  const [root, next, last] = makeChain(3) as [Sent, Sent, Sent];
+  // It takes some hundred kilobytes in the store.
+  const large = remake(next, { 'items.jsonl': ' '.repeat(TEXT_BYTES + 1) });
+  const child = remake(last, {}, (commit) => commit.replace(next.id, large.id));
+  await putSent(store, [root, large, child]);
+  const { checkpoints, problems } = await verify(store);
+  assert.deepEqual([checkpoints, problems[0]], [3, { checkpoint: large.id, problem: 'Its items.jsonl is 65 MB long, and no more than 64 MB are read.' }]);
+  // Of the one behind it the envelope names another parent. Nothing is said of its counts, which nobody can know.
+  assert.deepEqual(problems.slice(1), [{ checkpoint: child.id, problem: 'The envelope names other parents than the commit.' }]);
+  assert.deepEqual(await refusal(show(store, large.id)), { code: 'STORE', message: `The file items.jsonl of the checkpoint ${large.id.slice(0, 10)} is 65 MB long, and no more than 64 MB are read.` });
+});
+
+test('nothing is written that is too long to be read', async () => {
+  const store = await newStore();
+  assert.deepEqual(await refusal(save(store, draft('Long', [], {}, 'x'.repeat(TEXT_BYTES)))), { code: 'FORM', message: 'The file state.md of this checkpoint is 65 MB long, and no more than 64 MB are read, so nothing was saved.' });
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 0, problems: [], without_event: 0 });
 });
 
 test('verify calls no store whole whose history is cut off, because push would refuse it', async () => {

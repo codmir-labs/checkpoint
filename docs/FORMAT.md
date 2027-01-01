@@ -71,7 +71,7 @@ Times are UTC and end in `Z`: `2026-01-31T09:30:00Z`, with or without three digi
 
 ### `state.md`, the picture now
 
-Prose, at most 600 words (see [What a word is](#what-a-word-is)): what it is about, where it stands, what comes next, what it waits for. It is written anew each time. It is empty only when the filter took everything out. It may have line feeds and tabs, and no other control characters.
+Prose, at most 600 words (see [What a word is](#what-a-word-is)): what it is about, where it stands, what comes next, what it waits for. It is written anew each time. It is empty only when the filter took everything out. It may have line feeds and tabs, and no other control characters. Neither it nor one of the two other files is read when it has more than 64 MB.
 
 #### What a word is
 

@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { devNull } from 'node:os';
 import { CheckpointError } from '../errors.ts';
@@ -46,6 +47,8 @@ const settings = [
   'core.fsyncMethod=fsync',
   'core.filesRefLockTimeout=1000',
   'core.quotePath=true',
+  // While it packs, git looks into this file for what it must not make smaller.
+  `core.attributesFile=${devNull}`,
 ].flatMap((setting) => ['-c', setting]);
 
 /** The oldest git that knows all that is used here: `init --ref-format`, and to fetch nothing that a store lacks. */
@@ -103,6 +106,7 @@ export async function gitText(dir: string, args: string[], input?: string | Buff
 
 /** The rows of `git log -z` with `%x00` between the fields. Every other letter can stand in a message, also one that seems to end it. */
 export function readRows(out: Buffer, fields: number): string[][] {
+  if (out.length > constants.MAX_STRING_LENGTH) throw new CheckpointError('STORE', 'The commits of this history are too long to be read at once. `checkpoint verify` names one that is too long by itself.');
   const all = out.toString('utf8').split('\0');
   return Array.from({ length: Math.floor(all.length / fields) }, (_, row) => all.slice(row * fields, (row + 1) * fields));
 }
