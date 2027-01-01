@@ -627,7 +627,8 @@ const rules = [
   { rule: 'An old one of a key goes.', file: 'examples/server/server.mjs', old: 'if (project === join(this.#folder, KEYS)) clearParts(project, Date.now() - 60_000);\n      else', now: 'if (project !== join(this.#folder, KEYS))', tests: ['example-server'] },
   { rule: 'The question names whose words they are.', file: 'examples/agents/ask-to-save.mjs', old: 'and "sure": "said". ', now: 'and "sure": "inferred". ', tests: ['agents'] },
   { rule: 'The hook for the start is quiet where there is no store.', file: 'docs/AGENTS.md', old: '--words 900 2>/dev/null || true"', now: '--words 900 2>/dev/null"', tests: ['agents'] },
-  { rule: 'And says nothing of it.', file: 'docs/AGENTS.md', old: 'checkpoint brief --words 1200 2>/dev/null | node', now: 'checkpoint brief --words 1200 | node', tests: ['agents'] },
+  { rule: 'Antigravity gets no empty message.', file: 'docs/AGENTS.md', old: 'JSON.stringify(brief ? ', now: 'JSON.stringify(true ? ', tests: ['agents'] },
+  { rule: 'And says nothing of it.', file: 'docs/AGENTS.md', old: "2>/dev/null | node -p 'JSON.stringify({ additionalContext", now: "| node -p 'JSON.stringify({ additionalContext", tests: ['agents'] },
   { rule: 'Who follows from an event that is not there hears it.', file: 'src/events.ts', old: "        if (at === -1) throw new CheckpointError('NOT_FOUND', 'There is no event with this id.');\n        for", now: '        for', tests: ['events'] },
 ];
 

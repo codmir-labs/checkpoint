@@ -25,25 +25,28 @@ interface Hook {
   hooks?: Hook[];
 }
 
-/** The hooks of each sample of the page, under the heading where it stands. The file of Devin has no `hooks` around them. */
+/** The hooks of each sample of the page, under the heading where it stands. The file of Devin has no `hooks` around them, and that of Antigravity a name. */
 const settings = page.split(/^## /m).flatMap((part) =>
   [...part.matchAll(/^```json\n([\s\S]*?)^```/gm)].map(([, text]) => {
     const file = JSON.parse(text!) as Record<string, unknown>;
-    return { agent: part.slice(0, part.indexOf('\n')), hooks: (file['hooks'] ?? file) as Record<string, Hook[]> };
+    return { agent: part.slice(0, part.indexOf('\n')), hooks: (file['hooks'] ?? file['checkpoint'] ?? file) as Record<string, Hook[]> };
   }),
 );
 const isStop = (event: string): boolean => /stop|AfterAgent/i.test(event);
 /** The text that a start hook hands over, as it is or in the JSON that the agent wants. */
 const given = (out: string): string => {
   if (!out.startsWith('{')) return out;
-  const { additionalContext, hookSpecificOutput } = JSON.parse(out) as { additionalContext?: string; hookSpecificOutput?: { hookEventName: string; additionalContext: string } };
+  const { additionalContext, hookSpecificOutput, injectSteps } = JSON.parse(out) as { additionalContext?: string; hookSpecificOutput?: { hookEventName: string; additionalContext: string }; injectSteps?: { systemMessage: { systemMessage: string } }[] };
   if (hookSpecificOutput) assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
-  return (additionalContext ?? hookSpecificOutput?.additionalContext)!;
+  return (additionalContext ?? hookSpecificOutput?.additionalContext ?? injectSteps?.[0]?.systemMessage.systemMessage)!;
 };
 const commandOf = (entry: Hook): string => {
   const { command, bash } = entry.hooks?.[0] ?? entry;
   return (command ?? bash)!;
 };
+
+/** Antigravity runs its hooks in the folder of their file. */
+const placeOf = (agent: string, cwd: string): string | undefined => (agent === 'Antigravity CLI' ? join(cwd, '.agents') : undefined);
 
 /** A project with a store, a place for the marks, and a call of the stop script that gives its answer. It runs in another folder than the agent. */
 async function asker(): Promise<{ marks: string; cwd: string; ask(input: object, from?: string): Promise<Answer> }> {
@@ -354,6 +357,7 @@ test('the hooks of the page are JSON, and their commands give what each agent wa
     ['GitHub Copilot CLI', 'sessionStart', 'agentStop'],
     ['Gemini CLI', 'SessionStart', 'AfterAgent'],
     ['Devin CLI', 'SessionStart', 'Stop'],
+    ['Antigravity CLI', 'SessionStart', 'Stop'],
   ]);
   const cwd = folder();
   await run('git', ['init', '--quiet'], { cwd });
@@ -363,21 +367,22 @@ test('the hooks of the page are JSON, and their commands give what each agent wa
   await run('cp', [script, join(root, 'examples/agents/memory.md'), join(cwd, '.checkpoint-hooks')]);
   const below = join(cwd, "the shop's pages");
   mkdirSync(below);
+  mkdirSync(join(cwd, '.agents'));
   const env = { PATH: `${dirname(program())}${delimiter}${process.env['PATH']}`, CLAUDE_PROJECT_DIR: cwd, DEVIN_PROJECT_DIR: cwd, TMPDIR: folder() };
   for (const from of [cwd, below]) {
     const texts: string[] = [];
     for (const { agent, hooks } of settings) {
       for (const [name, [entry]] of Object.entries(hooks)) {
-        const { code, out, err } = await run('sh', ['-c', commandOf(entry!)], { cwd: from, env, input: '{"session_id": "one"}' });
+        const { code, out, err } = await run('sh', ['-c', commandOf(entry!)], { cwd: placeOf(agent, cwd) ?? from, env, input: '{"session_id": "one"}' });
         assert.deepEqual([code, err], [0, ''], `${agent}, ${name}, in ${from}`);
         if (isStop(name)) assert.deepEqual(JSON.parse(out), {});
         else texts.push(given(out));
       }
     }
-    assert.equal(texts.length, 5);
+    assert.equal(texts.length, 6);
     for (const text of texts) assert.match(text, /^# Notes from the work so far[\s\S]*It says "stop"\./m);
     // Only Claude Code gets the lines from the hook.
-    assert.deepEqual(texts.map((text) => text.startsWith('## Memory between sessions')), [true, false, false, false, false]);
+    assert.deepEqual(texts.map((text) => text.startsWith('## Memory between sessions')), [true, false, false, false, false, false]);
   }
 });
 
@@ -408,21 +413,21 @@ test('without a store, or without the program, the hooks are quiet', { skip: pro
     const cwd = folder();
     await run('git', ['init', '--quiet'], { cwd });
     if (without === 'program') await cli(['init'], { cwd });
-    mkdirSync(join(cwd, '.checkpoint-hooks'));
+    for (const name of ['.checkpoint-hooks', '.agents']) mkdirSync(join(cwd, name));
     await run('cp', [script, join(root, 'examples/agents/memory.md'), join(cwd, '.checkpoint-hooks')]);
     const PATH = without === 'program' ? tools : `${dirname(program())}${delimiter}${tools}`;
     const outs: string[] = [];
     for (const { agent, hooks } of settings) {
       for (const [name, [entry]] of Object.entries(hooks)) {
         const env = { PATH, CLAUDE_PROJECT_DIR: cwd, DEVIN_PROJECT_DIR: cwd, TMPDIR: folder() };
-        const { code, out, err } = await run(sh, ['-c', commandOf(entry!)], { cwd, env, input: '{"session_id": "one"}' });
+        const { code, out, err } = await run(sh, ['-c', commandOf(entry!)], { cwd: placeOf(agent, cwd) ?? cwd, env, input: '{"session_id": "one"}' });
         assert.deepEqual([code, err], [0, ''], `${agent}, ${name}, without the ${without}`);
         outs.push(out);
       }
     }
     // The lines say what the agent does then, and who takes only JSON gets JSON.
     const empty = '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":""}}\n';
-    assert.deepEqual(outs, [lines, '{}\n', '', '{}\n', '{"additionalContext":""}\n', '{}\n', empty, '{}\n', empty, '{}\n']);
+    assert.deepEqual(outs, [lines, '{}\n', '', '{}\n', '{"additionalContext":""}\n', '{}\n', empty, '{}\n', empty, '{}\n', '{}\n', '{}\n']);
   }
 });
 

@@ -19,7 +19,7 @@ Find your agent here:
 | [GitHub Copilot CLI](#github-copilot-cli) | `.github/hooks/checkpoint.json` | `AGENTS.md` | yes | yes |
 | [Gemini CLI](#gemini-cli) | `.gemini/settings.json` | `AGENTS.md`, when you name it | yes | yes |
 | [Devin CLI](#devin-cli) | `.devin/hooks.v1.json` | `AGENTS.md` | yes | yes |
-| Antigravity CLI | [`.agents/hooks.json`](https://antigravity.google/docs/hooks.md) | `AGENTS.md` | no sample yet: we are not sure of the form | the script knows its words |
+| [Antigravity CLI](#antigravity-cli) | `.agents/hooks.json` | `AGENTS.md` | yes | yes |
 | Grok Build, the app that was Cursor | [`.cursor/hooks.json`](https://docs.grok.com/build/agents-window/hooks.md) | not found in its documents | no sample yet: the brief may come after the first answer has begun. The program for the terminal takes none | the script knows its words |
 | Kiro | [`.kiro/hooks/`](https://kiro.dev/docs/hooks/types/) | `AGENTS.md` | no sample yet: its CLI cuts a long text | its page names no way to go on |
 | Kimi Code | [only `~/.kimi-code/config.toml`](https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/customization/hooks.md), for all your projects together | `AGENTS.md` | no sample | the script knows its words |
@@ -31,14 +31,15 @@ Find your agent here:
 
 ## Set it up
 
-1. Make a store in the folder of your project: `checkpoint init`.
+1. Get the command `checkpoint`: [the README says how](../README.md#begin). It needs Node 22 and git 2.45 or newer. Then make a store in the folder of your project: `checkpoint init`.
 2. Copy the two files of [`examples/agents/`](../examples/agents) into a folder `.checkpoint-hooks` in your project:
    - [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like.
    - [`ask-to-save.mjs`](../examples/agents/ask-to-save.mjs) is the stop hook, the same for all agents. It needs only Node.
 
-   With Codex CLI, Qwen Code, Droid, GitHub Copilot CLI and Gemini CLI the project has to be the root of a git repository. If it is not, write the full path of `ask-to-save.mjs` into the command. Otherwise the stop hook fails, and the agent is never asked to save.
+   With Codex CLI, Qwen Code, Droid, GitHub Copilot CLI and Gemini CLI the project has to be the root of a git repository. If it is not, write the full path of `ask-to-save.mjs` into the command. Otherwise the stop hook fails, and the agent is never asked to save. GitHub Copilot CLI reads `.github/hooks` only in the root of the repository, so there the file goes into that root, and not into your project.
 3. Put the sample of your agent into its file. If you have hooks there, add these two.
 4. With every agent but Claude Code, put the lines of `memory.md` into `AGENTS.md`.
+5. Start the agent in the folder of your project. From a folder below it Claude Code does not read `.claude/settings.json`, [by its documents](https://code.claude.com/docs/en/settings).
 
 ## Where there is no store
 
@@ -57,6 +58,8 @@ The start hook is as quiet about a store that cannot be read, or where there is 
 **It waits 30 minutes before it asks.** That is no fault. An agent stops after each answer, and the script runs each time. At the first stop of a session it only starts its clock. At the first stop after 30 minutes it asks the agent to save what is new, lets it go on once, and starts the clock again. So a session with one answer, or a shorter one, is never asked.
 
 It never asks twice in a row. It goes by its own clock and does not look when the last save was, so it can ask right after one. It does not ask in the middle of one long answer, when somebody closes the window, or where there is no store. In the first two cases only the lines help.
+
+Its clock is an empty file in the folder for temporary files. Where that is full or closed to it, the hook fails with one line that says so, and does not ask.
 
 To have it ask sooner, change `MINUTES` in your copy of `ask-to-save.mjs`.
 
@@ -84,7 +87,7 @@ The hook that runs at the end of a session is no place to save: the model cannot
       "Bash(checkpoint blame *)",
       "Bash(checkpoint save *)",
       "Bash(checkpoint take-back *)",
-      "Edit(.checkpoint/draft-*.json)"
+      "Edit(/.checkpoint/draft-*.json)"
     ]
   }
 }
@@ -92,7 +95,7 @@ The hook that runs at the end of a session is no place to save: the model cannot
 
 - The start hook gives the lines of `memory.md` and the brief, and the brief also when `memory.md` is missing. The brief goes to Claude Code, and Claude Code sends it to its model. Checkpoint itself sends nothing there.
 - The hooks and the `allow` part count once you have accepted the folder in Claude Code. `claude -p` never asks for that: there the hooks run anyway, and the `allow` part is ignored. Give the same rules with `--allowedTools`.
-- What the rules allow: [by the documents](https://code.claude.com/docs/en/permissions#compound-commands) each part of a joined command needs a rule of its own, so `checkpoint save x && rm y` is not covered. For `$(...)` inside a command we did not find it said, and we tried none of this. `save` may read any file as a draft or a record, and with `--delete-draft` it deletes the one draft that it has saved. The `Edit` rule covers only files with such a name in `.checkpoint`.
+- What the rules allow: [by the documents](https://code.claude.com/docs/en/permissions#compound-commands) each part of a joined command needs a rule of its own, so `checkpoint save x && rm y` is not covered. For `$(...)` inside a command we did not find it said, and we tried none of this. `save` may read any file as a draft or a record, and with `--delete-draft` it deletes the one draft that it has saved. The `Edit` rule covers only files with such a name in `.checkpoint` in the folder where you started. Its first `/` stands for that folder: without it the rule goes by the folder in which Claude is at the moment.
 - By its documents the start hook also runs after `/clear` and after the chat was shortened, so the lines and the brief come back.
 - **Why 900 words:** Claude Code takes at most 10,000 characters from a hook. When the text is longer, the model gets only the first 2,000 and the name of a file with the rest. The lines and the brief of the made-up day have about 6,200 together, and nothing is left out. With a made-up memory of 21 days and 617 items they have about 7,400, and about 9,900 when the picture is as long as it may be, in long words. Longer words or addresses can go above the limit. Take fewer words when that happens.
 - **With `CLAUDE.md` in place of the hook:** put the lines there and take `checkpoint brief --words 1200 2>/dev/null || true` alone as the start hook. Claude Code reads `AGENTS.md` by itself only from version 2.1.277 on, and only where no `CLAUDE.md` or `CLAUDE.local.md` is in the folder or in one above it. Where there is one, put the line `@AGENTS.md` into a `CLAUDE.md`. And it reads none of them in a folder that nobody has accepted, and says nothing about it: start `claude` there once and accept it.
@@ -115,8 +118,8 @@ The three take the same text, each in its own file: `.codex/hooks.json`, `.qwen/
 ```
 
 - **Codex CLI.** Written from its documentation on January 1, 2027, not tried. Trust the project, then look at both hooks with `/hooks` and allow them. [Until then none runs](https://learn.chatgpt.com/docs/hooks.md), and after each change you have to allow it again. Codex shows the model about 2,500 tokens of a hook, and its source counts four bytes as one token. Of a longer text it shows the beginning and the end, and the name of a file with all of it. The brief of a made-up memory of 21 days had 7,476 bytes. In Chinese or Cyrillic the limit comes much sooner.
-- **Qwen Code.** Written from its documentation on January 1, 2027, not tried. At the next start it lists [the hooks of a project](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md) and asks you to approve them, and after each change again.
-- **Droid.** Written from its documentation on January 1, 2027, not tried. `.factory` stands in the root of your git. It runs [no hook](https://docs.factory.com/harness/hooks.md) before you have trusted the folder.
+- **Qwen Code.** Written from its documentation on January 1, 2027, not tried. At the next start it lists [the hooks of a project](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md) and asks you to approve them, and after each change again. With `qwen -p` it does not ask, and runs them unless you have refused them.
+- **Droid.** Written from its documentation on January 1, 2027, not tried. `.factory` stands in the root of your git, or in a folder between that and the one where you start. It runs [no hook](https://docs.factory.com/harness/hooks.md) before you have trusted the folder, but `droid exec` does not ask for that and runs them anyway. If you have a `.factory/hooks.json`, put both hooks there, with no `hooks` around them: what it has for an event replaces what `settings.json` has for it.
 
 ## GitHub Copilot CLI
 
@@ -141,6 +144,7 @@ Written from its documentation on January 1, 2027, not tried.
 - [Copilot takes only JSON from a start hook](https://docs.github.com/en/copilot/reference/hooks-reference), so the second half of the command wraps the brief.
 - **Copilot also reads `.claude/settings.json`, but that file is not enough.** Its start hook prints text and no JSON, so Copilot gets no brief from it. Both hooks there need `CLAUDE_PROJECT_DIR`, which the documents of Copilot do not name. With both files you are still asked only once, because they go by the same clock.
 - **Copilot's agent in the cloud runs this file too**, from the clone of your repository. There is no store there, so both hooks do nothing. Put `.checkpoint-hooks` into your git as well: without it the stop hook fails there.
+- With its [sandbox](https://github.com/github/docs/blob/main/content/copilot/concepts/security-governance-and-network-settings/understanding-local-sandboxing.md) on and started below the root of a repository, it writes only in that folder and in `.git`, by its documents: then `save` does not reach a store above it.
 
 ## Gemini CLI
 
@@ -162,7 +166,7 @@ Written from its documentation on January 1, 2027, not tried.
 
 Written from its documentation on January 1, 2027, not tried. Three things go wrong easily:
 
-- **Is it Gemini CLI that you have?** Since June 18, 2026 the free plan and the Google AI plans are on [Antigravity CLI](https://github.com/google-gemini/gemini-cli#readme), which does not read this file.
+- **Is it Gemini CLI that you have?** Since June 18, 2026 the free plan and the Google AI plans are on [Antigravity CLI](https://github.com/google-gemini/gemini-cli#readme), which does not read this file: [its own sample](#antigravity-cli).
 - **Its [times are milliseconds](https://github.com/google-gemini/gemini-cli/blob/main/docs/hooks/reference.md).** A `30` from another sample would end the hook after 0.03 seconds.
 - **It reads `AGENTS.md` only when `context.fileName` names it.** Without that line it looks for `GEMINI.md` alone.
 
@@ -181,7 +185,26 @@ Written from its documentation on January 1, 2027, not tried. Three things go wr
 }
 ```
 
-Written from its documentation on January 1, 2027, not tried. [Its documents](https://docs.devin.ai/cli/extensibility/hooks/overview.md) name no folder in what a hook gets, so each command goes there first. Devin also runs the hooks of `.claude/settings.json`, unless you switch that off. With both files the brief may come twice.
+Written from its documentation on January 1, 2027, not tried. [Its documents](https://docs.devin.ai/cli/extensibility/hooks/overview.md) name no folder in what a hook gets, so each command goes to `DEVIN_PROJECT_DIR` first. They call that the root of the project, and do not say which folder it is when your project lies below the root of a git repository. If it is the root of the repository, the brief is empty and the stop hook fails: write the full path of your project in its place. Devin also runs the hooks of `.claude/settings.json`, unless you switch that off. With both files the brief may come twice.
+
+## Antigravity CLI
+
+`.agents/hooks.json`:
+
+```json
+{
+  "checkpoint": {
+    "SessionStart": [
+      { "type": "command", "command": "checkpoint brief --words 1200 2>/dev/null | node -p 'const brief = require(\"fs\").readFileSync(0, \"utf8\"); JSON.stringify(brief ? { injectSteps: [{ systemMessage: { systemMessage: brief } }] } : {})'", "timeout": 30 }
+    ],
+    "Stop": [
+      { "type": "command", "command": "node ../.checkpoint-hooks/ask-to-save.mjs", "timeout": 10 }
+    ]
+  }
+}
+```
+
+Written from its documentation on January 1, 2027, not tried. `checkpoint` at the top is only a name for the two hooks. A path in a command [counts from the folder of this file](https://antigravity.google/docs/hooks.md), so `..` is your project. A hook that fails is logged, and the agent goes on without it.
 
 ## What we saw
 

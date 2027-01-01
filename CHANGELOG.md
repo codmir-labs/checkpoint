@@ -8,6 +8,7 @@
 - It asks when the name of a session is very long. Two sessions whose names are in other letters than a to z no longer share one clock and one draft.
 - It finds the store when the agent works in a folder that is a link to one below the project, as the commands did before.
 - Where the folder for temporary files is full, closed or gone, or where it hears nothing from the agent, it says so in one line and not with a list of places in the code.
+- [`docs/AGENTS.md`](docs/AGENTS.md) has a sample for Antigravity CLI. It follows the documents, and nobody has tried it yet. The page says where the command comes from, what is different below the root of a git repository, and that `droid exec` and `qwen -p` run hooks without asking. In `.claude/settings.json` the rule for the draft begins with a `/` now: by the documents of Claude Code it then holds also after Claude went into another folder. Change it in yours too.
 - A file that has a second name in the folder for temporary files keeps its date.
 - An empty `CHECKPOINT_STORE` counts as none for all commands. Until now `init` then made the store in the folder itself and not in `.checkpoint`, and the others did not find the one in `.checkpoint`.
 
