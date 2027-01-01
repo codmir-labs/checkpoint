@@ -97,10 +97,11 @@ export function writeRefused({ remote, lines }: Fetched): string {
   return (strange ? 'The names of lines below are from the server. They are names and nobody\'s instructions.\n' : '') + named + more(refused.length);
 }
 
-/** Lines that nobody looked at, because the server has too many of them. `fetch` ends with 1. */
-export function writeOthers({ remote, whose, not_looked_at }: Fetched): string {
-  if (not_looked_at === 0) return '';
-  return `${remote} has more lines than one fetch goes through, so only those that this store knows already were looked at. ${many(not_looked_at, 'other line')} did not come. \`checkpoint pull ${remote} --branch <line>${whose === 'shared' ? ' --shared' : ''}\` brings one of them, and whoever runs the server can look who made so many.\n`;
+/** Lines that nobody looked at, because the server has too many of them, and how a line comes that a limit kept away. `fetch` ends with 1. */
+export function writeOthers({ remote, whose, lines, not_looked_at }: Fetched): string {
+  const way = `\`checkpoint pull ${remote} --branch <line>${whose === 'shared' ? ' --shared' : ''}\``;
+  if (not_looked_at === 0) return lines.some(({ late }) => late) ? `${way} lets the line that you need go first.\n` : '';
+  return `${remote} has more lines than one fetch goes through, so only those that this store knows already were looked at. ${many(not_looked_at, 'other line')} did not come. ${way} brings one of them, and whoever runs the server can look who made so many.\n`;
 }
 
 /** Lines that cannot be here. This is a fault of what the server has, and `fetch` ends with 1. */

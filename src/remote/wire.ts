@@ -46,6 +46,8 @@ export interface Refusal {
   end: string | null;
   ids: string[];
   most: number | null;
+  /** Only with `place-full`: it is the share of this person that is used up, and not the place. */
+  yours?: true;
 }
 
 type Part = Record<string, unknown>;
@@ -97,12 +99,13 @@ export function readPushAnswer(value: unknown): PushAnswer | null {
 /** A refusal is told by its status and code. The sentence of the server is not printed: it could hold anything. */
 export function readRefusal(status: number, value: unknown): Refusal {
   const part = isPart(value) ? value : {};
-  const { code, end, ids, most } = part;
+  const { code, end, ids, most, yours } = part;
   return {
     status,
     code: typeof code === 'string' && /^[a-z-]{1,40}$/.test(code) ? code : null,
     end: isId(end) ? end : null,
     ids: areIds(ids) ? ids : [],
     most: Number.isSafeInteger(most) && (most as number) > 0 ? (most as number) : null,
+    ...(yours === true ? { yours } : {}),
   };
 }

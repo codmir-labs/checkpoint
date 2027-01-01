@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fetchFrom, pull, readEvents, verify, type Fetched, type FetchOptions, type Limits, type Sent, type Store } from '../src/index.ts';
+import { writeOthers } from '../src/cli/server.ts';
 import { readItems } from '../src/form/read.ts';
 import { cli, refusal } from './help.ts';
 import { smallServer, type SmallServer } from './small-server.ts';
@@ -181,6 +182,23 @@ test('answers that nobody can use take the room of no line that came before or t
   const pulled = await pull(store, { ...at(limits), branch: 'work' });
   assert.deepEqual([pulled.result, pulled.new_here], ['moved', 8]);
   await sound(store);
+});
+
+test('fetch says how a line comes that a limit kept away', async () => {
+  const server = await smallServer(key);
+  server.rowsMost = 2;
+  putOnLine(server, 'main', chainOf('main', 10));
+  for (const limits of [{ fetchBytes: 1 }, { rows: 2 }]) {
+    const fetched = await fetchFrom(await storeAt(server), at(limits));
+    assert.deepEqual(states(fetched), { main: 'refused' });
+    assert.equal(writeOthers(fetched), '`checkpoint pull home --branch <line>` lets the line that you need go first.\n');
+    assert.match(writeOthers({ ...fetched, whose: 'shared' }), /^`checkpoint pull home --branch <line> --shared` lets/);
+  }
+  // A fault goes away by no other order, and when all came there is nothing to say.
+  const all = await fetchFrom(await storeAt(server), quick);
+  server.trouble = ({ path }) => (path.includes('/files') ? { do: 'answer', status: 503, body: { code: 'unreadable' } } : null);
+  const wrong = await fetchFrom(await storeAt(server), quick);
+  assert.deepEqual([states(all), writeOthers(all), states(wrong), writeOthers(wrong)], [{ main: 'new' }, '', { main: 'refused' }, '']);
 });
 
 test('with too many lines those come that this store knows, and the one that somebody waits for', async () => {

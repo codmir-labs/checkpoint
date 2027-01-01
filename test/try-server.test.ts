@@ -192,7 +192,7 @@ test('the paper names what no case finds', async () => {
     ['a refusal to a program that is still sending', 'if (early && size > 4 * this.most.bytes) break;', 'if (early) break;'],
     ['With `--second-key-file` it also tries whether your own place is closed to the key of another person', '`own-${person}`', "'own-all'"],
     ['a fault of the server itself', "return refuse(503, 'away', 'The server cannot store or read at the moment.');", 'return answer(500, {});'],
-    ['a place that is full', 'if (!place.hasRoom(this.room, line, fresh))', 'if (false)'],
+    ['a place that is full', 'if (!place.hasRoom(this.room, { line, end: to, at, fresh }))', 'if (false)'],
   ];
   const paper = read('docs/SERVER.md');
   for (const [says] of faults) assert.ok(paper.includes(says), says);
@@ -369,7 +369,7 @@ test('it waits when the server says that it was too often, and goes on', async (
 });
 
 test('an own checkpoint that everybody can read is named', async () => {
-  const { address, secret } = await start(without(['place.store({ line, end: to, at: now(), by: person, checkpoints: fresh });', "for (const one of new Set([place, this.place(project, 'shared', person)])) one.store({ line, end: to, at: now(), checkpoints: fresh });"]));
+  const { address, secret } = await start(without(['place.store({ line, end: to, at, by: person, checkpoints: fresh });', "for (const one of new Set([place, this.place(project, 'shared', person)])) one.store({ line, end: to, at, checkpoints: fresh });"]));
   const { out } = await tryAt(address, secret);
   assert.match(out, /^good-without-whose\n.*\n.*\n  It was for the own place, and everybody can read it\.\n$/m);
 });

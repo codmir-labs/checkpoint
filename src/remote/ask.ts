@@ -259,13 +259,15 @@ export function readAfter(headers: Headers): number | null {
 const named = (ids: string[]): string => (ids.length === 0 ? 'a checkpoint' : `the checkpoint ${ids[0]!.slice(0, 10)}${ids.length > 1 ? ` and ${ids.length - 1} more` : ''}`);
 
 /** What a person can do about a refusal, by its code. */
-export function sayRefusal({ status, code, ids }: Refusal, { name, key_file }: Remote, whose: Whose): CheckpointError {
+export function sayRefusal({ status, code, ids, yours }: Refusal, { name, key_file }: Remote, whose: Whose): CheckpointError {
   const server = `The server "${name}"`;
   const again = 'Try again later: it goes on where it was.';
   const sentences: Record<string, string> = {
     'too-large': `${server} does not take a request of this size, so nothing of it was stored. Ask whoever runs it for its limit.`,
     'too-many': `${server} does not take so many checkpoints at once, so nothing of this request was stored. Ask whoever runs it for its limit.`,
-    'place-full': `${server} has no room left for this project, so nothing of this request was stored. Make room there, then push again.`,
+    'place-full': yours
+      ? `${server} lets one person bring only so much into the shared place, and your share is used up, so nothing of this request was stored: ask whoever runs the server for more room, or push without --shared into your own place.`
+      : `${server} has no room left for this project, so nothing of this request was stored. Make room there, then push again.`,
     'too-many-lines': `${server} lets one person make only so many lines in the shared place, and you have made that many. Nothing of this request was stored. Push to a line that is there already, or ask whoever runs the server.`,
     'parent-missing': `${server} lacks a checkpoint that comes before those of this request, so nothing of it was stored. Its list says otherwise: tell whoever runs it.`,
     removed: `The text of ${named(ids)} was taken out at the server "${name}", and it does not take it again. Nothing of this request was stored.`,

@@ -79,8 +79,9 @@ class Place {
   all = new Map();
   #folder;
   #count = 0;
-  #bytes = 0;
-  #parents = 0;
+  #whole = amountOf([]);
+  /** What each person brought here, by their name. */
+  #shares = new Map();
 
   constructor(folder) {
     this.#folder = folder;
@@ -93,11 +94,10 @@ class Place {
   }
 
   #take({ line, end, at, by = null, checkpoints }) {
-    for (const one of checkpoints) {
-      this.all.set(one.id, { removed: null, stored: at, ...one });
-      this.#bytes += sizeOf(one);
-      this.#parents += one.parents.length;
-    }
+    for (const one of checkpoints) this.all.set(one.id, { removed: null, stored: at, ...one });
+    const added = amountOf(checkpoints);
+    this.#whole = plus(this.#whole, added);
+    if (by !== null) this.#shares.set(by, plus(this.#shareOf(by), added));
     // A line stays with the person who made it, whoever moves it.
     this.lines.set(line, { end, moved: at, by: this.lines.has(line) ? this.lines.get(line).by : by });
   }
@@ -115,16 +115,35 @@ class Place {
     return [...this.lines.values()].filter(({ by }) => by === person).length;
   }
 
-  hasRoom(room, line, fresh) {
-    return (
-      this.lines.size + (this.lines.has(line) ? 0 : 1) <= room.lines &&
-      this.all.size + fresh.length <= room.checkpoints &&
-      this.#parents + fresh.reduce((sum, { parents }) => sum + parents.length, 0) <= room.parents &&
-      this.#bytes + fresh.reduce((sum, one) => sum + sizeOf(one), 0) <= room.bytes
-    );
+  /** As each answer of the list has them. */
+  list() {
+    return [...this.lines].map(([name, { end, moved }]) => ({ name, end, moved }));
+  }
+
+  hasRoom(room, { line, end, at, fresh }) {
+    if (!fits(this.#whole, amountOf(fresh), room)) return false;
+    // A line that only moves makes the list no longer.
+    return this.lines.has(line) || (this.lines.size < room.lines && lengthOf([...this.list(), { name: line, end, moved: at }]) <= room.list);
+  }
+
+  #shareOf(person) {
+    return this.#shares.get(person) ?? amountOf([]);
+  }
+  /** Checkpoints of a push from before this was written down belong to nobody, like its lines. */
+  hasShare(person, each, fresh) {
+    return fits(this.#shareOf(person), amountOf(fresh), each);
   }
 }
-const sizeOf = ({ commit = '', files = {} }) => Object.values(files).reduce((sum, text) => sum + text.length, commit.length);
+/** What a place is measured by. The text that was taken out takes no room any more, and its checkpoint still counts. */
+const amountOf = (checkpoints) => ({
+  checkpoints: checkpoints.length,
+  parents: checkpoints.reduce((sum, { parents }) => sum + parents.length, 0),
+  bytes: checkpoints.reduce((sum, { commit = '', files = {} }) => sum + Object.values(files).reduce((all, text) => all + text.length, commit.length), 0),
+});
+const plus = (one, other) => Object.fromEntries(Object.keys(one).map((what) => [what, one[what] + other[what]]));
+/** Where nothing is added there is room, also when more is there already than today's limit. */
+const fits = (here, added, most) => Object.keys(added).every((what) => added[what] === 0 || here[what] + added[what] <= most[what]);
+const lengthOf = (value) => Buffer.byteLength(JSON.stringify(value));
 
 const answer = (status, body) => ({ status, body });
 const nothing = () => answer(404, { message: 'There is nothing here.' });
@@ -135,10 +154,15 @@ export class CheckpointServer {
   most = { count: PUSH_MOST, bytes: PUSH_BYTES };
   /** So many rows are in one answer of a list, at most. */
   rows = 200;
-  /** More than the first three `checkpoint` does not read, so nobody may get a place there. The last one is for the memory here. */
-  room = { lines: 10_000, checkpoints: 200_000, parents: 1_000_000, bytes: 200 * 1024 * 1024 };
+  /**
+   * More than the first three `checkpoint` does not read, so nobody may get a place there. `bytes` is for the memory here.
+   * `list` is for all lines together as JSON: each answer has them beside at least one row, and `checkpoint` reads 5 MB.
+   */
+  room = { lines: 10_000, checkpoints: 200_000, parents: 1_000_000, bytes: 200 * 1024 * 1024, list: 2.5 * 1024 * 1024 };
   /** So many lines one person may make in the shared place. Ten such people fill it, and nobody can do it alone. */
   linesEach = 1000;
+  /** And so much one person may bring there. By the first two ten such people fill it, by the bytes four. */
+  each = { checkpoints: 20_000, parents: 100_000, bytes: 50 * 1024 * 1024 };
   /** The program's own look at a checkpoint: its ids, its form and its filter. */
   look = makeLook();
   #folder;
@@ -208,11 +232,11 @@ export class CheckpointServer {
     const all = [...place.all.values()];
     if (older !== null && !(/^\d{1,9}$/.test(older) && Number(older) <= all.length)) return nothing();
     let at = older === null ? all.length : Number(older);
-    const lines = [...place.lines].map(([name, { end, moved }]) => ({ name, end, moved }));
+    const lines = place.list();
     const rows = [];
-    for (let bytes = Buffer.byteLength(JSON.stringify(lines)); at > 0 && rows.length < this.rows; at--) {
+    for (let bytes = lengthOf(lines); at > 0 && rows.length < this.rows; at--) {
       const row = rowOf(all[at - 1]);
-      bytes += Buffer.byteLength(JSON.stringify(row));
+      bytes += lengthOf(row);
       if (rows.length > 0 && bytes > LIST_BYTES) break;
       rows.push(row);
     }
@@ -258,8 +282,13 @@ export class CheckpointServer {
     if (whose === 'shared' && !place.lines.has(line) && place.linesOf(person) >= this.linesEach) {
       return refuse(413, 'too-many-lines', `You have made ${this.linesEach} lines here, and one person may make no more.`, { most: this.linesEach });
     }
-    if (!place.hasRoom(this.room, line, fresh)) return refuse(413, 'place-full', 'There is no room left in this place.');
-    place.store({ line, end: to, at: now(), by: person, checkpoints: fresh });
+    if (whose === 'shared' && !place.hasShare(person, this.each, fresh)) {
+      return refuse(413, 'place-full', 'Your share of this place is used up, and the others have theirs.', { yours: true });
+    }
+    const at = now();
+    if (!place.hasRoom(this.room, { line, end: to, at, fresh })) return refuse(413, 'place-full', 'There is no room left in this place.');
+    // Nothing waits between the look and this, so two pushes cannot both get the last room.
+    place.store({ line, end: to, at, by: person, checkpoints: fresh });
     return answer(200, { stored: true, already: false, end: to, noText });
   }
 

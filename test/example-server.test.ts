@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
-import { connect, type AddressInfo } from 'node:net';
+import { connect, type AddressInfo, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { addRemote, fetchFrom, pull, push, save, startBranch, verify, type Item, type Sent } from '../src/index.ts';
+import { LIMITS } from '../src/remote/ask.ts';
 import { before, cli, draft, folder, newStore, notOurs, run, SLOWER, task } from './help.ts';
 import { madeUpKey, type Place } from './small-server.ts';
 import { makeChain, quick, remake, saveMany } from './two-computers.ts';
@@ -16,8 +17,9 @@ const file = new URL('../../examples/server/server.mjs', import.meta.url);
 interface Real {
   most: { count: number; bytes: number };
   rows: number;
-  room: { lines: number; checkpoints: number; parents: number; bytes: number };
+  room: { lines: number; checkpoints: number; parents: number; bytes: number; list: number };
   linesEach: number;
+  each: { checkpoints: number; parents: number; bytes: number };
   addKey(key: string, project: string, person: string, write?: boolean): void;
   place(project: string, whose: string, person: string): Place;
   takeOut(project: string, id: string): number;
@@ -218,6 +220,181 @@ test('one person makes only so many lines in the shared place, and the others go
   assert.equal(said(later.put(one, { line: 'sixth' })), '413 too-many-lines');
   assert.deepEqual(Object.keys(later.get('?whose=shared').body.lines[0]), ['name', 'end', 'moved']);
   assert.equal(new CheckpointServer(folder()).linesEach, 1000);
+});
+
+const aside = (n: number): Sent => remake(chain[0]!, { 'state.md': `Aside ${n}.\n` });
+/** What the server counts of a checkpoint. */
+const lengthOf = ({ commit, files }: Sent): number => Object.values(files).reduce((sum, text) => sum + text.length, commit.length);
+
+test('one person brings only so much into the shared place, and the others go on', () => {
+  const [a, b, c, d] = chain as [Sent, Sent, Sent, Sent];
+  for (const [what, most] of [['checkpoints', 2], ['parents', 1], ['bytes', lengthOf(a) + lengthOf(b)]] as const) {
+    const { at, real, get, put } = scene();
+    real.each[what] = most;
+    // Exactly the share goes in.
+    assert.equal(said(put([a, b])), '200', what);
+    const refused = put([c], { from: b.id });
+    assert.deepEqual(refused, { status: 413, body: { code: 'place-full', message: 'Your share of this place is used up, and the others have theirs.', yours: true } }, what);
+    assert.deepEqual(readdirSync(join(at, 'tea-shop/shared')), ['00000001.json'], what);
+    // Everybody reads on, and a line is made or moves to what is there, also by whoever has nothing left.
+    for (const key of [ingrid, osman, reader]) assert.deepEqual([get('?whose=shared', key).body.total, get(`/${b.id}/files?whose=shared`, key).status], [2, 200], what);
+    assert.equal(said(put([], { line: 'mail', to: a.id })), '200', what);
+    assert.equal(said(put([b], { line: 'mail', from: a.id })), '200', what);
+    // The line of one goes on with what another one brings, and that counts for the other one.
+    assert.equal(said(put([c], { from: b.id }, osman)), '200', what);
+    assert.equal(said(put([c], { line: 'mail', from: b.id })), '200', what);
+    assert.equal(said(put([d], { from: c.id })), '413 place-full', what);
+    // In their own place nobody else is kept from anything.
+    assert.equal(said(put(chain, { whose: 'own' })), '200', what);
+    // It is still known after a new start, and not by what is in the list.
+    const later = scene(at);
+    later.real.each[what] = most;
+    assert.equal(later.put([d], { from: c.id }).body.yours, true, what);
+    assert.equal(JSON.stringify(later.get('?whose=shared').body).includes('ingrid'), false);
+    // Whoever has more than the share of today, for example after a smaller number, still moves a line.
+    later.real.each[what] = 1;
+    assert.equal(said(later.put([], { line: 'third', to: a.id })), '200', what);
+    assert.equal(said(later.put([a, b], { line: 'third', from: a.id })), '200', what);
+  }
+});
+
+test('what came before the server wrote down who brought it counts for nobody', () => {
+  const { at, put } = scene();
+  put(chain.slice(0, 2));
+  const stored = join(at, 'tea-shop/shared/00000001.json');
+  const { by, ...old } = JSON.parse(readFileSync(stored, 'utf8'));
+  assert.equal(by, 'ingrid');
+  writeFileSync(stored, JSON.stringify(old));
+  const later = scene(at);
+  later.real.each.checkpoints = 1;
+  assert.equal(said(later.put([chain[2]!], { from: chain[1]!.id })), '200');
+  assert.equal(said(later.put([chain[3]!], { from: chain[2]!.id })), '413 place-full');
+});
+
+test('a checkpoint counts for whoever brought it, also on the line of somebody else', () => {
+  const { real, put } = scene();
+  real.each.checkpoints = 1;
+  assert.equal(said(put([chain[0]!])), '200');
+  assert.equal(said(put([chain[1]!], { from: chain[0]!.id }, osman)), '200');
+  assert.equal(said(put([aside(3)], { line: 'third' }, osman)), '413 place-full');
+});
+
+test('a text that was taken out takes no room of a share', () => {
+  const { real, put } = scene();
+  real.each.bytes = lengthOf(aside(1));
+  assert.equal(said(put([aside(1)], { line: 'side' }, osman)), '200');
+  assert.equal(said(put([aside(2)], { line: 'other' }, osman)), '413 place-full');
+  real.takeOut('tea-shop', aside(1).id);
+  assert.equal(said(put([aside(2)], { line: 'other' }, osman)), '200');
+});
+
+test('the shares are so large that it takes some people to fill the place', () => {
+  const { room, each, linesEach } = new CheckpointServer(folder());
+  assert.deepEqual([each, linesEach], [{ checkpoints: 20_000, parents: 100_000, bytes: 50 * 1024 ** 2 }, 1000]);
+  assert.deepEqual([room.lines / linesEach, room.checkpoints / each.checkpoints, room.parents / each.parents, room.bytes / each.bytes], [10, 10, 10, 4]);
+});
+
+test('the list of the lines stays so short that an answer with it can be read', () => {
+  const { at, real, get, put } = scene();
+  const long = (n: number): string => `${'x'.repeat(95)}${String(n).padStart(5, '0')}`;
+  const one = [chain[0]!];
+  put(one, { line: long(0) });
+  const size = (): number => Buffer.byteLength(JSON.stringify(get('?whose=shared').body.lines));
+  const [first, place] = [size(), real.place('tea-shop', 'shared', '')];
+  // The brackets around the list and the comma between two lines count too.
+  real.room.list = 2 * first - 1;
+  assert.equal(said(put(one, { line: long(1) })), '200');
+  assert.equal(size(), real.room.list);
+  const files = readdirSync(join(at, 'tea-shop/shared'));
+  // A new line is refused to everybody, however short its name is, and before a file is written.
+  for (const key of [ingrid, osman]) assert.deepEqual(put([chain[1]!], { line: 'a', to: chain[1]!.id }, key), { status: 413, body: { code: 'place-full', message: 'There is no room left in this place.' } });
+  assert.deepEqual(readdirSync(join(at, 'tea-shop/shared')), files);
+  // Those that are there go on, also when there are more of them than today's limits.
+  Object.assign(real.room, { list: 10, lines: 1 });
+  assert.equal(said(put([chain[1]!], { line: long(0), from: chain[0]!.id })), '200');
+  assert.equal(get('?whose=shared', reader).body.total, 2);
+  assert.equal(place.lines.size, 2);
+});
+
+test('as many lines as a place may have fit into its list with the longest names, and the longest row beside them', () => {
+  const { room, most } = new CheckpointServer(folder());
+  const line = { name: 'x'.repeat(100), end: 'a'.repeat(40), moved: '2026-01-05T09:00:00.000Z' };
+  assert.ok(room.lines * (JSON.stringify(line).length + 1) + 1 < 0.8 * room.list);
+  // A row is long by its parents. Each one stands in the commit and in the envelope of a push, so a body has room for no more than this.
+  const id = 'a'.repeat(40);
+  const parents = most.bytes / (JSON.stringify(`parent ${id}\n`).length - 2 + JSON.stringify(`    "${id}",\n`).length - 2);
+  assert.ok(room.list + parents * JSON.stringify([id]).length + 100_000 < LIMITS.answerBytes);
+});
+
+test('of two pushes at the same moment only one gets the last room', async () => {
+  const limits: [string, (real: Real) => void][] = [
+    ['lines of one person', (real) => (real.linesEach = 1)],
+    ['checkpoints of one person', (real) => (real.each.checkpoints = 1)],
+    ['bytes of one person', (real) => (real.each.bytes = lengthOf(aside(0)) + 10)],
+    ['lines', (real) => (real.room.lines = 1)],
+    ['checkpoints', (real) => (real.room.checkpoints = 1)],
+    ['list', (real) => (real.room.list = 150)],
+  ];
+  for (const [what, set] of limits) {
+    const { at, real, get } = scene();
+    set(real);
+    // Both have passed the look at the key, and of both bodies only the last letter is missing. Then both come to their end.
+    let waiting = 0;
+    let both = (): void => {};
+    const ready = new Promise<void>((resolve) => (both = resolve));
+    const answer = real.answer.bind(real);
+    real.answer = (asked) => {
+      const given = answer(asked);
+      if (asked.method === 'POST' && given === null && ++waiting === 2) both();
+      return given;
+    };
+    const { server } = await real.listen();
+    after(() => server.close());
+    const { port } = server.address() as AddressInfo;
+    const bodies = [0, 1].map((n) => JSON.stringify({ whose: 'shared', line: `line-${n}`, from: null, to: aside(n).id, checkpoints: [aside(n)] }));
+    const sockets = await Promise.all(
+      bodies.map((body) => new Promise<Socket>((resolve, reject) => {
+        const socket = connect(port, '127.0.0.1', () => resolve(socket));
+        socket.on('error', reject);
+        socket.write(`POST ${BASE} HTTP/1.1\r\nhost: a\r\nconnection: close\r\nauthorization: Bearer ${ingrid}\r\ncontent-length: ${Buffer.byteLength(body)}\r\n\r\n${body.slice(0, -1)}`);
+      })),
+    );
+    const answers = sockets.map((socket) => new Promise<string>((resolve) => {
+      let text = '';
+      socket.on('data', (part) => (text += part)).on('close', () => resolve(text.slice(9, 12)));
+    }));
+    await ready;
+    assert.equal(get('?whose=shared').body.total, 0, what);
+    for (const socket of sockets) socket.write('}');
+    assert.deepEqual((await Promise.all(answers)).sort(), ['200', '413'], what);
+    const { total, lines } = get('?whose=shared').body;
+    assert.deepEqual([total, lines.length, readdirSync(join(at, 'tea-shop/shared'))], [1, 1, ['00000001.json']], what);
+  }
+});
+
+test('whoever has used up a share hears what to do, and everybody fetches on', async () => {
+  const { real, at } = scene();
+  const { server, addressOf } = await real.listen();
+  after(() => server.close());
+  const [here, there] = [await newStore(), await newStore()];
+  for (const [store, key] of [[here, ingrid], [there, osman]] as const) {
+    const file = join(at, `key-of-${key === ingrid ? 'ingrid' : 'osman'}`);
+    writeFileSync(file, `${key}\n`, { mode: 0o600 });
+    addRemote(store, 'home', addressOf('tea-shop'), file);
+  }
+  await saveMany(here, 2);
+  await push(here, { ...quick, shared: true });
+  real.each.checkpoints = 2;
+  await saveMany(here, 1);
+  const refused = await cli(['push', '--shared', '--store', here.dir]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /The server "home" lets one person bring only so much into the shared place, and your share is used up, so nothing of this request was stored: ask whoever runs the server for more room, or push without --shared into your own place\.\n$/);
+  // The way out that it names, and the others.
+  assert.equal((await push(here, quick)).checkpoints, 3);
+  assert.equal((await pull(there, { ...quick, shared: true })).new_here, 2);
+  assert.deepEqual((await fetchFrom(here, { ...quick, shared: true })).lines.map(({ line, state }) => [line, state]), [['main', 'same']]);
+  await save(there, draft('Another one goes on', [task('mail')]), { changes: true });
+  assert.equal((await push(there, { ...quick, shared: true })).checkpoints, 1);
 });
 
 test('a list comes in pieces that stay the same while others push, and none is too long', () => {

@@ -117,7 +117,7 @@ Later it looks like this:
 
 **Give each checkpoint a number when you store it**, one after the other in the order of the push. List by it backwards, and take it for `older`. Do not sort by a time: a whole push has the same `stored`, the other times can be anything, and a line with a parent above its child stays away.
 
-**The program reads only a part of it:** `whose`, `older`, the `name` and `end` of each line, and the `id`, `parents` and `removed` of each row. All else is for a page, and nothing that stands there keeps a line away. The whole answer stays under 5 MB, so a server gives fewer rows when they are long. The lines count too: 10,000 of them take up to 2 MB of each answer.
+**The program reads only a part of it:** `whose`, `older`, the `name` and `end` of each line, and the `id`, `parents` and `removed` of each row. All else is for a page, and nothing that stands there keeps a line away. The whole answer stays under 5 MB, so a server gives fewer rows when they are long. The lines count too: 10,000 of them take up to 2 MB of each answer, and one row with very many parents nearly as much.
 
 The rows below a cursor stay the same when a new checkpoint comes in meanwhile, and that one is not in the answers that follow.
 
@@ -177,7 +177,7 @@ Many libraries answer `Expect: 100-continue` by themselves, that of Node too. Th
 6. Is every parent of every checkpoint here, or before it in the list? Otherwise `parent-missing`, and `ids` names the child.
 7. Is `to` one of the `checkpoints`, or here? Otherwise `bad-push`. Is it built on `from`? Otherwise `not-after-end`. With `from` being `null` this always holds, and an end counts as built on itself.
 8. Does `to` lead back to each of the `checkpoints` that is new here? Otherwise `bad-push`: no line would lead to the others, and nobody would find them.
-9. Is there room? Otherwise `place-full`. A server that lets one person make only so many lines says `too-many-lines`.
+9. Is there room? Otherwise `place-full`. A server that lets one person make only so many lines says `too-many-lines`, and one that gives each person a share says [`place-full` with `yours`](#refusals). A push that adds nothing and moves a line that is there needs no room.
 10. Store everything and move the line, in one step.
 
 Steps 3 to 10 belong together: nobody else may move the line in between.
@@ -269,7 +269,9 @@ One checkpoint as its writer sent it, in the form of an entry of `checkpoints` i
 7. **The text of a refusal never quotes a checkpoint.**
 8. **`own` stays `own`.** Nothing in an answer about the shared place speaks of somebody's own one.
 9. **Only a checkpoint that keeps the form gets in.** The history cannot be changed, so a broken checkpoint on a shared line keeps that line, and all that is built on it, away from everybody else in the project for good. `checkpoint push` looks before it sends, but a member can write a request by hand.
-10. **A place stays small enough to be read.** The program goes through at most 10,000 lines, 200,000 checkpoints and a million parents of one place. These numbers themselves are allowed. Behind them a place comes to nobody, so a server says `place-full` before one member gets it there. **One person can fill a shared place alone**, and then nobody else can push. So it is good to let each one make only so many lines there. The small server lets a person make 1,000, and says `too-many-lines` to the next one.
+10. **A place stays small enough to be read.** The program goes through at most 10,000 lines, 200,000 checkpoints and a million parents of one place. These numbers themselves are allowed. Behind them a place comes to nobody, so a server says `place-full` before one member gets it there.
+    - **Each server has to do this:** refuse the push that would pass one of these numbers, or that would make the lines so long that they and one row no longer fit into [5 MB](#the-list). With at most 10,000 lines the second one holds by itself. It looks before it stores anything, and nobody else may store in between, or two pushes at the same moment pass the number together. Reading goes on in a full place.
+    - **This is good to have, and only the small server does it:** one person can fill a shared place alone, and then nobody else can push. So it lets each one bring 20,000 checkpoints with 100,000 parents and 50 MB of text there, and make 1,000 lines. Another server can take other numbers, or none.
 
 ## Refusals
 
@@ -279,7 +281,7 @@ A refusal has a status and this body:
 { "code": "line-moved", "message": "This line has something newer.", "end": "68d0…" }
 ```
 
-`message` is a sentence for a person, and `checkpoint` does not print it. With `line-moved` and `not-after-end`, `end` is where the line ends now, or `null` when there is no such line. `ids` names the checkpoints that it is about, where that helps. `most` is the limit of this server.
+`message` is a sentence for a person, and `checkpoint` does not print it. With `line-moved` and `not-after-end`, `end` is where the line ends now, or `null` when there is no such line. `ids` names the checkpoints that it is about, where that helps. `most` is the limit of this server. `yours` stands only beside `place-full`, and is `true` when it is the share of the sender that is used up, and others can go on. No server has to send it, and a program that does not know it says that the place is full.
 
 Where the table says "none", the body is `{"message": "…"}`, or nothing at all. A `code` that the program does not know counts as none.
 
@@ -291,7 +293,7 @@ Where the table says "none", the body is `{"message": "…"}`, or nothing at all
 | 409 | `not-after-end` | `to` is not built on the end of the line. | The same. |
 | 413 | `too-large` | The body is larger than `most` bytes. | It makes smaller requests when `most` is given. |
 | 413 | `too-many` | More than `most` checkpoints. | The same. |
-| 413 | `place-full` | There is no room left in this place. | It stops and says so. |
+| 413 | `place-full` | There is no room left in this place, or with `yours` none for this person. | It stops and says which of the two it is. |
 | 413 | `too-many-lines` | This push would make a line, and its sender has made as many in the shared place as one person may. No server has to have such a limit. | It stops and says so. |
 | 422 | `parent-missing` | A parent is neither here nor before its child in the list. | It stops. |
 | 422 | `removed` | The text of one of these was taken out here, and the server does not take it again. | It stops. |

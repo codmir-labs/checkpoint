@@ -39,6 +39,8 @@ export interface FetchedLine {
   /** Only with `refused`: which one it is, and what is wrong with it. Without one the line itself is wrong. */
   checkpoint?: string;
   problem?: string;
+  /** Only with `refused`, when a limit of this call kept it away and not a fault. `pull` of this line lets it go first. */
+  late?: true;
 }
 export interface Fetched {
   remote: string;
@@ -111,7 +113,7 @@ async function fetchThrough(store: Store, door: Door, remote: Remote, whose: Who
     if (refused === 'gone' || cut.has(line.end)) return { line: line.name, end: line.end, state: 'incomplete' };
     if (refused && refused !== 'late') return { line: line.name, end: line.end, state: 'refused', ...refused };
     const problem = unread.has(line.end) ? tooMuch : refused ? sayLate(most) : unheld.has(line.name) ? NO_SUCH_NAME : full.get(line.name);
-    if (problem !== undefined) return { line: line.name, end: line.end, state: 'refused', problem };
+    if (problem !== undefined) return { line: line.name, end: line.end, state: 'refused', problem, ...(unread.has(line.end) || refused ? { late: true } : {}) };
     // Another fetch can be further than this one.
     const [old, end] = [before.get(line.name), now.get(line.name) ?? line.end];
     return { line: line.name, end, state: old === end ? 'same' : old === undefined ? 'new' : 'moved' };

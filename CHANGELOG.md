@@ -10,6 +10,8 @@
 - For programs: in these three cases `fetchFrom` and `pull` no longer throw. The lines that stayed away are `refused` with a `problem`.
 - Two `fetch` at once in one store no longer make `events.jsonl` longer than 256 MB together.
 - The small server in `examples/server` lets one person make 1,000 lines in the shared place and refuses the next one with `too-many-lines`. A server of your own needs no such limit, and `push` has a sentence for it.
+- It also gives each person a share of the shared place, 20,000 checkpoints and 50 MB, so that nobody fills it alone. Whoever has used theirs up reads on and moves lines, and `push` says what to do. The answer is `place-full` with a new field `yours`, which no server has to send. A new line is refused before the list of all lines gets too long to be read.
+- When a limit of one call kept a line away, `fetch` says at its end that `checkpoint pull <server> --branch <line>` lets that line go first. `fetch --json` has `late` beside such a line.
 
 ## 0.1.12 (not on npm yet)
 
