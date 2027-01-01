@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.14 (not on npm yet)
+
+**A folder that nobody may look into no longer ends `verify`, and `push` no longer needs more memory the longer the history is.** The form of the checkpoints and the files of a store stay as they are.
+
+- `verify` names a folder in the store that it may not look into, because an old lock file can lie in it, goes on with the rest and ends with 1. A folder that git reads keeps the store from being opened at all, as before. One that goes away while `verify` looks is no fault.
+- When `records` or a record in it may not be read, `show` and `verify` say so and name it. Until now `show` said "Something went wrong inside checkpoint".
+- Before it sends, `push` looks at each checkpoint, and it now has one of them in memory at a time. Until now it had 50, and with 50 very long ones Node ran out of memory. 100 checkpoints of nearly 64 MB each now take about 1 GB.
+
 ## 0.1.13 (not on npm yet)
 
 **Too much from one person in a shared place no longer ends `fetch` for everybody.** Until now it ended without moving one line, at each later call too, when a place had more than 10,000 lines or 200,000 rows, or when 2 GB of answers came that nobody can use. The form of the checkpoints and the files of a store stay as they are.
