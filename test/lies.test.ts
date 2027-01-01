@@ -3,12 +3,14 @@ import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, truncateSy
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { blame, fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
+import { blame, fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Fetched, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
 import { writePulled } from '../src/cli/server.ts';
 import { branchFault } from '../src/form/check.ts';
 import { TEXT_BYTES } from '../src/git/objects.ts';
 import { gitText, tryGit } from '../src/git/run.ts';
+import { readItems } from '../src/form/read.ts';
 import { LIMITS } from '../src/remote/ask.ts';
+import { whatFits } from '../src/remote/remember.ts';
 import { readList, type Sent } from '../src/remote/wire.ts';
 import { FILES, treeBytes } from '../src/whole.ts';
 import { cli, draft, folder, newStore, refusal, run, SLOWER, task, verified } from './help.ts';
@@ -405,14 +407,15 @@ test('many lines on one long history that the server cannot give are seen at onc
   assert.ok(performance.now() - begin < 3000 * SLOWER, `${performance.now() - begin} ms`);
 });
 
+const FLOOD = 'With what is new on it the file events.jsonl in this store would be longer than 4 KB. So many events are no ordinary work: look at who sent them.';
+
 test('a server fills the file of the events only so far, and one that is too long is named', async () => {
   const server = await smallServer(key);
   const { store: writer, ids } = await longStore(server, 10);
   await push(writer, quick);
   const store = await storeAt(server);
-  const { code, message } = await refusal(fetchFrom(store, { limits: { ...quick.limits, eventBytes: 4096 } }));
-  assert.equal(code, 'SERVER');
-  assert.equal(message, 'With what came from the server "home" the file events.jsonl would be longer than 4 KB, so no line was moved. So many events are no ordinary work: look at who sent them.');
+  const { checkpoints, lines } = await fetchFrom(store, { limits: { ...quick.limits, eventBytes: 4096 } });
+  assert.deepEqual([checkpoints, lines], [10, [{ line: 'main', end: ids[9], state: 'refused', problem: FLOOD }]]);
   assert.deepEqual([readEvents(store).length, readdirSync(join(store.dir, 'refs'))], [0, ['heads', 'tags']]);
   assert.deepEqual([(await pull(store, quick)).checkpoint, readEvents(store).length], [ids[9], 10]);
 
@@ -422,6 +425,79 @@ test('a server fills the file of the events only so far, and one that is too lon
   assert.equal((await save(store, draft('Still saved', [task('a')]), { changes: true })).title, 'Still saved');
   rmSync(join(store.dir, 'events.jsonl'));
   assert.equal((await cli(['events', '--rebuild', '--store', store.dir])).out, 'Built 11 events.\n');
+});
+
+test('a line with a flood of events keeps only itself away, and what two lines share is counted once', async () => {
+  const server = await smallServer(key);
+  // Two checkpoints with many events, and a longer line with few.
+  const writer = await storeAt(server);
+  const many = Array.from({ length: 40 }, (_, n) => task(`flood-${n}`));
+  await save(writer, draft('Much', many));
+  await save(writer, draft('All of it back', many.map((item) => ({ ...item, status: 'taken_back' as const, reason: 'No.' }))));
+  await push(writer, quick);
+  const shared = makeChain(6);
+  for (const [line, text] of [['one', 'One.\n'], ['two', 'Two.\n']] as const) putOnLine(server, line, [...shared, remake(makeChain(1, shared[5]!.id, readItems(shared[5]!.files['items.jsonl']))[0]!, { 'state.md': text })]);
+  putOnLine(server, 'start', shared.slice(0, 1));
+
+  const all = await storeAt(server);
+  await fetchFrom(all, quick);
+  const eventsOf = (store: Store): string[] => readFileSync(join(store.dir, 'events.jsonl'), 'utf8').split('\n').slice(0, -1);
+  const room = eventsOf(all).filter((line) => !/Much|All of it back/.test(line)).join('\n').length + 1;
+  const store = await storeAt(server);
+  const fetched = async (eventBytes: number): Promise<Record<string, string>> => Object.fromEntries((await fetchFrom(store, { limits: { ...quick.limits, eventBytes } })).lines.map(({ line, state }) => [line, state]));
+  // One byte less, and of the two that share nearly all only the first one has room.
+  assert.deepEqual(await fetched(room - 1), { main: 'refused', one: 'new', two: 'refused', start: 'new' });
+  assert.equal(eventsOf(store).length, 7);
+  assert.deepEqual(await fetched(room), { main: 'refused', one: 'same', two: 'new', start: 'same' });
+  assert.equal(readFileSync(join(store.dir, 'events.jsonl')).length, room);
+  assert.deepEqual(await fetched(room), { main: 'refused', one: 'same', two: 'same', start: 'same' });
+  assert.deepEqual(readdirSync(join(store.dir, 'refs/remotes/home/own')).toSorted(), ['one', 'start', 'two']);
+  assert.equal((await verify(store)).ok, true);
+
+  // A call that was cut off has written the events and not the ends. Nothing of it is counted twice.
+  rmSync(join(store.dir, 'refs/remotes/home'), { recursive: true });
+  assert.deepEqual(await fetched(room), { main: 'refused', one: 'new', two: 'new', start: 'new' });
+  assert.equal(eventsOf(store).length, 8);
+  assert.deepEqual(await fetched(LIMITS.eventBytes), { main: 'new', one: 'same', two: 'same', start: 'same' });
+  assert.equal(eventsOf(store).length, eventsOf(all).length);
+});
+
+test('when the file of the events is full before a fetch, only lines with nothing new move, and the way out is named', async () => {
+  const { server, store, ids } = await scene();
+  await fetchFrom(store, quick);
+  putOnLine(server, 'more', makeChain(1));
+  own(server).lines.set('old', { end: ids[0]!, moved: '' });
+  truncateSync(join(store.dir, 'events.jsonl'), 300 * 1024 ** 2);
+  const full = 'The file events.jsonl in this store has 300 MB already, and what comes from a server makes it no longer than 256 MB. `checkpoint events --rebuild` makes it anew from the history. Is it as long after that, then the lines of a server fill it: take that server away with `checkpoint remote remove`, build it anew once more, and add the server again.';
+  const { code, err } = await cli(['fetch', '--store', store.dir]);
+  const more = `The line more did not come. ${full} Each later fetch looks at it again.\n`;
+  assert.deepEqual([code, err.includes(more)], [1, true], err);
+  const { code: same, out, err: nothing } = await cli(['fetch', '--json', '--store', store.dir]);
+  const { lines } = JSON.parse(out) as Fetched;
+  assert.deepEqual([same, nothing, lines.find(({ line }) => line === 'more')], [1, '', { line: 'more', end: endAt(server, 'more'), state: 'refused', problem: full }]);
+  assert.equal(lines.find(({ line }) => line === 'old')!.state, 'same');
+  assert.equal((await cli(['events', '--rebuild', '--store', store.dir])).code, 0);
+  assert.equal((await fetchFrom(store, quick)).lines.find(({ line }) => line === 'more')!.state, 'new');
+});
+
+test('the lines that need the least room come first, and thousands on one long history are seen at once', async () => {
+  const fit = async (news: Record<string, [needs: number, ...parents: string[]]>, ends: string[], room: number): Promise<string[]> =>
+    [...(await whatFits(new Map(Object.entries(news).map(([id, [needs, ...parents]]) => [id, { needs, parents }])), new Set(ends), room, async () => {}))].toSorted();
+  // Two sides that come together: what both have counts once. `old` is here already.
+  const sides = { a: [5, 'old'], b: [1, 'a'], c: [1, 'a'], d: [1, 'b', 'c'] } satisfies Record<string, [number, ...string[]]>;
+  assert.deepEqual(await fit(sides, ['d'], 8), ['d']);
+  assert.deepEqual(await fit(sides, ['d', 'c'], 7), ['c']);
+  assert.deepEqual(await fit({ big: [9], small: [2], tiny: [1] }, ['big', 'small', 'tiny'], 9), ['small', 'tiny']);
+  // Room for a third one is there only because the first two brought most of it.
+  assert.deepEqual(await fit({ x: [6], y: [1, 'x'], z: [2, 'x'] }, ['x', 'y', 'z'], 9), ['x', 'y', 'z']);
+  assert.deepEqual(await fit({ x: [0], y: [1, 'x'] }, ['old', 'x', 'y'], -5), ['old', 'x']);
+
+  const long = Object.fromEntries(Array.from({ length: 50_000 }, (_, n): [string, [number, ...string[]]] => [`n${n}`, n === 0 ? [1] : [1, `n${n - 1}`]]));
+  const tips = Array.from({ length: 5000 }, (_, n) => `t${n}`);
+  const begin = performance.now();
+  assert.equal((await fit({ ...long, ...Object.fromEntries(tips.map((tip): [string, [number, string]] => [tip, [2, 'n49999']])) }, tips, 50_003)).length, 1);
+  assert.equal((await fit(long, Object.keys(long).filter((_, n) => n % 10 === 0), 20_000)).length, 2000);
+  assert.ok(performance.now() - begin < 3000 * SLOWER, `${performance.now() - begin} ms`);
 });
 
 test('a line that the list has twice does not come, and nothing is sent to it', async () => {

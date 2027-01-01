@@ -1,6 +1,6 @@
 import { makeBreath } from '../breathe.ts';
 import { CheckpointError } from '../errors.ts';
-import { addMissing, commitEvents, sizeOfEvents, type CheckpointEvent } from '../events.ts';
+import { addMissing, commitEvents, readEvents, sizeOfEvents, type CheckpointEvent } from '../events.ts';
 import { openFilter } from '../filter/filter.ts';
 import { commitsHere } from '../git/objects.ts';
 import { comesAfter } from '../git/refs.ts';
@@ -25,6 +25,8 @@ export interface Remembered {
   now: Map<string, string>;
   /** Lines whose name the disk does not take, or where something else stands. */
   unheld: Set<string>;
+  /** Lines that stay where they were, because `events.jsonl` has no room for what is new on them, each with the sentence that says so. */
+  full: Map<string, string>;
 }
 
 /**
@@ -44,13 +46,14 @@ export async function remember(store: Store, door: Door, remote: Remote, whose: 
     return known.get(name)!;
   };
   const changed = said.filter(({ line, end }) => before.get(line) !== end);
-  if (changed.length === 0) return { before, now: before, unheld: new Set() };
+  if (changed.length === 0) return { before, now: before, unheld: new Set(), full: new Map() };
 
   const odd = new Set<string>();
   for (const { line, end } of changed) if (before.has(line) && !(await builds(end, before.get(line)!))) odd.add(line);
   const again = new Map(odd.size === 0 ? [] : (await door.list(null)).lines.map(({ name, end }) => [name, end]));
   const taken = changed.filter(({ line, end }) => !odd.has(line) || again.get(line) === end);
-  const events = await eventsOf(store, remote, taken.map(({ end }) => end), eventBytes, signal);
+  const { events, tooMany } = await eventsOf(store, taken.map(({ end }) => end), eventBytes, signal);
+  const full = new Map(taken.flatMap(({ line, end }) => (tooMany.has(end) ? [[line, tooMany.get(end)!] as const] : [])));
 
   // The events come before the ends, so a call that is cut off in between does both again. Whoever builds the events
   // anew has a turn too, and never sees the one without the other.
@@ -58,7 +61,7 @@ export async function remember(store: Store, door: Door, remote: Remote, whose: 
     if (!isKnown(store, remote)) throw new CheckpointError('REMOTE', `The server "${remote.name}" was taken away in the meantime, so nothing of it is remembered.`);
     const now = await endsNow(store, remote.name, whose);
     const moves: Said[] = [];
-    for (const one of taken) {
+    for (const one of taken.filter(({ line }) => !full.has(line))) {
       const old = now.get(one.line);
       if (old === one.end) continue;
       const wentBack = odd.has(one.line) && old === before.get(one.line);
@@ -77,26 +80,126 @@ export async function remember(store: Store, door: Door, remote: Remote, whose: 
       else unheld.add(line);
     }
     clearOld(store);
-    return { before, now, unheld };
+    return { before, now, unheld, full };
   });
 }
 
+interface Events {
+  events: CheckpointEvent[];
+  /** The ends for whose events there is no room, and what a person reads about it. */
+  tooMany: Map<string, string>;
+}
+
 /** What came in has its event here too, so that whoever reads the stream learns of it. */
-async function eventsOf(store: Store, remote: Remote, ends: string[], most: number, signal: AbortSignal | undefined): Promise<CheckpointEvent[]> {
-  if (ends.length === 0) return [];
+async function eventsOf(store: Store, ends: string[], most: number, signal: AbortSignal | undefined): Promise<Events> {
+  const tooMany: Events['tooMany'] = new Map();
+  if (ends.length === 0) return { events: [], tooMany };
   // `--ignore-missing` is for a remembered end that is gone. One of now would be passed over too, and its events with it.
   if ((await commitsHere(store, ends)).size < new Set(ends).size) throw new CheckpointError('STORE', 'What came from the server is not in this store any more, so no line was moved. `checkpoint verify` looks whether the store is whole.');
   const filter = openFilter(store);
-  const events: CheckpointEvent[] = [];
   const breathe = makeBreath(signal);
-  let bytes = sizeOfEvents(store);
-  for await (const { checkpoint, parentItems } of walk(store, ['--ignore-missing', ...ends, '--not', '--branches', '--remotes'])) {
-    await breathe();
-    for (const event of commitEvents(store, checkpoint.id, checkpoint.envelope, compareItems(parentItems, checkpoint.items), filter)) {
-      bytes += Buffer.byteLength(JSON.stringify(event));
-      if (bytes > most) throw new CheckpointError('SERVER', `With what came from the server "${remote.name}" the file events.jsonl would be longer than ${writeSize(most)}, so no line was moved. So many events are no ordinary work: look at who sent them.`);
-      events.push(event);
+  const size = sizeOfEvents(store);
+  /** A call that was cut off can have written some of them already. */
+  let there: Set<string> | undefined;
+  const news = new Map<string, New>();
+  let bytes = size;
+  /** Gives the events of all that the ends bring, until there is no room for more. What each checkpoint needs goes on into `news`. */
+  const build = async (from: string[]): Promise<CheckpointEvent[]> => {
+    let events: CheckpointEvent[] = [];
+    for await (const { checkpoint, parentItems } of walk(store, ['--ignore-missing', ...from, '--not', '--branches', '--remotes'])) {
+      await breathe();
+      there ??= new Set(readEvents(store).map(({ id }) => id));
+      const fresh = commitEvents(store, checkpoint.id, checkpoint.envelope, compareItems(parentItems, checkpoint.items), filter).filter(({ id }) => !there!.has(id));
+      const needs = fresh.reduce((sum, event) => sum + Buffer.byteLength(JSON.stringify(event)) + 1, 0);
+      news.set(checkpoint.id, { parents: checkpoint.envelope.parents, needs });
+      bytes += needs;
+      // Otherwise a flood would fill the memory.
+      if (bytes > most) events = [];
+      else for (const event of fresh) events.push(event);
     }
+    return events;
+  };
+  const all = await build(ends);
+  if (bytes === size || bytes <= most) return { events: all, tooMany };
+
+  const fit = await whatFits(news, new Set(ends), most - size, breathe);
+  // When the file was nearly full before, this line is not the reason.
+  const problem =
+    size * 2 > most
+      ? `The file events.jsonl in this store has ${writeSize(size)} already, and what comes from a server makes it no longer than ${writeSize(most)}. \`checkpoint events --rebuild\` makes it anew from the history. Is it as long after that, then the lines of a server fill it: take that server away with \`checkpoint remote remove\`, build it anew once more, and add the server again.`
+      : `With what is new on it the file events.jsonl in this store would be longer than ${writeSize(most)}. So many events are no ordinary work: look at who sent them.`;
+  for (const end of ends) if (!fit.has(end)) tooMany.set(end, problem);
+  bytes = size;
+  return { events: fit.size === 0 ? [] : await build([...fit]), tooMany };
+}
+
+export interface New {
+  parents: string[];
+  /** The bytes of its events. */
+  needs: number;
+}
+
+/**
+ * The ends for which there is room, those that need the least first: a flood cannot use up the room before the others had
+ * their turn. What two of them share is counted once.
+ */
+export async function whatFits(news: Map<string, New>, ends: Set<string>, room: number, breathe: () => Promise<void>): Promise<Set<string>> {
+  const taken = new Set<string>();
+  // What does not fit never fits later: of what it needs no more can be taken by others than the room shrinks by.
+  const tooMuch = new Set<string>();
+  /** What one needs beside all that is taken, until the next one is. Thousands of lines can stand on one long history. */
+  const known = new Map<string, number>();
+  const open = (id: string): boolean => news.has(id) && !taken.has(id);
+  const fits = (needs: number): boolean => needs === 0 || needs <= room;
+
+  /** These and all that comes before them, as far as it is not taken. */
+  const gather = (from: string[]): { ids: Set<string>; needs: number } => {
+    const ids = new Set(from.filter(open));
+    let needs = 0;
+    for (const id of ids) {
+      needs += news.get(id)!.needs;
+      if (tooMuch.has(id) || !fits(needs)) return { ids, needs: Infinity };
+      for (const parent of news.get(id)!.parents) if (open(parent)) ids.add(parent);
+    }
+    return { ids, needs };
+  };
+  const needsOf = (end: string): number => {
+    const way: string[] = [];
+    let needs = 0;
+    for (let at: string | undefined = end; at !== undefined && open(at); ) {
+      const before = known.get(at);
+      if (before !== undefined) {
+        needs = before;
+        break;
+      }
+      way.push(at);
+      const parents: string[] = news.get(at)!.parents.filter(open);
+      // Where histories came together, what both sides have is counted once.
+      if (parents.length > 1) needs = gather(parents).needs;
+      at = parents.length === 1 ? parents[0] : undefined;
+    }
+    for (const id of way.reverse()) {
+      needs += news.get(id)!.needs;
+      if (!fits(needs)) tooMuch.add(id);
+      known.set(id, needs);
+    }
+    return needs;
+  };
+
+  const all: { end: string; needs: number }[] = [];
+  for (const end of ends) {
+    await breathe();
+    all.push({ end, needs: needsOf(end) });
   }
-  return events;
+  const fit = new Set<string>();
+  for (const { end } of all.sort((a, b) => a.needs - b.needs)) {
+    await breathe();
+    if (tooMuch.has(end) || !fits(needsOf(end))) continue;
+    const { ids, needs } = gather([end]);
+    ids.forEach((id) => taken.add(id));
+    if (ids.size > 0) known.clear();
+    room -= needs;
+    fit.add(end);
+  }
+  return fit;
 }

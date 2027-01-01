@@ -31,7 +31,7 @@ export interface FetchedLine {
   end: string | null;
   /**
    * `incomplete`: the server lacks the text of a checkpoint on it, so the line cannot be here. `refused`: a checkpoint on
-   * it did not pass the look, the list is wrong about it, or its name cannot be written here. The line stays where it was here, and each later fetch looks again.
+   * it did not pass the look, the list is wrong about it, its name cannot be written here, or `events.jsonl` has no room for its events. The line stays where it was here, and each later fetch looks again.
    */
   state: 'new' | 'moved' | 'same' | 'incomplete' | 'refused';
   /** Only with `refused`: which one it is, and what is wrong with it. Without one the line itself is wrong. */
@@ -93,12 +93,13 @@ async function fetchThrough(store: Store, door: Door, remote: Remote, whose: Who
   const { count, bad } = await bring(store, door, remote, wanted, missing, wrong, most, options);
   const came = whole.filter(({ end }) => !bad.has(end));
   await checkComplete(store, came.map(({ end }) => end));
-  const { before, now, unheld } = await remember(store, door, remote, whose, came.map(({ name, end }) => ({ line: name, end })), { eventBytes: most.eventBytes, signal: options.signal });
+  const { before, now, unheld, full } = await remember(store, door, remote, whose, came.map(({ name, end }) => ({ line: name, end })), { eventBytes: most.eventBytes, signal: options.signal });
   const states = lines.map((line): FetchedLine => {
     const refused = bad.get(line.end);
     if (refused === 'gone' || !whole.includes(line)) return { line: line.name, end: line.end, state: 'incomplete' };
     if (refused) return { line: line.name, end: line.end, state: 'refused', ...refused };
-    if (unheld.has(line.name)) return { line: line.name, end: line.end, state: 'refused', problem: NO_SUCH_NAME };
+    const problem = unheld.has(line.name) ? NO_SUCH_NAME : full.get(line.name);
+    if (problem !== undefined) return { line: line.name, end: line.end, state: 'refused', problem };
     // Another fetch can be further than this one.
     const [old, end] = [before.get(line.name), now.get(line.name) ?? line.end];
     return { line: line.name, end, state: old === end ? 'same' : old === undefined ? 'new' : 'moved' };

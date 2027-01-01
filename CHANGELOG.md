@@ -29,7 +29,7 @@
 
 **A server that means harm gets less far.**
 
-- It cannot fill `events.jsonl` without an end. Behind 512 MB `events`, `events --rebuild`, `verify` and every later `fetch` failed, also after the server was taken away. Now a `fetch` stops at 256 MB, and a file that is too long is named with the way out.
+- It cannot fill `events.jsonl` without an end. Behind 512 MB `events`, `events --rebuild`, `verify` and every later `fetch` failed, also after the server was taken away. Now a `fetch` makes the file no longer than 256 MB. A line with so many events that there is no room for them stays where it was and is named, and the others come, those that need the least room first. A file that is too long or nearly full is named with the way out.
 - It cannot put a sentence on your screen, where an agent reads it too, as the name of a line. Such a name is cut after 20 letters with its blanks written out, and at most 20 lines are named, below a sentence that says whose names these are. `--json` has all.
 - Thousands of lines on one long history no longer hold up a `fetch` for many minutes, in which Ctrl-C did nothing either. It is heard now between any two texts. One single text of nearly 5 MB can still take up to half a minute.
 - `fetch` and `pull` say every 30 seconds how far they are and that Ctrl-C is safe, also without a terminal, and not with `--json`. A program that gives `during` to `fetchFrom` or `pull` hears one more kind of news, `list`, for each piece of the list.
