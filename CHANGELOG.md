@@ -2,13 +2,15 @@
 
 ## 0.1.12 (not on npm yet)
 
-**A store that somebody else made holds up nobody, and `verify` goes on behind what is broken.** The form of the checkpoints and the files of a store stay as they are.
+**A store that somebody else made no longer holds up a command in any way that we know, and `verify` goes on behind what is broken.** The form of the checkpoints and the files of a store stay as they are.
 
-- A store with a section `fsck` or `mailmap` in its `config` is refused, like one with hooks or an include. With these git read a file that the store names, and `verify` could print words of it. So is one whose `config` puts the branches into another folder, which newer versions of git can do, or names a `worktree`, in which git then reads a file. `init` writes none of this. Did you write such a section yourself? Take it out.
-- A named pipe, a socket or a device is refused wherever git or Checkpoint would read it, also as `store.json`, `shallow` or `.gitattributes`, and so is a link in the folders of `objects/`. Until now some commands waited for ever.
-- One commit that cannot be read no longer hides all others: `verify` names it and looks at the rest. Until now it said only "The history cannot be read".
-- No file of a checkpoint may have more than 64 MB. A larger one is named and not read, and `save` does not write one.
-- A folder as `events.jsonl`, a file as `records`, and a lock file that is a link to itself are named in one sentence. Until now `verify` said "Something went wrong inside checkpoint".
+- A store with a section `fsck` or `mailmap` in its `config` is refused, like one with hooks or an include. With these git read a file that the store names, and `verify` could print words of it. So is one whose `config` names a `refStorage` other than `files`, with which newer versions of git look for the branches elsewhere, or a `worktree`, in which git then reads a file. A comment in the `config` counts for nothing. `init` writes none of this. Did you write such a section yourself? Take it out.
+- A named pipe, a socket or a device is refused at the top of a store, whatever its name, and in the folders that git reads, and so is a link in the folders of `objects/`. git no longer opens a file that is named like a commit, and waits a second for a lock and not for ever. Until now some commands never ended.
+- One commit that cannot be read no longer hides all others: `verify` names it and looks at the rest, also when git has a list of all commits, as after `git gc`. Until now it said "The history cannot be read", or blamed the next checkpoint. That one is no longer blamed for a file that its parent lacks either.
+- No file of a checkpoint may have more than 64 MB. A larger one is named and not read, and `save` does not write one. Nor are more than 64 MB of them read at once, so many long ones take time and no longer all the memory. Where `brief`, `find` or `blame` would have to keep more than 256 MB, or `log` would read more than 512 MB of messages, a sentence says so.
+- A folder as `events.jsonl`, a file as `records`, a lock file that is a link to itself, and a record of more than 512 MB are named in one sentence. Until now `verify` or `show` said "Something went wrong inside checkpoint". Rules that cannot be read no longer keep `verify` from looking at the rest.
+- What is saved is in UTF-8, also when the `config` of the store asks git for other letters. Until now `verify` found fault with such a checkpoint.
+- Of several `init` at the same moment one could leave a folder `init.new.…` in the store. It did no harm, and it no longer stays.
 
 **For whoever writes a server.**
 
@@ -27,7 +29,6 @@
 - "There is no file at this place" names the file.
 - With Qwen Code and Gemini CLI the project need not be the root of a git repository any more. The stop hook in [`docs/AGENTS.md`](docs/AGENTS.md) goes by the folder that each of them names, and asks git only where none is named. Copy the command anew if your project lies below the root, or in no repository. It follows their documents and their source, and nobody has tried it in the agents yet.
 - The page says that Gemini CLI does not run the start hook again when it shortens a chat, so the brief does not come back there.
-- Of several `init` at the same moment the one that makes the store no longer leaves a folder `init.new.…` in it. It did no harm.
 - [`SECURITY.md`](SECURITY.md#other-accounts-of-your-computer) says that `verify` says nothing of a copy by `git clone --bare`, and how to close one.
 
 **A server that means harm gets less far.**

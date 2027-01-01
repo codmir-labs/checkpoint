@@ -46,6 +46,11 @@ const settings = [
   'core.fsync=committed,loose-object,reference',
   'core.fsyncMethod=fsync',
   'core.filesRefLockTimeout=1000',
+  'core.packedRefsTimeout=1000',
+  // With it git asks of each full id whether a branch is named like it, and opens the file of that name in the store.
+  'core.warnAmbiguousRefs=false',
+  // The form knows no other letters.
+  'i18n.commitEncoding=UTF-8',
   'core.quotePath=true',
   // While it packs, git looks into this file for what it must not make smaller.
   `core.attributesFile=${devNull}`,
@@ -84,7 +89,14 @@ function start(dir: string | undefined, args: string[], input: string | Buffer |
     const child = spawn('git', args, { cwd: dir, env: cleanEnv(dir ?? devNull, env), stdio: ['pipe', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
-    child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
+    let bytes = 0;
+    child.stdout.on('data', (chunk: Buffer) => {
+      bytes += chunk.length;
+      if (bytes <= constants.MAX_STRING_LENGTH) return void out.push(chunk);
+      // Objects are asked for in portions, so these are the messages of a history.
+      child.kill();
+      reject(new CheckpointError('STORE', 'The messages of this history come to more than 512 MB, and no more are read at once. `checkpoint verify` names one that is too long by itself, and `checkpoint log --limit <n>` reads only the newest.'));
+    });
     child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
     child.on('error', () => reject(new CheckpointError('GIT', 'git could not be started. Is it installed?')));
     // git may stop reading early. Its exit code says what happened.
@@ -106,7 +118,6 @@ export async function gitText(dir: string, args: string[], input?: string | Buff
 
 /** The rows of `git log -z` with `%x00` between the fields. Every other letter can stand in a message, also one that seems to end it. */
 export function readRows(out: Buffer, fields: number): string[][] {
-  if (out.length > constants.MAX_STRING_LENGTH) throw new CheckpointError('STORE', 'The commits of this history are too long to be read at once. `checkpoint verify` names one that is too long by itself.');
   const all = out.toString('utf8').split('\0');
   return Array.from({ length: Math.floor(all.length / fields) }, (_, row) => all.slice(row * fields, (row + 1) * fields));
 }

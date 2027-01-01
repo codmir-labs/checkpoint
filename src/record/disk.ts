@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import { closeSync, fsyncSync, lstatSync, openSync, readFileSync } from 'node:fs';
 import { CheckpointError } from '../errors.ts';
 
@@ -6,6 +7,7 @@ export function readPlain(file: string, name: string): Buffer | null {
   const about = lstatSync(file, { throwIfNoEntry: false });
   if (about === undefined) return null;
   if (!about.isFile()) throw new CheckpointError('STORE', `"${name}" is no ordinary file.`);
+  if (about.size > constants.MAX_STRING_LENGTH) throw new CheckpointError('STORE', `"${name}" is ${Math.ceil(about.size / 1024 ** 2)} MB long, and no more than 512 MB are read.`);
   return readFileSync(file);
 }
 

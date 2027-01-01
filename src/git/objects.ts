@@ -32,17 +32,20 @@ const refuseLong: TooLong = (name, bytes) => {
   throw new CheckpointError('STORE', `${file ? `The file ${file} of the checkpoint ${id!.slice(0, 10)}` : `The checkpoint ${id!.slice(0, 10)}`} ${tooLargeWords(bytes)}.`);
 };
 
-/** Reads many objects with one git process. What is missing comes back as null, and so does what is too long when `tooLong` lets it pass. */
-export async function readObjects(store: Store, names: string[], tooLong: TooLong = refuseLong): Promise<(Blob | null)[]> {
-  if (names.length === 0) return [];
+/** The sizes of these objects, 0 for what is missing. In place of one that is too long stands a name that nothing has. */
+async function measure(store: Store, names: string[], tooLong: TooLong): Promise<Measured[]> {
   const sizes = (await gitText(store.dir, ['cat-file', '--batch-check=%(objectsize)'], `${names.join('\n')}\n`)).split('\n');
-  const wanted = names.map((name, index) => {
+  return names.map((name, index) => {
     const size = /^\d+$/.test(sizes[index] ?? '') ? Number(sizes[index]) : 0;
-    if (size <= TEXT_BYTES) return name;
+    if (size <= TEXT_BYTES) return { name, size };
     tooLong(name, size);
-    return NOTHING;
+    return { name: NOTHING, size: 0 };
   });
-  const out = await git(store.dir, ['cat-file', '--batch'], `${wanted.join('\n')}\n`);
+}
+type Measured = { name: string; size: number };
+
+async function take(store: Store, names: string[]): Promise<(Blob | null)[]> {
+  const out = await git(store.dir, ['cat-file', '--batch'], `${names.join('\n')}\n`);
   const found: (Blob | null)[] = [];
   let at = 0;
   while (at < out.length) {
@@ -63,15 +66,22 @@ export async function readObjects(store: Store, names: string[], tooLong: TooLon
   return found;
 }
 
-/** The same when git may stop at one of them. Then it is asked for fewer at a time, until only that one is missing. */
-export async function readEach(store: Store, names: string[], tooLong?: TooLong): Promise<(Blob | null)[]> {
+/** Reads some objects. What is missing comes back as null. For a whole history there is `readMany`, which does not keep them all. */
+export async function readObjects(store: Store, names: string[]): Promise<(Blob | null)[]> {
+  const found: (Blob | null)[] = [];
+  for await (const blob of readMany(store, names, Infinity)) found.push(blob);
+  return found;
+}
+
+/** For a look at a store that can be broken: git may stop at one object. Then it is asked for fewer at a time, until only that one is missing. */
+async function inHalves<In, Out>(names: In[], work: (some: In[]) => Promise<Out[]>, missing: Out): Promise<Out[]> {
   try {
-    return await readObjects(store, names, tooLong);
+    return await work(names);
   } catch (error) {
     if (!(error instanceof CheckpointError) || error.code !== 'GIT') throw error;
-    if (names.length === 1) return [null];
+    if (names.length === 1) return [missing];
     const half = Math.ceil(names.length / 2);
-    return [...(await readEach(store, names.slice(0, half), tooLong)), ...(await readEach(store, names.slice(half), tooLong))];
+    return [...(await inHalves(names.slice(0, half), work, missing)), ...(await inHalves(names.slice(half), work, missing))];
   }
 }
 
@@ -84,9 +94,31 @@ export async function commitsHere(store: Store, ids: Iterable<string>): Promise<
   return new Set(names.filter((_, index) => types[index] === 'commit'));
 }
 
-/** The same in portions, so that a long history does not have to fit into memory. */
-export async function* readMany(store: Store, names: string[], portion = 500, read: (store: Store, names: string[]) => Promise<(Blob | null)[]> = readObjects): AsyncGenerator<Blob | null> {
-  for (let at = 0; at < names.length; at += portion) yield* await read(store, names.slice(at, at + portion));
+/** Cuts a list where the texts come to more than one alone may have. */
+function* portions(list: Measured[]): Generator<string[]> {
+  let [names, bytes]: [string[], number] = [[], 0];
+  for (const { name, size } of list) {
+    if (names.length > 0 && bytes + size > TEXT_BYTES) {
+      yield names;
+      [names, bytes] = [[], 0];
+    }
+    names.push(name);
+    bytes += size;
+  }
+  if (names.length > 0) yield names;
+}
+
+/**
+ * Reads many objects in portions, so that a history does not have to fit into memory, neither a long one nor one with
+ * long texts. With `tooLong` a store can be broken: then that one hears of each text that is too long, and it comes back
+ * as null like what git cannot read.
+ */
+export async function* readMany(store: Store, names: string[], portion = 500, tooLong?: TooLong): AsyncGenerator<Blob | null> {
+  for (let at = 0; at < names.length; at += portion) {
+    const some = names.slice(at, at + portion);
+    const list = tooLong ? await inHalves(some, (few) => measure(store, few, tooLong), { name: NOTHING, size: 0 }) : await measure(store, some, refuseLong);
+    for (const few of portions(list)) yield* tooLong ? await inHalves(few, (fewer) => take(store, fewer), null) : await take(store, few);
+  }
 }
 
 /** The clock of a checkpoint, out of its commit as `readObjects` gives it. */

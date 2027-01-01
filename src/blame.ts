@@ -8,7 +8,7 @@ import { readMany } from './git/objects.ts';
 import { resolveRef } from './git/refs.ts';
 import type { Store } from './git/store.ts';
 import { isClosed } from './items/compare.ts';
-import { listCommits } from './walk.ts';
+import { byItself, listCommits, upTo256MB } from './walk.ts';
 import { git, readRows } from './git/run.ts';
 import { offsetIn, type Offset } from './times.ts';
 
@@ -31,7 +31,7 @@ export function findLine(text: string, item: string): string | null {
   const start = `{"id":"${item}",`;
   const at = text.startsWith(start) ? 0 : text.indexOf(`\n${start}`) + 1;
   if (at === 0 && !text.startsWith(start)) return null;
-  return text.slice(at, text.indexOf('\n', at));
+  return byItself(text.slice(at, text.indexOf('\n', at)));
 }
 
 /** Which checkpoints brought an item and changed it, the oldest first. A merge that only took it over is not named. */
@@ -39,13 +39,18 @@ export async function blame(store: Store, item: string, ref = 'main'): Promise<B
   const commits = await listCommits(store, [await resolveRef(store, ref)]);
   const lines = new Map<string, string | null>();
   const found: { id: string; line: string; before: (string | null)[] }[] = [];
+  const keep = upTo256MB(`What this history says of ${item}`);
   let index = 0;
   for await (const blob of readMany(store, commits.map(({ id }) => `${id}:items.jsonl`))) {
     const { id, parents } = commits[index++]!;
-    const line = findLine(blob?.text ?? '', item);
-    lines.set(id, line);
     const before = parents.map((parent) => lines.get(parent) ?? null);
-    if (line !== null && !before.includes(line)) found.push({ id, line, before });
+    const read = findLine(blob?.text ?? '', item);
+    // The one that is kept already, so that a long line does not lie in memory once for each checkpoint.
+    const line = before.find((old) => old === read) ?? read;
+    lines.set(id, line);
+    if (line === null || before.includes(line)) continue;
+    keep(line.length);
+    found.push({ id, line, before });
   }
   if (found.length === 0) throw new CheckpointError('NOT_FOUND', 'No checkpoint in this history has an item with this id.');
   const shown = await git(store.dir, ['log', '-z', '--no-walk=unsorted', '--date=raw', '--format=tformat:%ad%x00%B', ...found.map(({ id }) => id), '--']);

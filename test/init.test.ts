@@ -408,6 +408,13 @@ test('whoever is always too late stops after a while', async () => {
   assert.deepEqual([ran.code, ran.err], [1, 'Many `checkpoint init` are at work in this folder at the same moment. Try it again.\n']);
 });
 
+test('an own folder in which somebody still writes is taken away a moment later', async () => {
+  const dir = join(folder(), 'store');
+  // As with the git of an `init` whose folder lies in ours by now.
+  const ran = await run(process.execPath, [...before("const { rmSync: rm } = fs; let times = 0; fs.rmSync = (path, how) => (`${path}`.includes('init.new.') && times++ < 5 ? no('ENOTEMPTY') : rm(path, how))"), cliFile, 'init', dir]);
+  assert.deepEqual([ran.code, ran.err, names(dir)], [0, '', NAMES]);
+});
+
 test('verify looks into no folder of an init that came too late', async () => {
   const store = await initStore(join(folder(), 'store'));
   mkdirSync(join(store.dir, OWN));

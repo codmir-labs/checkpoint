@@ -2,7 +2,7 @@ import { envelopeFault } from './form/check.ts';
 import { readEnvelope, shownItem } from './form/read.ts';
 import { storedFault } from './form/schema.ts';
 import { NEWEST_FORMAT, type Envelope, type Item } from './form/types.ts';
-import { readObjects } from './git/objects.ts';
+import { readMany } from './git/objects.ts';
 import { git, readRows } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { endOf } from './times.ts';
@@ -70,16 +70,17 @@ export class Dates {
 
   /** The items are read only where the form says that there can be a date, so a history without one costs little. */
   async #take(commits: Commit[]): Promise<void> {
-    const texts = await readObjects(this.#store, commits.map(({ id }) => `${id}:checkpoint.json`));
-    const envelopes = texts.map((blob) => envelopeIn(blob?.text));
+    const envelopes: (Envelope | null)[] = [];
+    for await (const blob of readMany(this.#store, commits.map(({ id }) => `${id}:checkpoint.json`))) envelopes.push(envelopeIn(blob?.text));
     const newer = commits.filter((_, index) => envelopes[index]?.format === NEWEST_FORMAT);
-    const items = new Map((await readObjects(this.#store, newer.map(({ id }) => `${id}:items.jsonl`))).map((blob, index) => [newer[index]!.id, blob?.text ?? '']));
+    const dated = new Map<string, Step['dated']>();
+    for await (const blob of readMany(this.#store, newer.map(({ id }) => `${id}:items.jsonl`))) dated.set(newer[dated.size]!.id, this.#datedIn(blob?.text ?? ''));
     for (const [index, commit] of commits.entries()) {
       this.#seen.add(commit.id);
       const envelope = envelopes[index];
       // What cannot be read has no date here. `verify` names it.
       if (!envelope) continue;
-      const step: Step = { id: commit.id, envelope, recorded: Date.parse(envelope.recorded), dated: this.#datedIn(items.get(commit.id) ?? ''), way: this.#wayOf(commit, envelope), until: Infinity, child: Infinity };
+      const step: Step = { id: commit.id, envelope, recorded: Date.parse(envelope.recorded), dated: dated.get(commit.id) ?? new Map(), way: this.#wayOf(commit, envelope), until: Infinity, child: Infinity };
       this.#follow(commit, step);
       this.steps.set(commit.id, step);
     }

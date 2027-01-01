@@ -211,7 +211,9 @@ test("the user's own git settings change nothing", async () => {
   const settings = [
     '[commit]\ngpgsign = true\n[gpg]\nprogram = /bin/false\n[user]\nsigningkey = nobody\nname = Real Person\nemail = real@person.example',
     `[core]\nhooksPath = ${hooks}\nautocrlf = true\nbare = false\n[init]\ndefaultBranch = trunk\ntemplateDir = ${join(home, 'templates')}`,
-    '[log]\nshowSignature = true\ndate = relative\n[color]\nui = always\n[safe]\nbareRepository = explicit\n[i18n]\ncommitEncoding = ISO-8859-1\n',
+    '[log]\nshowSignature = true\ndate = relative\n[color]\nui = always\n[safe]\nbareRepository = explicit\n[i18n]\ncommitEncoding = ISO-8859-1',
+    // No setting of ours goes before this one, and git ends when it reads it.
+    '[core]\ncompression = none\n',
   ].join('\n');
   writeFileSync(join(home, '.gitconfig'), settings);
   const elsewhere = join(home, 'elsewhere');

@@ -136,7 +136,7 @@ test('verify names the piece of another account also when it keeps the store fro
   const other = await opened();
   const closed = `const read = fs.readFileSync; fs.readFileSync = (path, ...how) => { if (String(path).endsWith('/rules.json')) throw Object.assign(new Error('no'), { code: 'EACCES' }); return read(path, ...how); }`;
   const late = await run(process.execPath, [...before(`${notOurs("(path) => path.endsWith('/rules.json')")}; ${closed}`), cliFile, 'verify', '--store', other.dir]);
-  assert.ok(late.code === 1 && late.err.startsWith('"rules.json" in the store belongs to another account'), late.err);
+  assert.ok(late.code === 1 && late.out.includes('"rules.json" in the store belongs to another account') && late.out.includes('rules.json cannot be read, so nothing is written.\n'), late.out);
   // And a folder in which nobody may look keeps the reason.
   const shut = `const lstat = fs.lstatSync; fs.lstatSync = (path, more) => { if (String(path).endsWith('/heads/main')) throw Object.assign(new Error('no'), { code: 'EACCES' }); return lstat(path, more); }`;
   const dark = await run(process.execPath, [...before(shut), cliFile, 'verify', '--store', dir]);

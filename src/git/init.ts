@@ -109,16 +109,15 @@ function makeFolder(dir: string): void {
   }
 }
 
-/** The git of another `init` can still write in the folder that we took away from it. `maxRetries` did not help there with Node 22.24. */
 async function clear(own: string): Promise<void> {
-  for (let tries = 0; tries < 20; tries++) {
+  for (let tries = 0; tries < 100; tries++) {
     try {
-      rmSync(own, { recursive: true, force: true });
-      return;
+      return rmSync(own, { recursive: true, force: true });
     } catch (error) {
-      // What stays changes nothing about the store, and the next `init` that makes one takes it away.
+      // What stays changes nothing about the store, and no command looks into it.
       if (!['ENOTEMPTY', 'EBUSY', 'EPERM'].includes(codeOf(error))) return;
-      await wait(50);
+      // In here can lie the folder of another `init`, and its git writes into it until it is through.
+      await wait(20);
     }
   }
 }

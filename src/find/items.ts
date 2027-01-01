@@ -7,7 +7,7 @@ import type { Entry } from '../history.ts';
 import { LOOK_BACK } from '../brief.ts';
 import { isClosed } from '../items/compare.ts';
 import type { Offset } from '../times.ts';
-import { remember } from '../walk.ts';
+import { byItself, remember, upTo256MB } from '../walk.ts';
 
 export interface LastWords {
   /** The checkpoint that gave the item its last words, and when that work ended. */
@@ -29,7 +29,8 @@ export async function lastWords(store: Store, entries: Entry[]): Promise<LastWor
     if (!value) throw new CheckpointError('FORM', 'The store holds a commit that is not a checkpoint; `checkpoint verify` names it.');
     return linesOf(value.text, value.id);
   };
-  const said = new Map<string, LastWords>();
+  const said = new Map<string, LastWords & { line: string }>();
+  const keep = upTo256MB('What the items of this history say');
   const last = new Map<string, string>();
   // For each item the checkpoints in which it stands closed, with its line there.
   const closed = new Map<string, Map<string, string>>();
@@ -38,14 +39,17 @@ export async function lastWords(store: Store, entries: Entry[]): Promise<LastWor
     const now = await next();
     const before: Set<string>[] = [];
     for (let count = 0; count < parents.length; count++) before.push(await next());
-    for (const line of now) {
+    for (const read of now) {
       // What a parent has already was not said here.
-      if (before.some((lines) => lines.has(line))) {
-        noteEnd(said.get(line)?.item, id, line);
+      if (before.some((lines) => lines.has(read))) {
+        const known = said.get(read);
+        noteEnd(known?.item, id, known?.line ?? read);
         continue;
       }
+      const line = byItself(read);
+      keep(line.length);
       const item = readItems(`${line}\n`)[0]!;
-      said.set(line, { checkpoint: id, time: happened.to, offset, item });
+      said.set(line, { checkpoint: id, time: happened.to, offset, item, line });
       last.set(item.id, line);
       noteEnd(item, id, line);
     }

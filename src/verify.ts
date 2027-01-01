@@ -4,17 +4,17 @@ import { CheckpointError } from './errors.ts';
 import { readEvents } from './events.ts';
 import { loadRules } from './filter/rules.ts';
 import { fault } from './form/schema.ts';
-import { readEach, readMany, tooLargeWords, type Blob } from './git/objects.ts';
+import { readMany, tooLargeWords, type Blob } from './git/objects.ts';
 import { git, readRows, tryGit } from './git/run.ts';
 import { shownName, type Store } from './git/store.ts';
-import { listOneByOne } from './one-by-one.ts';
+import { listOneByOne, type Place } from './one-by-one.ts';
 import { loadReader } from './reader.ts';
 import { recordAge, recordNames, recordText } from './record/files.ts';
 import { readRecord } from './record/rows.ts';
 import { lookAtSeal, type RecordState } from './record/seal.ts';
 import { bytesProblem, lookAtCommit } from './remote/sent.ts';
 import type { Sealed } from './form/types.ts';
-import { FILES, makeChecker, type Commit } from './whole.ts';
+import { FILES, makeChecker } from './whole.ts';
 
 export interface Verified {
   ok: boolean;
@@ -42,7 +42,7 @@ export async function verify(store: Store): Promise<Verified> {
   problems.push(...lookForLocks(store), ...lookForCuts(store));
   // Listed before the commits, so that the record of a save in the meantime is not taken for one without a checkpoint.
   const records = tryTo(() => recordNames(store), [], problems);
-  const listed = await listWithMessages(store).then((all) => ({ commits: all, unread: null })).catch(() => listOneByOne(store).catch(() => null));
+  const listed = await listPlaces(store).then((all) => ({ commits: all, unread: null, tooLong: null })).catch(() => listOneByOne(store).catch(() => null));
   if (listed === null) {
     problems.push({ checkpoint: null, problem: 'The history cannot be read.' });
     return { ok: false, checkpoints: 0, problems, without_event: 0, records: [] };
@@ -50,13 +50,16 @@ export async function verify(store: Store): Promise<Verified> {
   const { commits } = listed;
   const unread = new Set(listed.unread);
   if (listed.unread?.length === 0) problems.push({ checkpoint: null, problem: 'git cannot list the history, though every commit in it can be read.' });
-  for (const id of unread) problems.push({ checkpoint: id, problem: 'This commit cannot be read, so nobody can tell here what came before it.' });
+  for (const id of unread) {
+    const bytes = listed.tooLong?.get(id);
+    problems.push({ checkpoint: id, problem: `This commit ${bytes === undefined ? 'cannot be read' : tooLargeWords(bytes)}, so nobody can tell here what came before it.` });
+  }
 
   const names = commits.flatMap(({ id, parents }) => [id, ...FILES.map((file) => `${id}:${file}`), `${parents[0] ?? id}:items.jsonl`]);
   const tooLong = new Map<string, number>();
-  const blobs = readMany(store, names, 500, (from, some) => readEach(from, some, (name, bytes) => void tooLong.set(name, bytes)));
+  const blobs = readMany(store, names, 500, (name, bytes) => void tooLong.set(name, bytes));
   const next = async (): Promise<Blob | null> => (await blobs.next()).value ?? null;
-  const check = makeChecker(loadRules(store));
+  const check = makeChecker(tryTo(() => loadRules(store), [], problems));
   const events = tryTo(() => new Set(readEvents(store).map((event) => event.id)), null, problems);
   let withoutEvent = 0;
   const states: Verified['records'] = [];
@@ -84,9 +87,10 @@ export async function verify(store: Store): Promise<Verified> {
     // The text of the commit itself, as it would leave the computer. git log shows neither its mail addresses nor what else stands in its head.
     const read = lookAtCommit({ id: commit.id, commit: own.text });
     if ('problem' in read) fail(read.problem);
-    // What nobody can read is not taken for a parent without items.
-    const isHidden = unread.has(commit.parents[0] ?? '') || tooLong.has(`${commit.parents[0]}:items.jsonl`);
-    for (const problem of check('problem' in read ? commit : read, [envelope, list, state], isHidden ? undefined : (before?.text ?? null))) fail(problem.problem);
+    // What is missing or cannot be read is not taken for a parent without items.
+    const isHidden = commit.parents.length > 0 && (!before || unread.has(commit.parents[0]!));
+    const message = own.text.slice(own.text.indexOf('\n\n') + 2);
+    for (const problem of check('problem' in read ? { ...commit, message } : read, [envelope, list, state], isHidden ? undefined : (before?.text ?? null))) fail(problem.problem);
   }
   await loadReader(store).catch((error: unknown) => {
     if (!(error instanceof CheckpointError)) throw error;
@@ -165,7 +169,9 @@ function lookAtRecords(store: Store, names: string[], states: Map<string, Record
   });
 }
 
-async function listWithMessages(store: Store): Promise<Commit[]> {
-  const out = await git(store.dir, ['log', '-z', '--branches', '--topo-order', '--reverse', '--encoding=UTF-8', '--format=tformat:%H%x00%P%x00%T%x00%B', '--']);
-  return readRows(out, 4).map(([id, parents, tree, message]) => ({ id: id!, parents: parents!.split(' ').filter(Boolean), tree: tree!, message: message! }));
+/** Every parent before its children. */
+async function listPlaces(store: Store): Promise<Place[]> {
+  // git can keep a list of the commits beside them. With it `log` does not say that one is gone, and leaves out what came before it.
+  const out = await git(store.dir, ['-c', 'core.commitGraph=false', 'log', '-z', '--branches', '--topo-order', '--reverse', '--format=tformat:%H%x00%P%x00%T', '--']);
+  return readRows(out, 3).map(([id, parents, tree]) => ({ id: id!, parents: parents!.split(' ').filter(Boolean), tree: tree! }));
 }

@@ -46,15 +46,36 @@ export async function* walk(store: Store, tips?: string[]): AsyncGenerator<Step>
   }
 }
 
+/** A piece that is cut out of a long text keeps all of it in memory. This one stands by itself. Half of a surrogate pair would not come back the same. */
+export const byItself = (piece: string): string => (piece.isWellFormed() ? Buffer.from(piece).toString('utf8') : piece);
+
+/** What has to be kept of a history until its end is known has an end itself. Gives a function that hears how long each piece is. */
+export function upTo256MB(what: string): (letters: number) => void {
+  let all = 0;
+  return (letters) => {
+    all += letters;
+    if (all > 256 * 1024 * 1024) throw new CheckpointError('STORE', `${what} comes to more than 256 MB, and no more is kept at once.`);
+  };
+}
+
+/** So many letters may the texts have together whose results are kept. Honest ones stay far below it. */
+const LETTERS = 64 * 1024 * 1024;
+
 /** The same text comes again and again in a history. The last results are kept, by the text or by a shorter key. */
 export function remember<T>(read: (text: string) => T, size = 64): (text: string, key?: string) => T {
-  const kept = new Map<string, T>();
+  const kept = new Map<string, { value: T; letters: number }>();
+  let all = 0;
   return (text, key = text) => {
     const old = kept.get(key);
-    if (old !== undefined) return old;
+    if (old !== undefined) return old.value;
     const value = read(text);
-    kept.set(key, value);
-    if (kept.size > size) kept.delete(kept.keys().next().value!);
+    kept.set(byItself(key), { value, letters: text.length });
+    all += text.length;
+    for (const [first, { letters }] of kept) {
+      if (kept.size <= size && all <= LETTERS) break;
+      kept.delete(first);
+      all -= letters;
+    }
     return value;
   };
 }

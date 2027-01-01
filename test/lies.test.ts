@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { blame, fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Fetched, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
+import { blame, brief, fetchFrom, find, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Fetched, type Item, type Limits, type Pulled, type Store, type Verified } from '../src/index.ts';
 import { writePulled } from '../src/cli/server.ts';
 import { branchFault } from '../src/form/check.ts';
 import { TEXT_BYTES } from '../src/git/objects.ts';
@@ -12,6 +12,7 @@ import { readItems } from '../src/form/read.ts';
 import { LIMITS } from '../src/remote/ask.ts';
 import { whatFits } from '../src/remote/remember.ts';
 import { readList, type Sent } from '../src/remote/wire.ts';
+import { remember } from '../src/walk.ts';
 import { FILES, treeBytes } from '../src/whole.ts';
 import { cli, draft, folder, newStore, refusal, run, SLOWER, task, verified } from './help.ts';
 import { madeUpKey, smallServer, type SmallServer, type Trouble } from './small-server.ts';
@@ -172,7 +173,7 @@ test('a commit that cannot be read is named, and the others are looked at all th
     'no tree': (store) => putCommit(store, `tree none\n\n${next.commit}`),
     'half of a parent': (store) => putCommit(store, next.commit.replace(/^parent .*$/m, 'parent 12')),
     'not there': async () => 'e'.repeat(40),
-    'no commit': async (store) => gitText(store.dir, ['rev-parse', 'main^{tree}']),
+    'no commit': async (store) => gitText(store.dir, ['rev-parse', 'main~1^{tree}']),
     'damaged on the disk': async (store) => {
       const id = await putCommit(store, `${next.commit}More.\n`);
       const file = join(store.dir, 'objects', id.slice(0, 2), id.slice(2));
@@ -216,6 +217,156 @@ test('a history that git cannot list is a fault, also when every commit is sound
   const said = await cli(['verify', '--store', store.dir], { env: { PATH: `${bin}:${process.env['PATH']}` } });
   assert.deepEqual([said.code, said.out.split('\n')[0]], [1, 'git cannot list the history, though every commit in it can be read.']);
   assert.match(said.out, /1 problem in 1 checkpoint\.\n$/);
+});
+
+/** Where git keeps this object as a file of its own. */
+const fileOf = (store: Store, id: string): string => join(store.dir, 'objects', id.slice(0, 2), id.slice(2));
+/** Like a store that nobody packed yet: each object is a file of its own. */
+async function unpack(store: Store): Promise<void> {
+  const folder = join(store.dir, 'objects/pack');
+  const packs = readdirSync(folder).filter((name) => name.endsWith('.pack')).map((name) => readFileSync(join(folder, name)));
+  for (const name of readdirSync(folder)) rmSync(join(folder, name), { force: true });
+  for (const pack of packs) assert.equal((await tryGit(store.dir, ['unpack-objects', '-q'], pack)).code, 0);
+}
+const named = ({ problems }: Verified): [string | null, string][] => problems.filter(({ problem }) => !problem.startsWith('git fsck ')).map(({ checkpoint, problem }) => [checkpoint, problem]);
+
+test('a commit that is gone is named also when git has a list of all commits', async () => {
+  const store = await newStore();
+  const [, gone, last] = await putSent(store, makeChain(3)) as [string, string, string];
+  await unpack(store);
+  await gitText(store.dir, ['commit-graph', 'write', '--reachable']);
+  rmSync(fileOf(store, gone), { force: true });
+  const found = await verify(store);
+  assert.deepEqual([found.records.map(({ checkpoint }) => checkpoint), named(found)], [[last], [[gone, HIDDEN]]]);
+});
+
+test('a checkpoint is not blamed for what its parent lacks', async () => {
+  for (const what of ['items.jsonl', '']) {
+    const store = await newStore();
+    const [first] = await putSent(store, makeChain(3)) as [string];
+    await unpack(store);
+    rmSync(fileOf(store, await gitText(store.dir, ['rev-parse', `${first}:${what}`])), { force: true });
+    assert.deepEqual(named(await verify(store)), [[first, 'One of the three files is missing.']], what);
+  }
+});
+
+test('a commit that stands before itself ends the look at a history', async () => {
+  const store = await newStore();
+  const [first, second, third] = await putSent(store, makeChain(3)) as [string, string, string];
+  await unpack(store);
+  // An object under the name of another one.
+  chmodSync(fileOf(store, second), 0o600);
+  copyFileSync(fileOf(store, third), fileOf(store, second));
+  writeFileSync(join(store.dir, 'refs/heads/mail'), `${'e'.repeat(40)}\n`);
+  const found = await verify(store);
+  assert.deepEqual([found.checkpoints, named(found).filter(([, problem]) => problem === HIDDEN)], [2, [['e'.repeat(40), HIDDEN]]]);
+  assert.ok(found.records.every(({ checkpoint }) => checkpoint !== first));
+});
+
+test('behind a commit that cannot be read a record is still looked at', async () => {
+  const store = await newStore();
+  const { id } = await save(store, draft('First', [task('a')]), { record: [{ n: 1, time: '2026-03-02T09:52:10Z', kind: 'asked', text: 'Take 3.90.' }] });
+  appendFileSync(join(store.dir, 'records', `${id}.jsonl`), '{"n":2}\n');
+  writeFileSync(join(store.dir, 'records/notes.txt'), '');
+  writeFileSync(join(store.dir, 'refs/heads/mail'), `${'e'.repeat(40)}\n`);
+  const problems = new Map(named(await verify(store)).map(([checkpoint, problem]) => [problem, checkpoint]));
+  assert.equal(problems.size, 3);
+  assert.equal(problems.get('The record cannot be used: line 2 has no "time".'), id);
+  assert.ok(problems.has('The file "records/notes.txt" belongs to no checkpoint.'));
+});
+
+test('a store in which git finds nothing at all is named', async () => {
+  const store = await newStore();
+  await save(store, draft('First', [task('a')]));
+  writeFileSync(join(store.dir, 'HEAD'), 'nothing\n');
+  const { checkpoints, problems } = await verify(store);
+  assert.deepEqual([checkpoints, problems.at(-1)], [0, { checkpoint: null, problem: 'The history cannot be read.' }]);
+});
+
+test('many long texts are not in memory all at once', async () => {
+  const store = await newStore();
+  const long = ' '.repeat(TEXT_BYTES - 1024);
+  let parent: string | null = null;
+  // Beside the long line stands a short one that changes each time.
+  const chain = Array.from({ length: 7 }, (_, n) => {
+    const [one] = makeChain(1, parent) as [Sent];
+    const item = JSON.parse(one.files['items.jsonl']) as Item;
+    const now = remake(one, { 'items.jsonl': `${JSON.stringify({ ...item, id: 'task:a', text: `Do ${n}.` })}\n${JSON.stringify(item)}${long.slice(n)}\n` });
+    parent = now.id;
+    return now;
+  });
+  await putSent(store, chain);
+  // In KB. How much Node keeps for a while differs from run to run by more than 100 MB.
+  for (const [work, most] of [['verify(store)', 1_300_000], ['brief(store)', 1_300_000], ["blame(store, 'task:a')", 660_000]] as const) {
+    const script = `import { blame, brief, openStore, verify } from ${JSON.stringify(new URL('../src/index.js', import.meta.url).href)}; const store = openStore(${JSON.stringify(store.dir)}); await ${work}; console.log(process.resourceUsage().maxRSS);`;
+    const { code, out, err } = await run(process.execPath, ['--input-type=module', '-e', script]);
+    assert.equal(code, 0, err);
+    assert.ok(Number(out) < most, `${work} ${out}`);
+  }
+});
+
+test('a result is kept for the same text and for no other', () => {
+  const lengths = remember((text) => [...text].map((sign) => sign.codePointAt(0)));
+  assert.deepEqual([lengths('\u{d800}'), lengths('\u{fffd}'), lengths('\u{d800}')], [[0xd800], [0xfffd], [0xd800]]);
+});
+
+test('of long texts only the newest results are kept', () => {
+  let reads = 0;
+  const lengthOf = remember((text) => (reads++, text.length));
+  const [one, two] = ['a', 'b'].map((sign) => sign.repeat(40 * 1024 * 1024)) as [string, string];
+  for (const text of [one, one, two, two]) lengthOf(text, text[0]);
+  assert.equal(reads, 2);
+  // Both together are too long, so the first one went.
+  lengthOf(one, 'a');
+  assert.equal(reads, 3);
+});
+
+test('what has to be kept of a history has an end, and a sentence says so', async () => {
+  const put = async (idOf: (n: number) => string, more: object): Promise<[Store, string]> => {
+    const store = await newStore();
+    let parent: string | null = null;
+    const chain = Array.from({ length: 6 }, (_, n) => {
+      const [one] = makeChain(1, parent) as [Sent];
+      const item = JSON.parse(one.files['items.jsonl']) as Item;
+      const now = remake(one, n === 5 ? {} : { 'items.jsonl': `${JSON.stringify({ ...item, id: idOf(n), text: `Do ${n}.`, ...more })}${' '.repeat(TEXT_BYTES - 1024)}\n` });
+      parent = now.id;
+      return now;
+    });
+    await putSent(store, chain);
+    return [store, chain[5]!.id.slice(0, 10)];
+  };
+  const says = (what: string): object => ({ code: 'STORE', message: `${what} comes to more than 256 MB, and no more is kept at once.` });
+  const [ended, id] = await put((n) => `task:${n}`, { status: 'done', valid_to: '2026-01-05T09:00:00Z' });
+  assert.deepEqual(await refusal(brief(ended)), says(`What ended before the checkpoint ${id}`));
+  assert.deepEqual(await refusal(find(ended, 'shipping')), says('What the items of this history say'));
+  const [changed] = await put(() => 'task:a', {});
+  assert.deepEqual(await refusal(blame(changed, 'task:a')), says('What this history says of task:a'));
+});
+
+test('messages that are too long together are not read, and verify does without them', { skip: process.platform === 'win32' }, async () => {
+  const store = await newStore();
+  await save(store, draft('First', [task('a')]));
+  // A git whose answer to `log` is that long.
+  const bin = folder();
+  const { out } = await run('sh', ['-c', 'command -v git']);
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *%B*) exec head -c 600000000 /dev/zero;; esac\nexec "${out.trim()}" "$@"\n`, { mode: 0o755 });
+  const env = { PATH: `${bin}:${process.env['PATH']}` };
+  const said = await cli(['log', '--store', store.dir], { env });
+  assert.deepEqual([said.code, said.err], [1, 'The messages of this history come to more than 512 MB, and no more are read at once. `checkpoint verify` names one that is too long by itself, and `checkpoint log --limit <n>` reads only the newest.\n']);
+  assert.equal((await cli(['verify', '--store', store.dir], { env })).code, 0);
+});
+
+test('a commit that is too long is named for its length', async () => {
+  const store = await newStore();
+  const [first] = makeChain(1) as [Sent];
+  await putSent(store, [first]);
+  const long = await putCommit(store, `${first.commit}${'a'.repeat(TEXT_BYTES)}`);
+  const says = 'commit is 65 MB long, and no more than 64 MB are read';
+  writeFileSync(join(store.dir, 'refs/heads/mail'), `${long}\n`);
+  assert.deepEqual(named(await verify(store)), [[long, `Its ${says}.`]]);
+  // Also when git lists nothing because of another one.
+  writeFileSync(join(store.dir, 'refs/heads/shop'), `${'e'.repeat(40)}\n`);
+  assert.deepEqual(named(await verify(store)), [[long, `This ${says}, so nobody can tell here what came before it.`], ['e'.repeat(40), HIDDEN]]);
 });
 
 test('a text of more than 64 MB is not read, and verify names it and goes on', async () => {

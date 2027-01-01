@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, lutimesSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, cpSync, existsSync, lutimesSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -32,17 +33,19 @@ test('what a store lacks is missing, and is not fetched from a place that its se
 
 test('the settings of a store cannot make git start a program or write less carefully', async () => {
   const store = await newStore();
-  appendFileSync(join(store.dir, 'config'), '[core]\n\tfsmonitor = true\n\tpager = other\n\tfsync = none\n\tfsyncMethod = writeout-only\n\tattributesFile = other\n[log]\n\tshowSignature = true\n[commit]\n\tgpgSign = true\n[maintenance]\n\tauto = true\n[gc]\n\tauto = 1\n');
-  const wanted = { 'core.fsmonitor': 'false', 'core.pager': 'cat', 'core.fsync': 'committed,loose-object,reference', 'core.fsyncMethod': 'fsync', 'core.attributesFile': devNull, 'log.showSignature': 'false', 'commit.gpgSign': 'false', 'maintenance.auto': 'false', 'gc.auto': '0' };
+  appendFileSync(join(store.dir, 'config'), '[core]\n\tfsmonitor = true\n\tpager = other\n\tfsync = none\n\tfsyncMethod = writeout-only\n\tattributesFile = other\n[log]\n\tshowSignature = true\n[commit]\n\tgpgSign = true\n[maintenance]\n\tauto = true\n[gc]\n\tauto = 1\n[core]\n\tpackedRefsTimeout = -1\n\twarnAmbiguousRefs = true\n[i18n]\n\tcommitEncoding = latin1\n');
+  const wanted = { 'core.fsmonitor': 'false', 'core.pager': 'cat', 'core.fsync': 'committed,loose-object,reference', 'core.fsyncMethod': 'fsync', 'core.attributesFile': devNull, 'log.showSignature': 'false', 'commit.gpgSign': 'false', 'maintenance.auto': 'false', 'gc.auto': '0', 'core.packedRefsTimeout': '1000', 'core.warnAmbiguousRefs': 'false', 'i18n.commitEncoding': 'UTF-8' };
   for (const [name, value] of Object.entries(wanted)) assert.equal((await tryGit(store.dir, ['config', '--get', name])).out.toString(), `${value}\n`, name);
+  await save(store, draft('Größe', [task('a')]));
+  assert.equal((await verify(store)).ok, true);
 });
 
 test('a link in place of a piece, or a section that names hooks, is refused', async () => {
   const whole = await newStore();
   await save(whole, draft('First', [task('a')]), { record: [{ n: 1, time: '2026-03-02T09:52:10Z', kind: 'asked', text: 'Take 3.90.' }] });
   const part = readdirSync(join(whole.dir, 'objects')).find((name) => name.length === 2)!;
-  const files = ['store.json', 'events.jsonl', 'rules.json', 'HEAD', 'config', 'packed-refs', 'reader.json'];
-  const folders = ['records', 'salts', 'servers', 'objects', `objects/${part}`, 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags', 'refs/remotes', 'logs'];
+  const files = ['store.json', 'events.jsonl', 'rules.json', 'HEAD', 'config', 'packed-refs', 'reader.json', 'config.worktree', 'shallow', 'index', '.gitattributes'];
+  const folders = ['info', 'worktrees', 'records', 'salts', 'servers', 'objects', `objects/${part}`, 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags', 'refs/remotes', 'logs'];
   for (const name of [...files, ...folders]) {
     const dir = join(folder(), 'store');
     cpSync(whole.dir, dir, { recursive: true });
@@ -77,6 +80,10 @@ test('a link in place of a piece, or a section that names hooks, is refused', as
     appendFileSync(join(dir, 'config'), `${section}\n`);
     assert.equal((await refusal(() => openStore(dir))).message, `"config" in the store has a section "${name}", and that is not allowed.`);
   }
+  // With `worktreeConfig` git reads this one too.
+  const { dir } = await newStore();
+  writeFileSync(join(dir, 'config.worktree'), '[fsck]\n\tskipList = draft.json\n');
+  assert.equal((await refusal(() => openStore(dir))).message, '"config.worktree" in the store has a section "fsck", and that is not allowed.');
 });
 
 test('the settings of a store lead git into no other folder', async () => {
@@ -85,11 +92,11 @@ test('the settings of a store lead git into no other folder', async () => {
     appendFileSync(join(dir, 'config'), `${line}\n`);
     return dir;
   };
-  for (const line of ['[extensions]\n\trefStorage = files:///other', '[extensions] refstorage = "files://../other"', '[extensions]\n\trefStorage = files\\\n://other', '[core]\n\tworktree = ..', '[core] WorkTree="/other"']) {
+  for (const line of ['[extensions]\n\trefStorage = files:///other', '[extensions] refstorage = "files://../other"', '[extensions]\n\trefStorage = files\\\n://other', '[core]\n\tworktree = ..', '[core] WorkTree="/other"', '[x "#"][extensions] refStorage = files:///other', '[x ";"][core] worktree = ..', '[x "\u{2028}#"][core] worktree = ..', '[extensions]\n\trefStorage = reftable']) {
     const dir = await withLine(line);
     assert.equal((await refusal(() => openStore(dir))).message, '"config" in the store leads git to another folder, and that is not allowed.', line);
   }
-  for (const line of ['[extensions]\n\trefStorage = files', '[extensions]\n\trefStorage = "files" ; as always', '# refStorage = files:///other', '[extensions]\n\tworktreeConfig = true', '[core]\n\tbare = false']) openStore(await withLine(line));
+  for (const line of ['[extensions]\n\trefStorage = files', '[extensions]\n\trefStorage = "files" ; as always', '# refStorage = files:///other', '[extensions]\n\tworktreeConfig = true', '[core]\n\tbare = false', '# no [include] here', '\t; nor [fsck]', '#[core] worktree = ..']) openStore(await withLine(line));
 });
 
 test('a folder in the place of a file, and a file in the place of a folder, is named', async () => {
@@ -106,10 +113,42 @@ test('a folder in the place of a file, and a file in the place of a folder, is n
     const { dir } = await put(name);
     assert.equal((await refusal(() => openStore(dir))).message, `The store cannot be opened: ${message} cannot be read.`);
   }
+  // git says that itself.
+  const { dir } = await newStore();
+  rmSync(join(dir, 'objects'), { recursive: true });
+  openStore(dir);
   // With these the history is still there, so verify says it and goes on.
+  const { checkpoints, problems } = await verify(openStore((await put('rules.json')).dir));
+  assert.deepEqual([checkpoints, problems], [1, [{ checkpoint: null, problem: 'rules.json cannot be read, so nothing is written.' }]]);
   for (const [name, kind] of [['events.jsonl', 'file'], ['records', 'folder']] as const) {
     const { checkpoints, problems, without_event } = await verify(openStore((await put(name)).dir));
     assert.deepEqual([checkpoints, without_event, problems], [1, 0, [{ checkpoint: null, problem: `"${name}" in the store cannot be read. Look at its rights, and whether it is a ${kind}.` }]]);
+  }
+});
+
+test('a folder that this account may not look into is named', async () => {
+  const { dir } = await newStore();
+  const [real, list] = [fs.lstatSync, fs.readdirSync];
+  // Whoever is root may look into all.
+  const lookWith = (lstatSync: unknown) => Object.assign(fs, { lstatSync });
+  lookWith((path: string, how: object) => {
+    if (path.endsWith('grafts')) throw Object.assign(new Error('no'), { code: 'EACCES' });
+    return real(path, how);
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal((await refusal(() => openStore(dir))).message, 'The store cannot be opened: its folder "info" cannot be read.');
+    lookWith(real);
+    fs.readdirSync = ((path: string, how: object) => {
+      if (path === dir) throw Object.assign(new Error('no'), { code: 'EACCES' });
+      return list(path, how);
+    }) as typeof list;
+    syncBuiltinESMExports();
+    assert.equal((await refusal(() => openStore(dir))).message, 'The store cannot be opened: its folder cannot be read.');
+  } finally {
+    lookWith(real);
+    fs.readdirSync = list;
+    syncBuiltinESMExports();
   }
 });
 
@@ -160,7 +199,7 @@ test('an item of the history that does not keep the form is refused and never pr
 });
 
 test('a named pipe in the place of a file of the store keeps nobody waiting', { skip: process.platform === 'win32' }, async () => {
-  const pieces = ['store.json', 'rules.json', 'events.jsonl', 'reader.json', 'packed-refs', 'config', 'HEAD', 'shallow', 'index', 'info/grafts', 'info/attributes', '.gitattributes'];
+  const pieces = ['store.json', 'rules.json', 'events.jsonl', 'reader.json', 'packed-refs', 'config', 'HEAD', 'shallow', 'index', 'info/grafts', 'info/attributes', '.gitattributes', '.mailmap', `sharedindex.${'a'.repeat(40)}`, 'b'.repeat(40)];
   const below = ['objects/info/commit-graph', 'objects/pack/multi-pack-index', `objects/ab/${'c'.repeat(38)}`, 'logs/refs/heads/main', 'refs/heads/mail', 'worktrees/a/gitdir'];
   await Promise.all([...pieces, ...below].map(async (name) => {
     const { dir } = await newStore();
@@ -171,4 +210,23 @@ test('a named pipe in the place of a file of the store keeps nobody waiting', { 
     const { status, stderr } = spawnSync(process.execPath, [cliFile, 'verify', '--store', dir], { encoding: 'utf8', timeout: 10_000 });
     assert.deepEqual([name, status, stderr], [name, 1, `"${name}" in the store is no ordinary file, and that is not allowed.\n`]);
   }));
+});
+
+test('a salt that is a named pipe stops nothing, because nobody opens it', { skip: process.platform === 'win32' }, async () => {
+  const store = await newStore();
+  const { id } = await save(store, draft('First', [task('a')]));
+  mkdirSync(join(store.dir, 'salts'));
+  assert.equal((await run('mkfifo', [join(store.dir, 'salts', id)])).code, 0);
+  const { status, stdout } = spawnSync(process.execPath, [cliFile, 'verify', '--store', store.dir], { encoding: 'utf8', timeout: 10_000 });
+  assert.deepEqual([status, /The store is whole: 1 checkpoint\./.test(stdout)], [0, true]);
+});
+
+test('a record that is too long to be read is named', async () => {
+  const store = await newStore();
+  const { id } = await save(store, draft('First', [task('a')]), { record: [{ n: 1, time: '2026-03-02T09:52:10Z', kind: 'asked', text: 'Take 3.90.' }] });
+  // It takes no room on the disk.
+  truncateSync(join(store.dir, 'records', `${id}.jsonl`), 3 * 1024 ** 3);
+  const message = `"records/${id}.jsonl" is 3072 MB long, and no more than 512 MB are read.`;
+  assert.deepEqual(await refusal(show(store)), { code: 'STORE', message });
+  assert.deepEqual((await verify(store)).problems, [{ checkpoint: id, problem: message }]);
 });

@@ -2,7 +2,7 @@ import { findLine } from '../blame.ts';
 import { LOOK_BACK } from '../brief.ts';
 import { readItems } from '../form/read.ts';
 import type { Item } from '../form/types.ts';
-import { readObjects } from '../git/objects.ts';
+import { readMany } from '../git/objects.ts';
 import { gitText } from '../git/run.ts';
 import type { Store } from '../git/store.ts';
 
@@ -18,7 +18,8 @@ export async function endedBefore(store: Store, tip: string | null, ids: string[
   const commits = new Set([...(await walk('--first-parent')), ...(await walk())]);
   const waiting = new Set(ids);
   const found: Item[] = [];
-  for (const blob of await readObjects(store, [...commits].map((commit) => `${commit}:items.jsonl`))) {
+  for await (const blob of readMany(store, [...commits].map((commit) => `${commit}:items.jsonl`), 50)) {
+    if (waiting.size === 0) break;
     for (const id of waiting) {
       const last = findLine(blob?.text ?? '', id);
       if (last === null) continue;

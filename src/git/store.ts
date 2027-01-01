@@ -52,7 +52,7 @@ export function listObjects(dir: string): Dirent[] {
   } catch (error) {
     // git says itself that it is missing.
     if (codeOf(error) === 'ENOENT') return [];
-    throw new CheckpointError('STORE', 'The store cannot be opened: its folder "objects" cannot be read.');
+    throw cannotRead('objects');
   }
 }
 
@@ -63,17 +63,21 @@ function refuseOdd(name: string, about: Dirent | Stats): void {
   if (!about.isFile() && !about.isDirectory() && !name.startsWith('salts/')) throw new CheckpointError('STORE', `"${name}" in the store is no ordinary file, and that is not allowed.`);
 }
 
+const cannotRead = (folder: string): CheckpointError => new CheckpointError('STORE', `The store cannot be opened: its folder "${shownName(folder)}" cannot be read.`);
+
 /** Looks at one piece, and says whether it is there. */
 function checkPiece(dir: string, name: string): boolean {
+  let about: Stats | undefined;
   try {
-    const about = lstatSync(join(dir, name), { throwIfNoEntry: false });
-    if (about) refuseOdd(name, about);
-    return about !== undefined;
+    about = lstatSync(join(dir, name), { throwIfNoEntry: false });
   } catch (error) {
     // A file stands where the folder around it belongs.
     if (codeOf(error) === 'ENOTDIR') return false;
+    if (name.includes('/')) throw cannotRead(dirname(name));
     throw error;
   }
+  if (about) refuseOdd(name, about);
+  return about !== undefined;
 }
 
 /** The same for all that lies in a folder of the store, at any depth. Another program can take a folder away while this looks. */
@@ -83,7 +87,7 @@ function checkBelow(dir: string, place: string): void {
     entries = readdirSync(join(dir, place), { withFileTypes: true });
   } catch (error) {
     if (codeOf(error) === 'ENOENT' || (codeOf(error) === 'ENOTDIR' && place !== 'refs')) return;
-    throw new CheckpointError('STORE', `The store cannot be opened: its folder "${shownName(place)}" cannot be read.`);
+    throw cannotRead(place);
   }
   for (const entry of entries) {
     const name = `${place}/${entry.name}`;
@@ -97,15 +101,17 @@ function checkBelow(dir: string, place: string): void {
  * No setting of ours can switch them off.
  */
 const SECTION = /\[(hook|include|includeif|fsck|mailmap)[\s."\]]/iu;
-/** Newer versions of git find the branches in the folder that stands here. The bare name of a form is none. */
-const OTHER_REFS = /^[^#;\n]*\brefstorage\s*=(?!\s*"?\w+"?\s*(?:[#;]|$))/imu;
+/** Newer versions of git find the branches in the folder that stands here, or in files of another form, at which nobody looks here. `init` writes "files". */
+const OTHER_REFS = /\brefstorage\s*=(?!\s*"?files"?\s*(?:[#;]|$))/imu;
 /** With this git goes into the folder that stands here before it packs, and reads a file there. Our own `core.bare` or `core.worktree` does not keep it from that. */
-const WORK_TREE = /^[^#;\n]*\bworktree\s*=/imu;
+const WORK_TREE = /\bworktree\s*=/iu;
+/** A line that is a comment for git. Only \n ends one there, and a sign that ends a line elsewhere must not hide the rest. */
+const COMMENT = /(?<![^\n])[ \t\r]*[#;][^\n]*/g;
 
 function checkConfig(dir: string, name: string): void {
   let text: string;
   try {
-    text = readFileSync(join(dir, name), 'utf8');
+    text = readFileSync(join(dir, name), 'utf8').replace(COMMENT, '');
   } catch {
     throw new CheckpointError('STORE', `The store cannot be opened: its file "${name}" cannot be read.`);
   }
@@ -117,6 +123,14 @@ function checkConfig(dir: string, name: string): void {
 /** A store can come from another computer. It must not lead our writing to another place, nor git to another program. */
 function checkFiles(dir: string): void {
   for (const name of PIECES) if (checkPiece(dir, name) && name.startsWith('config')) checkConfig(dir, name);
+  // With some settings git reads files here that are no pieces of a store, and it takes a file with the id of a commit as its name for a branch. A link there can be the draft of somebody.
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    throw new CheckpointError('STORE', 'The store cannot be opened: its folder cannot be read.');
+  }
+  for (const entry of entries) if (!entry.isSymbolicLink()) refuseOdd(shownName(entry.name), entry);
   listObjects(dir);
   // git writes the texts, the ends of the branches and what it notes about them in here. The others tell it or us what to read.
   for (const name of ['objects', 'refs', 'logs', 'worktrees', 'salts', 'servers']) checkBelow(dir, name);
