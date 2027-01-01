@@ -50,6 +50,7 @@ export type Trouble =
   | { do: 'change'; body: (body: any) => unknown } // the right answer, changed
   | { do: 'bytes'; of: (text: string) => Buffer } // the right answer, in other bytes
   | { do: 'late'; until: Promise<unknown> } // the right answer, and not before that
+  | { do: 'half'; rest: Promise<unknown> } // half of the right answer comes, and the rest behind that
   | { do: 'endless'; with?: string }
   | { do: 'silent' };
 
@@ -135,6 +136,11 @@ export class SmallServer {
     if (trouble?.do === 'cut after') return void request.socket.destroy();
     response.writeHead(status, { 'content-type': 'application/json', 'content-length': bytes.length, ...(trouble?.do === 'answer' && trouble.headers) });
     if (trouble?.do === 'cut inside') return void response.write(text.slice(0, text.length / 2), () => request.socket.destroy());
+    if (trouble?.do === 'half') {
+      response.write(bytes.subarray(0, bytes.length / 2));
+      await trouble.rest;
+      return void response.end(bytes.subarray(bytes.length / 2));
+    }
     response.end(bytes);
   }
 

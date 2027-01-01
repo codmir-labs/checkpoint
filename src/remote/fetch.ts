@@ -54,6 +54,8 @@ export interface Fetched {
 
 /** So many are asked for at the same time. */
 const AT_ONCE = 6;
+/** So many texts that take too long even alone are waited for. Then the line here is too slow for what is left. */
+const SLOW = 3;
 /** What is stored in one step. */
 const STEP = { count: 50, bytes: 16 * 1024 * 1024 };
 
@@ -104,7 +106,7 @@ async function fetchThrough(store: Store, door: Door, remote: Remote, whose: Who
   // The last one is the first one of the order. Of the others those come first that need the least, so a long line cannot use up the call.
   const turns = whole.toSorted((a, b) => turnOf(b.name) - turnOf(a.name) || lengthOf(b) - lengthOf(a));
   const wanted = inOrder(missing, turns.map(({ end }) => end), wrong);
-  const { count, bad } = await bring(store, door, wanted, missing, wrong, bytes, most, options);
+  const { count, bad, slow } = await bring(store, door, wanted, missing, wrong, bytes, most, options);
   const came = whole.filter(({ end }) => !bad.has(end));
   await checkComplete(store, came.map(({ end }) => end));
   const { before, now, unheld, full } = await remember(store, door, remote, whose, came.map(({ name, end }) => ({ line: name, end })), { eventBytes: most.eventBytes, signal: options.signal });
@@ -112,7 +114,7 @@ async function fetchThrough(store: Store, door: Door, remote: Remote, whose: Who
     const refused = bad.get(line.end);
     if (refused === 'gone' || cut.has(line.end)) return { line: line.name, end: line.end, state: 'incomplete' };
     if (refused && refused !== 'late') return { line: line.name, end: line.end, state: 'refused', ...refused };
-    const problem = unread.has(line.end) ? tooMuch : refused ? sayLate(most) : unheld.has(line.name) ? NO_SUCH_NAME : full.get(line.name);
+    const problem = unread.has(line.end) ? tooMuch : refused ? (slow ? TOO_SLOW : sayLate(most)) : unheld.has(line.name) ? NO_SUCH_NAME : full.get(line.name);
     if (problem !== undefined) return { line: line.name, end: line.end, state: 'refused', problem, ...(unread.has(line.end) || refused ? { late: true } : {}) };
     // Another fetch can be further than this one.
     const [old, end] = [before.get(line.name), now.get(line.name) ?? line.end];
@@ -122,6 +124,8 @@ async function fetchThrough(store: Store, door: Door, remote: Remote, whose: Who
 }
 
 const sayLate = (most: Limits): string => `More than ${writeSize(most.fetchBytes)} came in this call, and this line was not whole by then. What came is kept: fetch again if you expect so much.`;
+/** What came whole is here by then, also of this line. */
+const TOO_SLOW = 'Your connection is too slow for a text on this line or on the lines before it: what one request asks for has to come within a minute, and it did not when it was asked for alone either. What came is kept. A faster connection brings the rest.';
 
 interface Missing {
   lines: ListAnswer['lines'];
@@ -217,6 +221,8 @@ async function askBelow(store: Store, door: Door, { lines, missing, lacks, far }
       for (const [index, given] of part.entries()) {
         const id = ids[index]!;
         bytes += given.bytes;
+        // It stays one that nobody has looked for.
+        if ('tooSlow' in given) continue;
         far.delete(id);
         if ('gone' in given) {
           lacks.add(id);
@@ -300,6 +306,8 @@ interface Brought {
   count: number;
   /** What did not pass the look, and all that is built on it. `gone`: the server does not have the text. `late`: the call ended before its turn. */
   bad: Map<string, Bad | 'gone' | 'late'>;
+  /** Whether those that are late are so because the line here is slow. */
+  slow: boolean;
 }
 
 /**
@@ -318,6 +326,9 @@ async function bring(store: Store, door: Door, wanted: string[], missing: Missin
   /** What came in this call, also what nobody can use. */
   let all = before;
   let count = 0;
+  /** Six large texts at once can be too much for a line that brings each one of them in time. */
+  let atOnce = AT_ONCE;
+  let slow = 0;
   const items = new Map<string, string>();
   const itemsOf = async (id: string | undefined): Promise<string | null> => {
     if (id === undefined) return null;
@@ -358,6 +369,12 @@ async function bring(store: Store, door: Door, wanted: string[], missing: Missin
   };
   const step = async (asked: string[]): Promise<void> => {
     const part = await Promise.all(asked.map(get));
+    for (const [index, given] of part.entries()) {
+      if (reason !== undefined || !given || !('tooSlow' in given)) continue;
+      atOnce = 1;
+      if (slow < SLOW) part[index] = await get(asked[index]!);
+      if (part[index] && 'tooSlow' in part[index]) slow++;
+    }
     if (reason === undefined) await checkKey(door, part).catch((error: unknown) => (reason ??= error));
     for (const [index, given] of part.entries()) {
       const id = asked[index]!;
@@ -366,6 +383,10 @@ async function bring(store: Store, door: Door, wanted: string[], missing: Missin
       // What is built on one that did not come cannot be stored without it. When it was a request that failed, the call ends behind this step.
       if (given === undefined || 'gone' in given) {
         bad.set(id, 'gone');
+        continue;
+      }
+      if ('tooSlow' in given) {
+        bad.set(id, 'late');
         continue;
       }
       await breathe();
@@ -381,14 +402,16 @@ async function bring(store: Store, door: Door, wanted: string[], missing: Missin
     }
   };
   try {
-    for (let at = 0; at < wanted.length && reason === undefined; at += AT_ONCE) {
-      if (all > most.fetchBytes) {
+    for (let at = 0; at < wanted.length && reason === undefined; ) {
+      if (all > most.fetchBytes || slow >= SLOW) {
         // What is whole by now still moves, and so the next call has less to bring.
         for (const id of wanted.slice(at)) if (!onBad(id)) bad.set(id, 'late');
         break;
       }
-      await step(wanted.slice(at, at + AT_ONCE).filter((id) => !onBad(id)));
-      if (reason === undefined) during?.({ kind: 'far', done: Math.min(at + AT_ONCE, wanted.length), of: wanted.length });
+      const some = wanted.slice(at, at + atOnce);
+      at += some.length;
+      await step(some.filter((id) => !onBad(id)));
+      if (reason === undefined) during?.({ kind: 'far', done: at, of: wanted.length });
     }
   } catch (error) {
     reason ??= error;
@@ -396,7 +419,7 @@ async function bring(store: Store, door: Door, wanted: string[], missing: Missin
   await flush();
   if (reason !== undefined) throw reason;
   if (count > STEP.count) await packNow(store);
-  return { count, bad };
+  return { count, bad, slow: slow > 0 };
 }
 
 /** The last look before a name leads to something: git goes through all that the ends need and that no name leads to yet. */

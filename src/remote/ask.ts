@@ -82,6 +82,15 @@ class TooLong extends CheckpointError {
   }
 }
 
+/** An answer that had begun to come when its time was over. A line that is down gives nothing of it. */
+class TooSlow extends CheckpointError {
+  readonly bytes: number;
+  constructor(message: string, bytes: number) {
+    super('SERVER', message);
+    this.bytes = bytes;
+  }
+}
+
 interface Answer {
   status: number;
   body: unknown;
@@ -90,8 +99,13 @@ interface Answer {
   after: number | null;
 }
 
+/** How much of an answer was here, also when the rest did not come. */
+interface Came {
+  bytes: number;
+}
+
 /** What a server gives for one checkpoint, and how long the answer was. All but the first keeps only its own line away. */
-export type Given = { bytes: number } & (Sent | { gone: 'said' | 'perhaps' } | { unreadable: true } | { tooLong: true } | { noForm: true });
+export type Given = { bytes: number } & (Sent | { gone: 'said' | 'perhaps' } | { unreadable: true } | { tooLong: true } | { tooSlow: true } | { noForm: true });
 
 /** The doors of one server, for one of its two places. */
 export interface Door {
@@ -112,7 +126,7 @@ export function openDoor(remote: Remote, whose: Whose, given: Partial<Limits> = 
   refuseUnsafe(remote.address);
   const headers = { authorization: `Bearer ${readKey(remote.key_file)}`, accept: 'application/json', 'accept-encoding': 'identity', 'user-agent': 'checkpoint' };
 
-  async function once(path: string, body: string | null): Promise<Answer> {
+  async function once(path: string, body: string | null, came: Came): Promise<Answer> {
     const response = await fetch(`${remote.address}${path}`, {
       // The key goes to the address that the person gave, and to no other one that a server names.
       redirect: 'manual',
@@ -124,15 +138,16 @@ export function openDoor(remote: Remote, whose: Whose, given: Partial<Limits> = 
       void response.body?.cancel().catch(() => {});
       return refuse(`The server "${remote.name}" sends to another address, and your key is not taken there. If it has moved, take it away with \`checkpoint remote remove ${remote.name}\` and add it with the new address.`);
     }
-    return { status, ...(await readBody(response)), after: readAfter(response.headers) };
+    return { status, ...(await readBody(response, came)), after: readAfter(response.headers) };
   }
 
   /** Counts while it reads, because a server that never ends says nothing about it beforehand. */
-  async function readBody(response: Response): Promise<Pick<Answer, 'body' | 'bytes'>> {
+  async function readBody(response: Response, came: Came): Promise<Pick<Answer, 'body' | 'bytes'>> {
     const parts: Uint8Array[] = [];
     let size = 0;
     for await (const part of (response.body ?? []) as AsyncIterable<Uint8Array>) {
       size += part.length;
+      came.bytes = size;
       // Leaving the loop closes the line.
       if (size > limits.answerBytes) throw new TooLong(remote.name, response.status);
       parts.push(part);
@@ -165,10 +180,10 @@ export function openDoor(remote: Remote, whose: Whose, given: Partial<Limits> = 
     return true;
   }
 
-  async function onceOpen(path: string, body: string | null): Promise<Answer> {
+  async function onceOpen(path: string, body: string | null, came: Came): Promise<Answer> {
     for (;;) {
       for (let left = shutUntil - performance.now(); left > 0; left = shutUntil - performance.now()) await rest(left);
-      const answer = await once(path, body);
+      const answer = await once(path, body, came);
       if (answer.status !== 429) {
         vain = 0;
         return answer;
@@ -184,11 +199,14 @@ export function openDoor(remote: Remote, whose: Whose, given: Partial<Limits> = 
   async function ask(path: string, body: string | null = null): Promise<Answer> {
     for (let last = false; ; last = true) {
       let answer: Answer | null = null;
+      const came: Came = { bytes: 0 };
       try {
-        answer = await onceOpen(path, body);
+        answer = await onceOpen(path, body, came);
         if (answer.status !== 503 || last) return answer;
       } catch (error) {
         if (error instanceof CheckpointError) throw error;
+        // The same once more beside the same others takes as long again. Whoever asked can ask for it alone.
+        if (came.bytes > 0 && (error as Error).name === 'TimeoutError' && (last || path.includes('/files'))) throw new TooSlow(sayBroken(error), came.bytes);
         if (last) return refuse(sayBroken(error));
       }
       await rest(Math.min(answer?.after ?? limits.pauseMs, limits.longestPauseMs));
@@ -229,8 +247,10 @@ export function openDoor(remote: Remote, whose: Whose, given: Partial<Limits> = 
     async files(id) {
       const answer = await ask(`/${id}/files?whose=${whose}`).catch((error: unknown) => {
         if (error instanceof TooLong && error.status === 200) return null;
+        if (error instanceof TooSlow) return error;
         throw error;
       });
+      if (answer instanceof TooSlow) return { tooSlow: true, bytes: answer.bytes };
       if (answer === null) return { tooLong: true, bytes: limits.answerBytes };
       const { status, body, bytes } = answer;
       if (status === 422 && readRefusal(status, body).code === 'removed') return { gone: 'said', bytes };

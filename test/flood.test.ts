@@ -184,6 +184,48 @@ test('answers that nobody can use take the room of no line that came before or t
   await sound(store);
 });
 
+const SLOW = 'Your connection is too slow for a text on this line or on the lines before it: what one request asks for has to come within a minute, and it did not when it was asked for alone either. What came is kept. A faster connection brings the rest.';
+
+test('a connection that is too slow for six long texts at once brings them one after the other', async () => {
+  const server = await smallServer(key);
+  for (let n = 0; n < 8; n++) putOnLine(server, `long-${n}`, chainOf(`long-${n}`, 1));
+  // The first six do not come beside each other. Behind them no other one is asked for before the last one is here.
+  let texts = 0;
+  let atOnce = 0;
+  let open = 0;
+  server.trouble = ({ path }) => {
+    if (!path.includes('/files')) return null;
+    if (texts++ < 6) return { do: 'half', rest: new Promise(() => {}) };
+    atOnce = Math.max(atOnce, ++open);
+    return { do: 'late', until: new Promise<void>((resolve) => setTimeout(() => (open--, resolve()), 50)) };
+  };
+  const store = await storeAt(server);
+  const { checkpoints, lines } = await fetchFrom(store, at({ timeoutMs: 1000 }));
+  assert.deepEqual([checkpoints, lines.every(({ state }) => state === 'new'), textsAsked(server), atOnce], [8, true, 6 + 6 + 2, 1]);
+  await sound(store);
+});
+
+test('texts that come too slowly keep only their own lines away, and what is whole by then moves', async () => {
+  const server = await smallServer(key);
+  const main = chainOf('main', 2);
+  putOnLine(server, 'main', main);
+  const store = await storeAt(server);
+  await fetchFrom(store, quick);
+  putOnLine(server, 'main', goOn(main, 1));
+  for (let n = 0; n < 30; n++) putOnLine(server, `long-${n}`, chainOf(`long-${n}`, 1));
+  const slow = new Set([...own(server).lines].filter(([name]) => name.startsWith('long')).map(([, { end }]) => end));
+  server.trouble = ({ path }) => (path.includes('/files') && slow.has(path.slice(1, 41)) ? { do: 'half', rest: new Promise(() => {}) } : null);
+  const from = server.seen.length;
+  const fetched = await fetchFrom(store, at({ timeoutMs: 1000 }));
+  assert.deepEqual([states(fetched)['main'], states(fetched)['long-0'], problemOf(fetched, 'long-0'), fetched.lines.filter(({ late }) => late).length], ['moved', 'refused', SLOW, 30]);
+  // Six at once, three of them alone, and then nobody waits for the others.
+  assert.equal(textsAsked(server, from), 6 + 3);
+  // A server that gives nothing of them is not there, and then nobody asks for one alone.
+  server.trouble = ({ path }) => (path.includes('/files') ? { do: 'silent' } : null);
+  assert.match((await refusal(fetchFrom(store, at({ timeoutMs: 300 })))).message, /did not answer in time, twice/);
+  await sound(store);
+});
+
 test('fetch says how a line comes that a limit kept away', async () => {
   const server = await smallServer(key);
   server.rowsMost = 2;
