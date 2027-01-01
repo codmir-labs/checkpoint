@@ -218,6 +218,7 @@ export class CheckpointServer {
     if (push === null) return badPush('This is not the form of a push.');
     const { whose, line, from, to, checkpoints } = push;
     if (checkpoints.length > this.most.count) return refuse(413, 'too-many', 'These are too many checkpoints for one push.', { most: this.most.count });
+    if (lettersIn(checkpoints, this.most.bytes) > this.most.bytes) return refuse(413, 'too-large', 'The texts of this request get too long when their letters are written out.');
     const place = this.place(project, whose, person);
     const added = new Map();
     const find = (id) => added.get(id) ?? place.all.get(id);
@@ -318,6 +319,15 @@ function readPush(body) {
   if (!['own', 'shared'].includes(whose) || branchFault(line) !== null || !(from === null || isId(from)) || !isId(to)) return null;
   if (!Array.isArray(checkpoints) || !checkpoints.every(isSent) || new Set(checkpoints.map(({ id }) => id)).size < checkpoints.length) return null;
   return { whose, line, from, to, checkpoints };
+}
+
+/** How many letters the look for keys goes through: NFKC makes up to eighteen of one. It stops behind the limit. In short pieces, because a long row of marks takes NFKC the square of its length. */
+function lettersIn(checkpoints, limit) {
+  let letters = 0;
+  for (const text of checkpoints.flatMap(({ files }) => Object.values(files))) {
+    for (let at = 0; at < text.length && letters <= limit; at += 500) letters += text.slice(at, at + 500).normalize('NFKC').length;
+  }
+  return letters;
 }
 
 /** A checkpoint and all that comes before it. */

@@ -14,6 +14,7 @@
 
 - The server of `examples/server` lets a refusal arrive. A program that closes the line after each request and was still sending a large push often saw a broken line in place of the `404` or `403`. `checkpoint` itself always got it. Whoever copied the server copies `server.mjs` anew.
 - [`docs/SERVER.md`](docs/SERVER.md) decides what it left open, each time as `examples/server` and `checkpoint` did it already: among others a field or a parameter that is there twice, other methods, what looks random, and the line `Items:` when the text of the parent was taken out. It says how to refuse a program that is still sending, and how large a state can get.
+- The same server refuses a push whose letters get more than 4 million when they are written out for the look for keys. Such a push held up everybody else several times as long as any other. Ordinary text stays below that.
 - Two more made-up pushes in [`examples/cases/`](examples/cases/README.md) try how far before a key the word for it counts.
 
 **Smaller things.**

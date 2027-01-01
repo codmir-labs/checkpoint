@@ -353,6 +353,8 @@ Whoever runs the server does it there, by a way of the server's own: none of the
 
 A state can have almost 4 MB, because a word has no longest, and NFKC makes up to eighteen letters of one. So do this look before steps 3 to 10 and not while they keep others out, and in a process of its own when your language does one thing at a time.
 
+**You can also set a limit before the look:** count the letters of all texts of a push as NFKC writes them out, in pieces of some hundred letters, so that no row of marks gets long. `examples/server` refuses a push as `too-large` when they are more than a push may have bytes. Ordinary text stays below that, also 4 MB of Chinese, because few letters have less bytes than NFKC makes letters of them. Another limit is right too, and so is none.
+
 **Then these steps**, and the first one that finds something ends it:
 
 1. A pattern of `first` matches: it is a key.

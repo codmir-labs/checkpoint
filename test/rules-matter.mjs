@@ -449,6 +449,7 @@ const rules = [
   { rule: 'The key comes before the body.', file: 'examples/server/server.mjs', old: 'const early = this.answer(asked);', now: 'const early = null;', tests: ['example-server'] },
   { rule: 'A refusal reaches also who is still sending.', file: 'examples/server/server.mjs', old: 'if (early && size > 4 * this.most.bytes) break;', now: 'if (early) break;', tests: ['example-server'] },
   { rule: 'But nobody is read without an end.', file: 'examples/server/server.mjs', old: 'if (early && size > 4 * this.most.bytes) break;', now: '', tests: ['example-server'] },
+  { rule: 'Letters count as they are written out.', file: 'examples/server/server.mjs', old: "text.slice(at, at + 500).normalize('NFKC').length", now: 'text.slice(at, at + 500).length', tests: ['example-server'] },
   { rule: 'A key that may only read does not write.', file: 'examples/server/server.mjs', old: 'if (!who.write) return', now: 'if (who.write === null) return', tests: ['example-server'] },
   { rule: 'And whether it may write.', file: 'examples/server/server.mjs', old: "        if (!who.write) return answer(403, { message: 'This key may only read.' });\n        return body && this.#push(who, body);", now: "        return body && (who.write ? this.#push(who, body) : answer(403, { message: 'This key may only read.' }));", tests: ['example-server'] },
   { rule: 'A name that the disk refuses keeps only its own line away.', file: 'src/remote/ends.ts', old: 'if (written && !OF_THE_DISK', now: 'if (id === \'\' && !OF_THE_DISK', tests: ['lies'] },

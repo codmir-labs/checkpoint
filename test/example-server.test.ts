@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { addRemote, fetchFrom, pull, push, save, startBranch, verify, type Item, type Sent } from '../src/index.ts';
-import { before, cli, draft, folder, newStore, notOurs, run, task } from './help.ts';
+import { before, cli, draft, folder, newStore, notOurs, run, SLOWER, task } from './help.ts';
 import { madeUpKey, type Place } from './small-server.ts';
 import { makeChain, quick, remake, saveMany } from './two-computers.ts';
 
@@ -285,6 +285,24 @@ test('it does what the paper decides about an address, a field that is there twi
   assert.equal(real.takeOut('tea-shop', two.id), 1);
   const count = (items: string): string => said(put([remake(three, {}, (text) => text.replace(/\nItems: .*/, items))], { line: `new${items.length}` }));
   assert.deepEqual(['\nItems: 7 new, 7 changed, 0 closed, 0 taken back', '\nItems: 07 new, 7 changed, 0 closed, 0 taken back', ''].map(count), ['200', '422 bad-push', '422 bad-push']);
+});
+
+test('a text that gets many times as long is refused before the look for keys, and ordinary Chinese is taken', () => {
+  const { put } = scene();
+  const [one] = chain as [Sent];
+  // NFKC makes eighteen letters of this one.
+  const long = remake(one, { 'state.md': `${'\u{fdfa}'.repeat(1_300_000)}\n` });
+  const from = performance.now();
+  assert.equal(said(put([long])), '413 too-large');
+  const took = performance.now() - from;
+  assert.ok(took < 1000 * SLOWER, `${took} ms`);
+
+  const [item] = itemsOf(one) as [Item];
+  const items = Array.from({ length: 825 }, (_, n) => ({ ...item, id: `task:tea-${String(n).padStart(3, '0')}`, text: '茶'.repeat(500), quote: '好'.repeat(1000) }));
+  const chinese = remake(one, { 'items.jsonl': items.map((each) => `${JSON.stringify(each)}\n`).join('') }, (text) => text.replace('1 new', '825 new'));
+  const size = Buffer.byteLength(chinese.files['items.jsonl']);
+  assert.ok(size > 3_850_000 && size < 4_000_000, `${size}`);
+  assert.equal(said(put([chinese])), '200');
 });
 
 test('the key comes before the body', async () => {
