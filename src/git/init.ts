@@ -79,7 +79,7 @@ export async function initStore(path: string): Promise<Store> {
       if (began && !isStillOurs(own)) continue;
       throw isMade(dir) ? isThere() : inWords(error);
     } finally {
-      if (began) clear(own);
+      if (began) await clear(own);
     }
   }
   // The disk may take a folder and no file: then nobody took anything away, and it says why.
@@ -109,11 +109,17 @@ function makeFolder(dir: string): void {
   }
 }
 
-function clear(own: string): void {
-  try {
-    rmSync(own, { recursive: true, force: true, maxRetries: 3 });
-  } catch {
-    // It changes nothing about the store, and the next `init` that makes one takes it away.
+/** The git of another `init` can still write in the folder that we took away from it. `maxRetries` did not help there with Node 22.24. */
+async function clear(own: string): Promise<void> {
+  for (let tries = 0; tries < 20; tries++) {
+    try {
+      rmSync(own, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      // What stays changes nothing about the store, and the next `init` that makes one takes it away.
+      if (!['ENOTEMPTY', 'EBUSY', 'EPERM'].includes(codeOf(error))) return;
+      await wait(50);
+    }
   }
 }
 

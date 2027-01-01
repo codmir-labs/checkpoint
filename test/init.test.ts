@@ -406,6 +406,14 @@ test('verify looks into no folder of an init that came too late', async () => {
   assert.equal((await verify(store)).ok, true);
 });
 
+test('a folder of its own that does not go at the first try goes at the next', async () => {
+  const dir = join(folder(), 'store');
+  // As when the git of another `init` writes a file there while the folder is taken away.
+  const ran = await run(process.execPath, [...before("const { rmSync: remove } = fs; let tries = 0; fs.rmSync = (...given) => (tries++ === 0 ? no('ENOTEMPTY') : remove(...given))"), cliFile, 'init', dir]);
+  assert.deepEqual([ran.code, ran.err], [0, '']);
+  assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith('init.')), []);
+});
+
 test('eight at once, with hard links and without, in a new folder and on what others left: one makes the store and uses it at once', async () => {
   const half = { 'init.lock': lock(), HEAD, 'rules.json': '', 'objects/pack/': '', 'store.json': '' };
   for (let round = 0; round < 6; round++) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12 (not on npm yet)
+
+- Of several `init` at the same moment the one that makes the store no longer leaves a folder `init.new.…` in it. It did no harm.
+
 ## 0.1.11 (not on npm yet)
 
 **The stop hook is no longer silent where it should ask.** Whoever uses it copies `ask-to-save.mjs` anew. The form of the checkpoints and the files of a store stay as they are.
