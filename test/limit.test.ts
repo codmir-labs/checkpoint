@@ -12,7 +12,8 @@ const tooOften = (after?: string): Trouble => ({ do: 'answer', status: 429, body
 test('a server that lets a key ask only so often is waited for, once for all that ask at the same time', async () => {
   await Promise.all([false, true].map(async (asDate) => {
     const server = await smallServer(key);
-    server.limit = { reads: 40, pushes: 1, minuteMs: 1000 };
+    // Few enough that a slow computer meets the limit more than once too: with 40 a Mac of GitHub waited once.
+    server.limit = { reads: 20, pushes: 1, minuteMs: 1000 };
     server.asDate = asDate;
     const { store, ids } = await longStore(server, 120);
     const news: News[] = [];
