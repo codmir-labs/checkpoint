@@ -215,7 +215,10 @@ test('with several servers one has to be named, and a wrong name is said', async
   assert.equal((await refusal(push(store, quick))).message, 'This store knows several servers. Say which one: home, work.');
   assert.equal((await push(store, { ...quick, remote: 'work' })).remote, 'work');
   assert.match((await refusal(push(store, { ...quick, remote: 'other' }))).message, /^There is no server "other"/);
-  for (const name of ['Home', 'a/b', '..', '-a', 'a:b', '']) assert.equal((await refusal(() => addRemote(store, name, server.address, 'key'))).code, 'REMOTE');
+  for (const name of ['Home', 'a/b', '..', '-a', 'a-', 'a:b', '', 'a'.repeat(41)]) {
+    const { code, message } = await refusal(() => addRemote(store, name, server.address, 'key'));
+    assert.deepEqual([code, message], ['REMOTE', 'The name of a server has 1 to 40 small letters, digits and "-", and begins and ends with a letter or digit.'], name);
+  }
 });
 
 test('no other command knows of a server or waits for one', async () => {

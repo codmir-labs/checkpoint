@@ -154,7 +154,7 @@ What could have gone another way, and why it went this way, one line each.
 - A title, the name of an agent or the reason of a `take-back` with a hit is replaced by a neutral word, and a session, a model or a source by `null`. An item with a hit in any of its texts goes as a whole. A branch name with a hit is refused, because there is no neutral name for it.
 - Of the `lines` only the one with a hit goes; when they give a hit only together, all go.
 - The filter runs before the form is checked, and no message repeats a value from a draft; also the messages of `JSON.parse` are not shown, because they quote.
-- When `rules.json` cannot be read, nothing is saved. When it is not there, there are no rules.
+- When `rules.json` cannot be read, nothing is saved. When it is not there, there are no rules. `verify` says so, because `init` always makes the file and the rules of the owner may be gone with it. It is no fault: a store without that file is whole.
 - `rules.json` and the events are files beside the git data, not commits: the rules name what shall stand nowhere.
 
 ## Clocks

@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import * as print from './cli/print.ts';
 import * as told from './cli/server.ts';
 import { USAGE } from './cli/usage.ts';
+import { hasRules, NO_RULES } from './filter/rules.ts';
 import { shown } from './form/shown.ts';
 import { foreignPiece, isOfAnother, isOnPurpose, isTimeToSay, OPEN_ON_PURPOSE, whoseIs, writeForeign, writeOpen } from './git/rights.ts';
 import { shownName } from './git/store.ts';
@@ -370,8 +371,9 @@ const commands: Record<string, Command> = {
     async run(_, flags) {
       const [where, found] = await verified(flags);
       const [open, piece] = [checkpoint.isOpenToOthers(where), foreignPiece(where)];
+      const ruled = hasRules(where);
       // No fault: the store is whole, and the exit code says only that.
-      if (flags.json) json({ ...found, open_to_others: open || piece !== null });
+      if (flags.json) json({ ...found, open_to_others: open || piece !== null, rules_file: ruled });
       else {
         // Where others can write, one of them could have made that file, so it does not end the message here.
         if (open) out(isOnPurpose(where) ? OPEN_ON_PURPOSE : writeOpen(where));
@@ -379,6 +381,7 @@ const commands: Record<string, Command> = {
         out(found.problems.map(({ checkpoint: id, problem }) => `${id ? `${print.short(id)}  ` : ''}${problem}\n`).join(''));
         out(print.writeRecordStates(found.records));
         if (found.without_event > 0) out(`${print.many(found.without_event, 'checkpoint')} ${found.without_event === 1 ? 'has' : 'have'} no event. \`checkpoint events --rebuild\` adds what is missing.\n`);
+        if (!ruled) out(NO_RULES);
         const there = print.many(found.checkpoints, 'checkpoint');
         out(found.ok ? `The store is whole: ${there}.\n` : `${print.many(found.problems.length, 'problem')} in ${there}.\n`);
       }

@@ -6,6 +6,8 @@
 
 - `verify` names a commit with other mail addresses, another committer, an `encoding`, a signature, or a date that no checkpoint can have.
 - `verify` names a text with bytes that are no UTF-8, and `push` gives that as the reason.
+- `verify` says when `rules.json` is gone, because then nothing of your own rules is left out any more. That is no fault, so `ok` and the exit code do not change with it. `verify --json` has `rules_file`.
+- A wrong name of a server is told that a name begins and ends with a letter or digit.
 - `unread` leaves out a merge that only brought two computers together on one branch. Until now it was one more to read after each `pull` and `merge`, and `bitrate` counted its words.
 - `blame` names the agent as the envelope does. git takes some signs out of a name, so `Bot <x> v1.` was `Bot x v1` there. When one of those envelopes does not keep the form, `blame` now names that checkpoint and gives nothing.
 - [`docs/FORMAT.md`](docs/FORMAT.md) has the lengths and rules that stood only in the schema or in the code, and says which command refuses what. Where it and [`docs/DECISIONS.md`](docs/DECISIONS.md) did not agree with the code or with each other, they do now.

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CheckpointError } from '../errors.ts';
 import { DENSE } from '../form/letters.ts';
@@ -65,6 +65,10 @@ export function compileRules(value: unknown): RegExp[] {
     }
   });
 }
+
+/** `init` always makes the file. Without it `save` goes on with no rules, and nobody hears that the own ones are gone. */
+export const hasRules = (store: Store): boolean => lstatSync(join(store.dir, 'rules.json'), { throwIfNoEntry: false }) !== undefined;
+export const NO_RULES = 'The store has no file "rules.json", so the filter knows no words of your own. If you wrote rules, put the file back. If not, a file with {"rules": []} keeps `verify` from saying this.\n';
 
 export function loadRules(store: Store): RegExp[] {
   let text: string;

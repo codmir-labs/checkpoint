@@ -363,6 +363,6 @@ Where a line of a server ended at the last look stands in `refs/remotes/<name>/o
 {"rules": [{"name": "client", "words": ["Blue Heron"], "patterns": ["project-\\d{4}"]}]}
 ```
 
-Each rule has a `name` and at least one entry in `words` or `patterns`, and nothing else. No file means no rules. With one that cannot be read, nothing is saved.
+Each rule has a `name` and at least one entry in `words` or `patterns`, and nothing else. No file means no rules, and `verify` says that it is not there. With one that cannot be read, nothing is saved.
 
 `words` match whole words without regard to case, and a space in them also matches `-`, `_` or a line break. Chinese, Japanese, Thai, Lao, Khmer, Burmese and Korean letters match wherever they stand, with or without a space, so a short word of them also matches inside a longer one. Other endings need a word or a pattern of their own: `Heron` does not match `Herons`. `patterns` are JavaScript regular expressions, also without regard to case.

@@ -28,7 +28,7 @@ const refuse = (what: string): never => {
 
 function checkName(name: string): void {
   // The key could stand in the wrong place here too, so the name is not repeated.
-  if (!NAME.test(name)) refuse('The name of a server has 1 to 40 small letters, digits and "-".');
+  if (!NAME.test(name)) refuse('The name of a server has 1 to 40 small letters, digits and "-", and begins and ends with a letter or digit.');
 }
 
 /** Keeps a server beside the git data. The key file is looked at now, so that a fault shows at once. */

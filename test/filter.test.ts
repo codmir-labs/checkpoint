@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeFilter } from '../src/filter/filter.ts';
@@ -418,6 +418,32 @@ test('verify finds what a rule of today forbids in a checkpoint of yesterday, wi
   const { problems } = await verify(store);
   assert.match(problems[0]!.problem, /The filter finds 1 piece in it/);
   noTrace(problems[0]!.problem, 'the problem');
+});
+
+test('verify says that the file of the rules is gone, and that is no fault', async () => {
+  const store = await newStore();
+  await save(store, draft('First', [task('a')]));
+  const rules = join(store.dir, 'rules.json');
+  const at = ['--store', store.dir];
+  const whole = '1 checkpoint without a seal.\nThe store is whole: 1 checkpoint.\n';
+  const gone = 'The store has no file "rules.json", so the filter knows no words of your own. If you wrote rules, put the file back. If not, a file with {"rules": []} keeps `verify` from saying this.\n';
+  const look = async (): Promise<unknown[]> => {
+    const [text, data] = [await cli(['verify', ...at]), await cli(['verify', '--json', ...at])];
+    const { ok, problems, rules_file } = JSON.parse(data.out);
+    return [text.code, text.out, text.err, data.code, ok, problems.length, rules_file];
+  };
+  assert.deepEqual(await look(), [0, whole, '', 0, true, 0, true]);
+  rmSync(rules);
+  assert.deepEqual(await look(), [0, whole.replace('The store', () => `${gone}The store`), '', 0, true, 0, false]);
+  // The file that the sentence names is enough.
+  writeFileSync(rules, /\{.*\}/.exec(gone)![0]);
+  assert.deepEqual(await look(), [0, whole, '', 0, true, 0, true]);
+  // Beside a fault it is said too, and the fault decides about the exit code.
+  rmSync(rules);
+  mkdirSync(join(store.dir, 'records'), { mode: 0o700 });
+  writeFileSync(join(store.dir, 'records', 'notes.txt'), 'Mine.');
+  const { code, out } = await cli(['verify', ...at]);
+  assert.deepEqual([code, out.endsWith(`${gone}1 problem in 1 checkpoint.\n`)], [1, true]);
 });
 
 test('a word of nothing but letters that nobody sees is no word, because it would stand in every text', () => {
