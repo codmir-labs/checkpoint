@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as print from './cli/print.ts';
 import * as told from './cli/server.ts';
 import { USAGE } from './cli/usage.ts';
 import { shown } from './form/shown.ts';
-import { foreignPiece, isOfAnother, isOnPurpose, isTimeToSay, writeForeign, writeOpen } from './git/rights.ts';
+import { foreignPiece, isOfAnother, isOnPurpose, isTimeToSay, OPEN_ON_PURPOSE, whoseIs, writeForeign, writeOpen } from './git/rights.ts';
 import { shownName } from './git/store.ts';
 import * as checkpoint from './index.ts';
 import { CheckpointError, type Store } from './index.ts';
@@ -71,6 +72,19 @@ function store(flags: Values): Store {
   const dir = flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.findStore(process.cwd());
   if (dir === null) throw new CheckpointError('STORE', 'There is no store here. `checkpoint init` makes one.');
   return checkpoint.openStore(dir);
+}
+
+/** For `verify`: what keeps a store from being read can be the piece of another account, and then it says so first. */
+async function verified(flags: Values): Promise<[Store, Awaited<ReturnType<typeof checkpoint.verify>>]> {
+  try {
+    const where = store(flags);
+    return [where, await checkpoint.verify(where)];
+  } catch (error) {
+    const dir = flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.findStore(process.cwd());
+    const piece = dir === null || !existsSync(join(dir, 'store.json')) ? null : foreignPiece({ dir });
+    if (piece !== null) note(whoseIs(shownName(piece)));
+    throw error;
+  }
 }
 
 function number(text: string | undefined, flag: string): number | undefined {
@@ -354,14 +368,14 @@ const commands: Record<string, Command> = {
     words: [0, 0],
     flags: [],
     async run(_, flags) {
-      const where = store(flags);
-      const found = await checkpoint.verify(where);
+      const [where, found] = await verified(flags);
       const [open, piece] = [checkpoint.isOpenToOthers(where), foreignPiece(where)];
       // No fault: the store is whole, and the exit code says only that.
       if (flags.json) json({ ...found, open_to_others: open || piece !== null });
       else {
-        if (open && !isOnPurpose(where)) out(writeOpen(where));
-        if (piece !== null && !isOnPurpose(where)) out(writeForeign(where, shownName(piece)));
+        // Where others can write, one of them could have made that file, so it does not end the message here.
+        if (open) out(isOnPurpose(where) ? OPEN_ON_PURPOSE : writeOpen(where));
+        if (piece !== null) out(writeForeign(where, shownName(piece)));
         out(found.problems.map(({ checkpoint: id, problem }) => `${id ? `${print.short(id)}  ` : ''}${problem}\n`).join(''));
         out(print.writeRecordStates(found.records));
         if (found.without_event > 0) out(`${print.many(found.without_event, 'checkpoint')} ${found.without_event === 1 ? 'has' : 'have'} no event. \`checkpoint events --rebuild\` adds what is missing.\n`);

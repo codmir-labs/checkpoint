@@ -17,7 +17,7 @@ async function opened(mode = 0o755): Promise<Store> {
   return store;
 }
 const input = (name: string): string => JSON.stringify(draft(name, [task(name)]));
-const open = (dir: string): string => `The folder of this store is open to other accounts of this computer. This closes it: chmod -R go= ${dir}\nIf that is on purpose, this keeps the message away: touch ${dir}/open-on-purpose\n`;
+const open = (dir: string): string => `The folder of this store is open to other accounts of this computer. This closes it: chmod -R go= ${dir}\nIf that is on purpose, this keeps "save" from saying it: touch ${dir}/open-on-purpose\n`;
 const WHOLE = '1 checkpoint without a seal.\nThe store is whole: 1 checkpoint.\n';
 
 test('verify says that a store is open, and the command that it names closes it', none, async () => {
@@ -64,13 +64,15 @@ test('save says it once a day beside its answer, and with --json only in it', no
   for (const command of ['brief', 'log', 'due']) assert.equal((await cli([command, '--store', dir])).err, '', command);
 });
 
-test('a closed store hears nothing of it, and one that is open on purpose stays quiet', none, async () => {
+const ON_PURPOSE = 'Other accounts of this computer can open this store. The file "open-on-purpose" in it says that this is on purpose.\n';
+
+test('a closed store hears nothing of it, and of one that is open on purpose only verify says so', none, async () => {
   for (const mode of [0o700, 0o755]) {
     const { dir } = await opened(mode);
     if (mode === 0o755) writeFileSync(join(dir, 'open-on-purpose'), '');
     assert.equal((await cli(['save', '--changes', '--store', dir], { input: input('two') })).err, '');
     assert.equal('open_to_others' in JSON.parse((await cli(['save', '--changes', '--json', '--store', dir], { input: input('three') })).out), false);
-    assert.match((await cli(['verify', '--store', dir])).out, /^3 checkpoints without a seal\.\nThe store is whole: 3 checkpoints\.\n$/);
+    assert.equal((await cli(['verify', '--store', dir])).out, `${mode === 0o755 ? ON_PURPOSE : ''}3 checkpoints without a seal.\nThe store is whole: 3 checkpoints.\n`);
     assert.equal(JSON.parse((await cli(['verify', '--json', '--store', dir])).out).open_to_others, mode === 0o755);
     assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith('open.said')), []);
   }
@@ -102,13 +104,16 @@ test('the folder or a piece of another account is named, and only its own owner 
   const link = `${dir}-link`;
   symlinkSync(dir, link);
   const over = await run(process.execPath, [...before(notOurs("(path) => path.endsWith('/objects')")), cliFile, 'verify', '--store', link]);
-  assert.ok(over.out.includes(`cp -R ${dir} ${dir}-new)`), over.out);
+  assert.ok(over.out.includes(`cp -R ${dir} ${dir}-new; chmod -R go= ${dir}-new)`), over.out);
   // Where others can write, one of them could try to keep it quiet.
   chmodSync(dir, 0o777);
   writeFileSync(join(dir, 'open-on-purpose'), '');
   const { out } = await as("(path) => path.endsWith('/open-on-purpose')");
   assert.ok(out.startsWith(`${open(dir)}"open-on-purpose" in the store belongs to another account`) && out.endsWith(WHOLE), out);
-  // Or give the name to another file of the owner.
+  // Also when it gives the name to an empty file of the owner, `verify` says both.
+  const both = await as("(path) => path.endsWith('/objects')");
+  assert.ok(both.out.startsWith(`${ON_PURPOSE}"objects" in the store belongs to another account`), both.out);
+  // Or to one that is not empty.
   writeFileSync(join(dir, 'open-on-purpose'), '*\n');
   assert.equal((await cli(['verify', '--store', dir])).out, `${open(dir)}${WHOLE}`);
   // A mark of the day that somebody else made does not stand for having heard it.
@@ -116,4 +121,27 @@ test('the folder or a piece of another account is named, and only its own owner 
   writeFileSync(join(dir, mark), '');
   const saved = await run(process.execPath, [...before(notOurs("(path) => path.includes('/open.said.')")), cliFile, 'save', '--changes', '--store', dir], { input: input('two') });
   assert.deepEqual([saved.code, saved.err], [0, open(dir)]);
+});
+
+test('verify names the piece of another account also when it keeps the store from being opened', none, async () => {
+  const { dir } = await opened();
+  symlinkSync('/nowhere', join(dir, 'objects', 'pack', 'a.pack'));
+  const go = (which: string): Promise<Ran> => run(process.execPath, [...before(notOurs(which)), cliFile, 'verify', '--store', dir]);
+  const link = '"objects/pack/a.pack" in the store is a link, and that is not allowed.\n';
+  const ours = await go('() => false');
+  assert.ok(ours.code === 1 && ours.err.endsWith(link) && !ours.err.includes('another account'), ours.err);
+  const theirs = await go("(path) => path.endsWith('/a.pack')");
+  assert.ok(theirs.code === 1 && theirs.err.startsWith('"objects/pack/a.pack" in the store belongs to another account of this computer, which can read along there.\n') && theirs.err.endsWith(link), theirs.err);
+  // Also when the store opens and then a file in it cannot be read.
+  const other = await opened();
+  const closed = `const read = fs.readFileSync; fs.readFileSync = (path, ...how) => { if (String(path).endsWith('/rules.json')) throw Object.assign(new Error('no'), { code: 'EACCES' }); return read(path, ...how); }`;
+  const late = await run(process.execPath, [...before(`${notOurs("(path) => path.endsWith('/rules.json')")}; ${closed}`), cliFile, 'verify', '--store', other.dir]);
+  assert.ok(late.code === 1 && late.err.startsWith('"rules.json" in the store belongs to another account'), late.err);
+  // And a folder in which nobody may look keeps the reason.
+  const shut = `const lstat = fs.lstatSync; fs.lstatSync = (path, more) => { if (String(path).endsWith('/heads/main')) throw Object.assign(new Error('no'), { code: 'EACCES' }); return lstat(path, more); }`;
+  const dark = await run(process.execPath, [...before(shut), cliFile, 'verify', '--store', dir]);
+  assert.ok(dark.code === 1 && !dark.err.includes('inside checkpoint'), dark.err);
+  // Where there is no store, nothing of others is looked for.
+  const none = await run(process.execPath, [...before(notOurs('() => true')), cliFile, 'verify', '--store', join(dir, 'objects')]);
+  assert.ok(none.code === 1 && !none.err.includes('another account'), none.err);
 });

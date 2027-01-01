@@ -103,7 +103,7 @@ The next section says who can open the store on your own computer.
 
 ## Other accounts of your computer
 
-On Linux and macOS `init` closes the folder of a new store to every other account but the administrator. A folder that it makes is closed from its first moment on. One that was there before is closed, and then looked into: when something in it is a link or belongs to another account, `init` refuses. When it cannot close the folder, because that belongs to somebody else or the disk knows no rights, it makes the store and says that others can open it. That also holds for a folder of somebody else in which you call `init` as the administrator.
+On Linux and macOS `init` closes the folder of a new store to every other account but the administrator. A folder that it makes is closed from its first moment on. One that was there before is closed, and then looked into: when something in it is a link, belongs to another account or is a folder that no `init` makes, `init` refuses. When it cannot close the folder, because that belongs to somebody else or the disk knows no rights, it makes the store and says that others can open it. That also holds for a folder of somebody else in which you call `init` as the administrator.
 
 **A store can be open all the same.** One of a version before 0.1.7 may be, and 0.1.7 could take over a folder in which another account had put something. An owner can open one again too: `chmod`, `git init --shared` in the store, and a copy by `git clone --bare` take the rights that the system or you give. `checkpoint verify` says when a store is open, with the command that closes it:
 
@@ -111,15 +111,15 @@ On Linux and macOS `init` closes the folder of a new store to every other accoun
 chmod -R go= .checkpoint
 ```
 
-`save` says it too, once a day at most and beside its answer, and with `--json` only as `open_to_others` in the answer. Is the store open on purpose, then make an empty file `open-on-purpose` in it, and both stay quiet.
+`save` says it too, once a day at most and beside its answer, and with `--json` only as `open_to_others` in the answer. Is the store open on purpose, then make an empty file `open-on-purpose` in it: `save` stays quiet, and `verify` says only that the file is there. Where others can write in the store, one of them can make it too, so look at that line.
 
 **What closing does not do:**
 
 - It takes back nothing that somebody has read or copied.
 - Who already watches a folder of the store goes on seeing the names of new files there, and not what stands in them.
-- Who already had a file open goes on reading it, and `events.jsonl` grows: it gets the title of each new checkpoint and a few lines of what is new in it. `checkpoint events --rebuild` afterwards makes a new file, which they do not have. The same holds for a folder in which an older `init` was broken off while it was open.
+- Who already had a file open goes on reading it, and `events.jsonl` grows: it gets the title of each new checkpoint and a few lines of what is new in it. `checkpoint events --rebuild` afterwards makes a new file, which they do not have. The same holds for a folder in which an older `init` was broken off while it was open, and for files that somebody put into an open folder before `init`: who holds one of them open to write can also change `events.jsonl` and `rules.json` later. Make a store in a new folder, and none of this can be.
 - With `chmod 700 .checkpoint` alone, as we wrote for 0.1.7, who already stands in a folder inside goes on reading there, new checkpoints too. That is what the `-R` is for, and nothing says so afterwards: `verify` looks at the folder of the store and not at those inside.
-- What another account put into the store stays theirs, and they can read along there. `verify` looks through the whole store and names the first such piece. A copy is all yours: `(umask 077; cp -R .checkpoint .checkpoint-new)`, then put it in the place of the old one. When `.checkpoint` is a link, copy the folder to which it leads. The copy does not know your servers any more: call `checkpoint remote remove` and `remote add` for each.
+- What another account put into the store stays theirs, and they can read along there. `verify` looks through the whole store and names the first such piece, also one that keeps the store from being opened. It tells them by their owner: of a folder of yours that somebody else moved there, or of a second name for one of your files, nothing tells it. When that piece is a link, delete it first: a copy keeps it. A copy is all yours: `(umask 077; cp -R .checkpoint .checkpoint-new; chmod -R go= .checkpoint-new)`, then put it in the place of the old one. When `.checkpoint` is a link, copy the folder to which it leads. The copy does not know your servers any more: call `checkpoint remote remove` and `remote add` for each.
 - On a disk that knows no rights the command changes nothing. There an empty `open-on-purpose` is for you.
 
 Nobody looks at the folders above the store. Who can write in one of them can put another folder in the place of yours. On a Mac nobody looks at an access list (`ls -le`) either. We tried all this on Linux with a second account, and not on a Mac or on a network drive. On Windows the rights are those of the folder above.

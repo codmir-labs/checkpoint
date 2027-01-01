@@ -31,6 +31,8 @@ cd checkpoint
 npm ci && npm run build && npm link
 ```
 
+When `npm link` says that it may not write there, give npm a folder of your own first: `npm config set prefix ~/.local`, with `~/.local/bin` in your `PATH`.
+
 ### With Claude Code
 
 **1. Make a store and copy two files**, in the folder of your project. Here this repository lies beside it:
@@ -55,6 +57,8 @@ cp ../checkpoint/examples/agents/* .checkpoint-hooks/
   }
 }
 ```
+
+Put both into the git of your project if worktrees and clones shall have them.
 
 **3. Start `claude` there and accept the folder.** Before that the hooks do not run, except with `claude -p`.
 

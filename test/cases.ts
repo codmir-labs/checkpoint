@@ -68,7 +68,7 @@ export const RANDOM = ['q7Rk2vXw9Lm4', 'Tz8Bn3Yc6Hd5'].join('');
 export function textOf(one: Case): string {
   const text = JSON.stringify(one, null, 2).replace(new RegExp(`ghp_|password|credentials|${RANDOM}`, 'g'), (all) => `${all.slice(0, all.length / 2)}${CUT}${all.slice(all.length / 2)}`);
   // Nobody would see these in the file.
-  return `${text.replace(/[\u200b\u202e\ufeff]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16)}`)}\n`;
+  return `${text.replace(/[\u0085\u200b\u200f\u2028\u202e\ufeff]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`)}\n`;
 }
 
 const bad = { status: 422, code: 'bad-push' };
@@ -125,6 +125,36 @@ const token = ['gh', 'p_', 'aB3dE6gH9k'.repeat(4).slice(0, 36)].join('');
 const word = ['x1y2', 'z3w4'].join('');
 const half = changed(second, { 'state.md': words('One \ud800.') });
 const inOwn = changed(second, { 'state.md': words(`The password: ${word}`) });
+
+const state = (text: string): Change => ({ 'state.md': words(text) });
+const itsItem = (change: (item: any) => void): Change => ({ 'items.jsonl': item(change) });
+const itsEnvelope = (change: (envelope: any) => void): Change => ({ 'checkpoint.json': envelope(change) });
+const LINES = 'all `lines` together with a blank between them';
+const NEXT = 'each paragraph together with the next one';
+const FIRST = 'which are those against the first parent';
+const REASON = 'A must for `dropped`, `superseded` and `taken_back`';
+const CLOSED = 'It is closed now and was not before.';
+const TAKEN = 'It is `taken_back` now and was not before.';
+const MARKS = 'Marks, which belong to the letter before them and do not count';
+const NUMBER = 'A number is a whole one from 0 to 9007199254740991';
+/** Changes the item that stands there. */
+const itemAt = (at: number, change: (item: any) => void) => (text: string): string => text.split('\n').map((line, n) => (n === at ? item(change)(line).trimEnd() : line)).join('\n');
+const items = (text: string): Change => ({ commit: (commit) => commit.replace(/^Items: .*/m, `Items: ${text}`) });
+const happened = (from: string, to: string): Change => ({ ...itsEnvelope((e) => (e.happened = { from, to })), commit: (text) => text.replace(/^Happened: .*/m, `Happened: ${from}/${to}`) });
+const ended = (status: string, reason: string | null): Change => ({ ...itsItem((i) => Object.assign(i, { status, reason })), ...items('0 new, 0 changed, 1 closed, 0 taken back') });
+const fact = (status: string): Change => ({ 'items.jsonl': (text) => `${item((i) => Object.assign(i, { id: 'fact:tea', kind: 'fact', status }))(text).trimEnd().split('\n').toReversed().join('\n')}\n` });
+const date = (seconds: string): Change => ({ commit: (text) => text.replace(/^(author .*>) \d+/m, `$1 ${seconds}`) });
+const longest = (quote: number, session: number, lines: number, letters: number): Change => ({ ...itsEnvelope((e) => Object.assign(e, { session: 's'.repeat(session), lines: Array(lines).fill('l'.repeat(letters)) })), ...itsItem((i) => (i.quote = 'q'.repeat(quote))) });
+const use = (turns: unknown): Change => itsEnvelope((e) => (e.use = { turns }));
+const since = (day: string): Change => itsItem((i) => (i.valid_from = day));
+/** The side knows less than main, so the counts of the merge are others against each of its parents. */
+const poorer = changed(second, { 'items.jsonl': (text) => `${text.split('\n')[0]}\n`, ...state('Made on another computer.'), ...items('0 new, 0 changed, 0 closed, 0 taken back') });
+const merge = joined([second, poorer]);
+const nowhere = changed(second, state('This one is never sent.'));
+const closedAgain = (text: string): Sent => changed(builtOn(third, closed), { 'items.jsonl': itemAt(1, (i) => Object.assign(i, { status: 'dropped', reason: 'Nobody needs it.' })), ...items(text) });
+const takenBack = (text: string): Change => ({ 'items.jsonl': itemAt(0, (i) => Object.assign(i, { status: 'taken_back', reason: 'It was never true.' })), ...items(text) });
+/** A piece that looks random, and the word for a key so many letters behind it. */
+const near = (letters: number): Change => state(`The page has ${RANDOM}${' and'.repeat(9).slice(0, letters - 1)} token`);
 
 export const cases: Record<string, Case> = {
   // Pushes that are right.
@@ -306,4 +336,64 @@ export const cases: Record<string, Case> = {
     const lost = changed(second, { 'state.md': words('No line would lead here.') });
     return request('One of the checkpoints does not lead to the new end.', 'no line would lead to the others, and nobody would find them', { checkpoints: [first, second, lost] });
   })(),
+  // A right push that is refused for good.
+  'good-merge-counts': good('A merge whose counts are others against its second parent.', FIRST, [first, second, poorer, merge]),
+  'good-taken-back': takes('An item was wrong from the beginning.', TAKEN, takenBack('1 new, 0 changed, 0 closed, 1 taken back')),
+  'good-closed-in-another-way': good('What was done is dropped now. It was closed before, so it is a change.', CLOSED, [first, closed, closedAgain('1 new, 1 changed, 0 closed, 0 taken back')]),
+  'good-happened-milliseconds': takes('It took half a second. As text the end comes before the beginning.', 'with or without three digits of milliseconds', happened('2026-01-05T09:01:00Z', '2026-01-05T09:01:00.500Z')),
+  'good-state-line-separator': takes('U+2028 in the state.', 'U+2028 and U+2029 are refused too, and the state may have them', state('One.\u2028Two.')),
+  'good-state-thai-marks': takes('1200 Thai letters, each with a mark: 600 words.', MARKS, state('\u0e01\u0e34'.repeat(1200))),
+  'good-state-letters-between': takes('Chinese letters end the words beside them: 400 words and 400 letters.', 'Such letters end what stands beside them', state(Array(200).fill('a茶b茶').join(' '))),
+  'good-text-hidden-letter': takes('U+200F in a title and in a text. Nobody sees it, and some languages need it.', 'Other letters that nobody sees are taken', { ...itsEnvelope((e) => (e.title = 'One \u200fTwo')), ...itsItem((i) => (i.text = 'One \u200fTwo.')) }),
+  'good-author-blanks': takes('Blanks around the name of the author.', 'Blanks around it are not looked at.', { commit: (text) => text.replace('author builder ', 'author  builder  ') }),
+  'good-date-11-digits': takes('The longest date of a commit.', '`<seconds>` has at most 11 digits', date('99999999999')),
+  'good-key-word-far-behind': takes('The word for a key ends one letter too far behind.', 'a word that is cut there does not count', near(21)),
+  'good-key-two-paragraphs-on': takes('The word stands in one paragraph, and the rest two paragraphs further on.', NEXT, state(`The password for the shop is\n\nnow\n\n${word}`)),
+  'good-key-title-and-line': takes('The word stands in the title and the rest in a line. These are not looked at together.', LINES, itsEnvelope((e) => Object.assign(e, { title: 'The password for the shop is', lines: [word] }))),
+  'good-key-text-and-source': takes('The word stands in the text and the rest in a source of it.', '`id`, `text`, `quote`, `reason` and `who` together', itsItem((i) => Object.assign(i, { text: 'The new password', source: [word] }))),
+
+  // What `fetch` refuses for everybody.
+  'line-second-parent-missing': { ...refusesAll('A merge, and its second parent is not there.', 'Is every parent of every checkpoint here, or before it in the list?', [first, second, joined([second, nowhere])]), answer: { status: 422, code: 'parent-missing' } },
+  'key-in-two-paragraphs': refuses('The word stands in one paragraph and the key in the next.', NEXT, state(`The password for the shop is\n\n${word}`), 'secret'),
+  'key-in-two-sentences': refuses('The word stands in one of the `lines` and the key in the next.', LINES, itsEnvelope((e) => (e.lines = ['The password for the shop is', word])), 'secret'),
+  'key-in-source': refuses('One in a source of an item.', 'every text in it alone', itsItem((i) => (i.source = [`password: ${word}`])), 'secret'),
+  'key-in-envelope-source': refuses('One in the source of the envelope.', 'and each text in `source`', itsEnvelope((e) => (e.source = { kind: 'chat', session: null, from: `password: ${word}`, to: null })), 'secret'),
+  'key-word-behind': refuses('The word for a key ends just near enough.', '`long.after` letters behind it', near(20), 'secret'),
+  'commit-counts-last-parent': refusesAll('A merge that counts against its second parent.', FIRST, [first, second, poorer, changed(merge, items('2 new, 0 changed, 0 closed, 0 taken back'))]),
+  'commit-counts-taken-back': refuses('What was taken back is counted as closed.', TAKEN, takenBack('1 new, 0 changed, 1 closed, 0 taken back')),
+  'commit-counts-closed-again': refusesAll('What was closed before is counted as closed again.', CLOSED, [first, closed, closedAgain('1 new, 0 changed, 1 closed, 0 taken back')]),
+  'commit-branch': refuses('The message names another branch than the envelope.', 'It says the same as the tree', { commit: (text) => text.replace(/^Branch: .*/m, 'Branch: other') }),
+  'commit-author-without-name': refuses('The author has no name.', '`<name>` is one line of at least one letter', { commit: (text) => text.replace('author builder ', 'author  ') }),
+  'commit-date-12-digits': refuses('A date with a digit too many.', '`<seconds>` has at most 11 digits', date('100000000000')),
+  'commit-parent-twice': refusesAll('The same parent twice.', 'and none is there twice', [first, second, joined([second, second])]),
+  'form-happened-milliseconds': refuses('It ended half a second before it began. As text it did not.', '`happened.from` is not after `happened.to`', happened('2026-01-05T09:01:00.500Z', '2026-01-05T09:01:00Z')),
+  'form-title-turned': refuses('A letter in the title that turns the direction of the text.', 'characters that turn the direction', itsEnvelope((e) => (e.title = 'One \u202eTwo'))),
+  'form-text-line-separator': refuses('U+2028 in the text of an item.', 'In a text of one line U+2028 and U+2029 are refused too', itsItem((i) => (i.text = 'One.\u2028Two.'))),
+  'form-text-next-line': refuses('U+0085 in the text of an item. Not every language calls it a control character.', INNER, itsItem((i) => (i.text = 'One.\u0085Two.'))),
+  'form-state-600-words-and-a-letter': refuses('600 words and one Chinese letter: the half of it is rounded up.', 'the half of them is rounded up', state(`${'tea '.repeat(600)}茶`)),
+  'form-state-1201-thai-letters': refuses('1201 Thai letters with a mark each are 601 words.', MARKS, state('\u0e01\u0e34'.repeat(1201))),
+  'form-state-letters-between': refuses('The same with one word more.', 'Such letters end what stands beside them', state(`${Array(200).fill('a茶b茶').join(' ')} tea`)),
+  'form-dropped-without-reason': refuses('A task was dropped, and nobody says why.', REASON, ended('dropped', null)),
+  'form-task-holds': refuses('A task has the status of a fact.', FORM, itsItem((i) => (i.status = 'holds'))),
+  'form-fact-open': refuses('A fact has the status of a task.', FORM, fact('open')),
+  'form-supersedes-twice': refuses('The same id twice in `supersedes`.', 'none twice, as in the next two lists', itsItem((i) => (i.supersedes = ['task:old-1', 'task:old-1']))),
+  'form-quote-1001-letters': refuses('A quote that is too long.', FORM, longest(1001, 200, 5, 150)),
+  'form-session-201-letters': refuses('The name of a session that is too long.', FORM, longest(1000, 201, 5, 150)),
+  'form-sentence-151-letters': refuses('One of the `lines` is too long.', FORM, longest(1000, 200, 5, 151)),
+  'form-six-sentences': refuses('One more than `lines` may have.', FORM, longest(1000, 200, 6, 150)),
+  'form-number-too-large': refuses('The next number behind the largest one.', NUMBER, use(2 ** 53)),
+  'form-number-true': refuses('`true` is no number. In Python it is.', NUMBER, use(true)),
+  'form-record-unknown-key': refuses('A key in the seal that no seal has.', 'An unknown field is an error', itsEnvelope((e) => Object.assign(e, { format: 'checkpoint/0.2', record: { rows: 14, seal: SEAL, salt: 'x' } }))),
+  'form-since-february-30': refuses('An item holds since a day that does not exist.', 'so there is no February 30', since('2026-02-30')),
+
+  // The right neighbours of these.
+  'good-dropped': takes('A task was dropped, with a reason.', REASON, ended('dropped', 'Nobody needs it.')),
+  'good-fact': takes('A fact that holds.', '| `holds` | decision, fact, rule, lesson |', fact('holds')),
+  'good-supersedes-two': takes('An item takes the place of two.', 'Ids of items that this one takes the place of', itsItem((i) => (i.supersedes = ['task:old-1', 'task:old-2']))),
+  'good-longest-texts': takes('The longest quote, session and `lines`.', FORM, longest(1000, 200, 5, 150)),
+  'good-largest-number': takes('The largest number.', NUMBER, use(2 ** 53 - 1)),
+  'good-since-february-29': takes('An item holds since a day of a leap year.', 'The day and the time have to exist.', since('2024-02-29')),
+
+  // Looks odd, and harms nobody.
+  'request-unknown-field-inside': request('A field that no entry of `checkpoints` has.', 'and so is one in an entry of `checkpoints`', { checkpoints: [first, { ...second, more: 1 }] }),
 };

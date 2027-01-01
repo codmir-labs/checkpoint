@@ -1,9 +1,10 @@
 // Sends the made-up pushes of examples/cases to a server and names each one where its answer is another than the right one,
 // or where `checkpoint fetch` does something else with it than the server:
-//   node examples/try-server.mjs <address of a project> --key-file <file> [--own] [--also-here]
+//   node examples/try-server.mjs <address of a project> --key-file <file> [--second-key-file <file>] [--own] [--also-here]
 // Needs `npm run build` first. What the server lets in stays there, so use a project that was made for this. One that has
 // other lines, as far as your key can see, is left alone, unless `--also-here` says that they may stand beside them. The
-// own place of somebody else is closed to your key. `--own` is for a server that has no shared place: all goes to yours.
+// own place of somebody else is closed to your key. `--second-key-file` names the key of another person in the same project,
+// and tries just that. `--own` is for a server that has no shared place: all goes to yours.
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -137,23 +138,47 @@ function writeAway(cases, onlyOwn) {
   return `${away} Your \`fetch --shared\` and your \`pull\` work as before, and so does all that others in the project call. Only when the server lets in too much, \`fetch --shared\` can end with 1 for everybody.`;
 }
 
+/** What the key of another person gets to see of the own place, when all cases are sent. */
+async function tryOwnPlaces(address, file, run, cases) {
+  const { push } = cases.find(({ name }) => name === 'good-without-whose');
+  const key = readFileSync(file, 'utf8').trim();
+  const base = address.replace(/\/$/, '');
+  const { own } = await fetchAll(address, file, ['own']);
+  const problems = [];
+  if (!(own instanceof Map) || [...own.keys()].some((line) => line.startsWith(`try-${run}/`))) problems.push('Its own place is not empty, as it should be, or it does not come.');
+  const files = await ask(`${base}/${push.to}/files?whose=own`, key);
+  if (files.status !== 404) problems.push(`It gets ${said(files)} for the files of a checkpoint in your own place, and right is 404.`);
+  const again = await ask(base, key, JSON.stringify(push));
+  // A key that may only read has shown enough by now.
+  if (again.status !== 403 && (!taken(again) || again.body.already !== false)) problems.push(`It gets ${said(again)} for the first push into a place of its own, and right is 200 with \`already\` false.`);
+  return problems;
+}
+
 async function main() {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { 'key-file': { type: 'string' }, own: { type: 'boolean', default: false }, 'also-here': { type: 'boolean', default: false } } });
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { 'key-file': { type: 'string' }, 'second-key-file': { type: 'string' }, own: { type: 'boolean', default: false }, 'also-here': { type: 'boolean', default: false } } });
   const [address, ...more] = positionals;
   const file = values['key-file'];
-  if (address === undefined || more.length > 0 || file === undefined) throw new Error('Call it like this: node examples/try-server.mjs <address of a project> --key-file <file> [--own] [--also-here]');
-  const { own } = values;
+  if (address === undefined || more.length > 0 || file === undefined) throw new Error('Call it like this: node examples/try-server.mjs <address of a project> --key-file <file> [--second-key-file <file>] [--own] [--also-here]');
+  const { own, 'second-key-file': second } = values;
   const asked = own ? ['own'] : ['shared', 'own'];
   // The program's own look at the address and the key comes first: no key goes to `http` in the open net or stands in a message.
   const before = await fetchAll(address, file, asked);
   const broken = Object.values(before).find((place) => typeof place === 'string');
   if (broken) throw new Error(`Nothing was sent, because \`fetch\` does not work yet. ${broken}${!own && before.own instanceof Map ? ' A server that has only the own place is tried with --own.' : ''}`);
-  const cases = readCases(randomBytes(4).toString('hex'), own);
+  if (second !== undefined) {
+    const places = await fetchAll(address, second, asked);
+    const seen = Object.values(places).find((place) => typeof place === 'string');
+    if (seen) throw new Error(`Nothing was sent, because \`fetch\` does not work yet with the second key. ${seen}`);
+    // The made-up checkpoints have the same ids in each call, so what an earlier one left there would look like a fault.
+    if ([...places.own.keys()].some((line) => /^try-[0-9a-f]{8}\//.test(line))) throw new Error('Nothing was sent. The own place of the second key has lines of an earlier call, so nothing could be told from it. Take the key of a person who has not been tried here, and not a second one of your own.');
+  }
+  const run = randomBytes(4).toString('hex');
+  const cases = readCases(run, own);
   // What an earlier call left is no work of anybody, and neither is a line that no line can be.
   const ours = new Set(cases.map(({ push }) => push?.line));
   const theirs = Object.values(before).flatMap((place) => [...place.keys()]).filter((line) => !/^try-[0-9a-f]{8}\//.test(line) && !ours.has(line) && branchFault(line) === null);
   if (theirs.length > 0 && !values['also-here']) throw new Error(`Nothing was sent. This project is in use: as far as your key can see, it has ${theirs.length} ${theirs.length === 1 ? 'line' : 'lines'} that did not come from here. What is tried stays there for good${own ? '' : ', and everybody in the project gets it'}. Take a project that was made for this, or say --also-here.`);
-  console.error(`${writeKept(cases, own)}\n${writeAway(cases, own)}`);
+  console.error(`${writeKept(cases, own)}\n${writeAway(cases, own)}${second === undefined ? '' : '\nOne more line goes to the own place of the second key.'}`);
   const key = readFileSync(file, 'utf8').trim();
 
   const answers = new Map();
@@ -184,6 +209,20 @@ async function main() {
     if (problems.length === 0) continue;
     wrong++;
     console.log([one.name, one.what, `The paper: ${one.rule}`, ...problems].join('\n  ') + '\n');
+  }
+  if (second !== undefined) {
+    // Without the lines of this call in the shared place it is the key of another project, and what it does not see proves nothing.
+    const shared = own ? null : (await fetchAll(address, second, ['shared'])).shared;
+    if (shared !== null && !(shared instanceof Map && shared.has(`try-${run}/good-two`))) {
+      wrong++;
+      console.log('The second key does not see the shared place of this project, so it says nothing about the own ones. Take the key of another person in the same project.\n');
+    } else {
+      const problems = await tryOwnPlaces(address, second, run, cases);
+      if (problems.length > 0) {
+        wrong++;
+        console.log(['The own place of one person is not closed to another one, or both keys are of the same person.', ...problems].join('\n  ') + '\n');
+      }
+    }
   }
   console.log(wrong === 0 ? `All ${cases.length} cases are as the paper says.` : `${wrong} ${wrong === 1 ? 'thing is' : 'things are'} not as the paper says, out of ${cases.length} cases.`);
   if (own) console.log('This was the own place only. The cases for keys wait until there is a shared one.');

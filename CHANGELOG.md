@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.9 (not on npm yet)
+
+The form of the checkpoints and the files of a store stay as they are.
+
+- `init` refuses a folder in which a folder lies that no `init` makes, and closes the files that it takes over. In a folder that others may write in, somebody could move folders of yours to where later the checkpoints lie, and go on standing in them. Did you call `init` of an older version in such a folder? A copy is all yours: [`SECURITY.md`](SECURITY.md#other-accounts-of-your-computer) has the command.
+- `verify` names what another account put into the store also when `open-on-purpose` is there, and when that piece keeps the store from being opened. Of `open-on-purpose` itself it says one line. `save` stays quiet as before.
+- `examples/cases/` has 53 new cases. Each one finds a fault in a server that no case had found, or is the right neighbour of one.
+- `node examples/try-server.mjs … --second-key-file <file>` tries whether your own place is closed to the key of another person.
+- [`docs/COMMANDS.md`](docs/COMMANDS.md) has the exit codes, and says more exactly where the clock of a checkpoint comes from, which decides whether it tells your offset from UTC.
+
 ## 0.1.8 (not on npm yet)
 
 **Who can open a store on your computer is looked at more closely.** The form of the checkpoints and the files of a store stay as they are. [`SECURITY.md`](SECURITY.md#other-accounts-of-your-computer) says what this does and what it does not. Call `checkpoint verify` once in each store that you have: it names one whose folder is open, and the first thing in it that another account put there. And where you closed a store with `chmod 700 .checkpoint`, as 0.1.7 said, run `chmod -R go= .checkpoint` too: somebody who was in a folder inside could go on reading there.

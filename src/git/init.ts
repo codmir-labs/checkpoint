@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
-import { closeToOthers, hasOpenFolder, isForeign, isOpenToOthers } from './rights.ts';
+import { closeToOthers, FOLDERS as LEFT, hasOpenPiece, isForeign, isOpenToOthers } from './rights.ts';
 import { checkGit, git } from './run.ts';
 import { STORE_FORMAT, type Store } from './store.ts';
 
@@ -64,7 +64,7 @@ export async function initStore(path: string): Promise<Store> {
       if (isMade(dir)) throw isThere();
       makeFolder(dir);
       accessSync(dir, constants.W_OK);
-      if (isOpenToOthers({ dir }) || hasOpenFolder(dir)) {
+      if (isOpenToOthers({ dir }) || hasOpenPiece(dir)) {
         // What is refused here keeps its rights. But others can still put something in, so only the look behind this one counts.
         lookAt(dir);
         closeToOthers(dir);
@@ -135,7 +135,9 @@ function isLeft(dir: string, entry: Dirent, fromInit: boolean): boolean {
   };
   isOurs(file);
   if (entry.isDirectory()) {
-    return (OWN.test(name) && isOwn(file)) || (fromInit && ['objects', 'refs'].includes(name) && readdirSync(file, { recursive: true, withFileTypes: true }).every((inside) => inside.isDirectory() && isOurs(join(inside.parentPath, inside.name))));
+    return (OWN.test(name) && isOwn(file)) || (fromInit && ['objects', 'refs'].includes(name) && readdirSync(file, { recursive: true, withFileTypes: true })
+      // With a folder that no `init` makes, somebody could stand where later a checkpoint comes to lie.
+      .every((inside) => LEFT.includes(relative(dir, join(inside.parentPath, inside.name)).replaceAll(sep, '/')) && isOurs(join(inside.parentPath, inside.name))));
   }
   if (!entry.isFile() && !entry.isSymbolicLink()) return false;
   const text = read(file, entry.isFile() ? undefined : (one) => readlinkSync(one));

@@ -211,7 +211,7 @@ const model: Record<string, (...how: any[]) => unknown> = {
   // No step of its own: only a named pipe is no file, and there is none here. All else the reading right behind it sees too.
   // And all of it is ours and closed to others.
   statSync: () => ({ isFile: () => true, isDirectory: () => true, mode: 0o40700, uid: process.geteuid?.() }),
-  lstatSync: () => ({ isDirectory: () => true, mode: 0o40700, uid: process.geteuid?.() }),
+  lstatSync: () => ({ isDirectory: () => true, isSymbolicLink: () => false, mode: 0o40700, uid: process.geteuid?.() }),
   readFileSync: (path: string) => step('read', path),
   readlinkSync: (path: string) => step('readlink', path),
   writeFileSync: (path: string, text: string, how?: { mode?: number }) => step('write', step('open', path, how?.mode), text),

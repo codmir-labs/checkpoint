@@ -142,6 +142,22 @@ test('the folders that a killed init left are closed, also when the one around t
   }
 });
 
+test('a folder that no init makes is refused, and the files that are taken over are closed', { skip: process.platform === 'win32' }, async () => {
+  // Somebody else can move folders of ours here, and stand in them: then no account tells it.
+  for (const name of ['objects/ab/', 'objects/a.pack', 'objects/pack/more/', 'refs/heads/mail/', 'refs/remotes/']) {
+    const dir = left({ 'rules.json': RULES, [name]: '' });
+    assert.equal((await refusal(initStore(dir))).message, FULL, name);
+  }
+  // And a second name of such a file can lie outside.
+  for (const around of [0o777, 0o700]) {
+    const dir = left({ 'rules.json': RULES, 'events.jsonl': '', '.gitignore': '*\n' });
+    for (const name of ['rules.json', 'events.jsonl', '.gitignore']) chmodSync(join(dir, name), 0o666);
+    chmodSync(dir, around);
+    await save(await initStore(dir), draft('First'));
+    for (const name of ['rules.json', 'events.jsonl', '.gitignore']) assert.equal(statSync(join(dir, name)).mode & 0o777, 0o600, name);
+  }
+});
+
 test('a link to nowhere in the place of the store is in the way', { skip: process.platform === 'win32' }, async () => {
   const dir = folder();
   symlinkSync('nowhere', join(dir, 'store'));

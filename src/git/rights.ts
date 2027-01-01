@@ -21,15 +21,18 @@ export function isForeign(dir: string, file: string): boolean {
   return about !== undefined && myself() !== undefined && about.uid !== myself() && about.uid !== statSync(dir).uid;
 }
 
-const FOLDERS = ['', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags'];
+/** What an `init` leaves when it is killed. `init` takes over no other folder. */
+export const FOLDERS = ['', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags'];
+/** A second name for one of these can lie outside the store, so the closed folder alone does not keep others from them. */
+const FILES = ['rules.json', '.gitignore', 'events.jsonl', 'HEAD', 'config'];
 
-/** Whether one of them is open to others, so that somebody can stand in it, also when the folder around it is closed. */
-export function hasOpenFolder(dir: string): boolean {
+/** Whether one of them is open to others: somebody can stand in such a folder or know another name of such a file, also when the folder around it is closed. */
+export function hasOpenPiece(dir: string): boolean {
   if (process.platform === 'win32') return false;
   try {
-    return FOLDERS.some((name) => {
+    return [...FOLDERS, ...FILES].some((name) => {
       const about = lstatSync(join(dir, name), { throwIfNoEntry: false });
-      return about?.isDirectory() === true && (about.mode & 0o077) !== 0;
+      return about !== undefined && !about.isSymbolicLink() && (about.mode & 0o077) !== 0;
     });
   } catch {
     // It is not for us to look into, and `init` says why.
@@ -45,6 +48,7 @@ export function hasOpenFolder(dir: string): boolean {
 export function closeToOthers(dir: string): void {
   try {
     for (const name of FOLDERS) if (name === '' || lstatSync(join(dir, name), { throwIfNoEntry: false })?.isDirectory()) chmodSync(join(dir, name), 0o700);
+    for (const name of FILES) if (lstatSync(join(dir, name), { throwIfNoEntry: false })?.isFile()) chmodSync(join(dir, name), 0o600);
   } catch {
     // The folder is somebody else's, or the disk knows no rights. The store works there too, and `isOpenToOthers` says so.
   }
@@ -61,14 +65,19 @@ export function foreignPiece({ dir }: Pick<Store, 'dir'>, place = ''): string | 
   for (const entry of entries) {
     const name = place === '' ? entry.name : `${place}/${entry.name}`;
     const file = join(dir, name);
-    if (isForeign(dir, file) && lstatSync(file, { throwIfNoEntry: false })?.uid !== 0) return name;
+    try {
+      if (isForeign(dir, file) && lstatSync(file, { throwIfNoEntry: false })?.uid !== 0) return name;
+    } catch {
+      // Nobody may look at what lies in this folder, so nothing is said of it here.
+      return null;
+    }
     const inside = entry.isDirectory() ? foreignPiece({ dir }, name) : null;
     if (inside !== null) return inside;
   }
   return null;
 }
 
-/** An empty file with this name in the store: its owner knows that it is open, and hears nothing more of it. */
+/** An empty file with this name in the store: its owner knows that it is open. `save` says nothing more of it, and `verify` one line. */
 const ON_PURPOSE = 'open-on-purpose';
 export function isOnPurpose({ dir }: Store): boolean {
   const file = join(dir, ON_PURPOSE);
@@ -81,13 +90,18 @@ export function isOnPurpose({ dir }: Store): boolean {
 export function writeOpen(store: Store): string {
   const dir = realpathSync(store.dir);
   const does = isOfAnother(store) ? 'belongs to another account of this computer, which can read all of it. Only a store in a folder of your own is closed to it.' : `is open to other accounts of this computer. This closes it: chmod -R go= ${quoted(dir)}`;
-  return `The folder of this store ${does}\nIf that is on purpose, this keeps the message away: touch ${quoted(join(dir, ON_PURPOSE))}\n`;
+  return `The folder of this store ${does}\nIf that is on purpose, this keeps "save" from saying it: touch ${quoted(join(dir, ON_PURPOSE))}\n`;
 }
+
+/** One line, because the file that says so can be there without the owner knowing it. */
+export const OPEN_ON_PURPOSE = `Other accounts of this computer can open this store. The file "${ON_PURPOSE}" in it says that this is on purpose.\n`;
+
+export const whoseIs = (piece: string): string => `"${piece}" in the store belongs to another account of this computer, which can read along there.\n`;
 
 /** What is of another account, and the command for a store without it. The real path: of a link `cp -R` makes a second link. */
 export function writeForeign(store: Store, piece: string): string {
   const dir = realpathSync(store.dir);
-  return `"${piece}" in the store belongs to another account of this computer, which can read along there. A copy is all yours. This makes one beside the store: (umask 077; cp -R ${quoted(dir)} ${quoted(`${dir}-new`)})\n`;
+  return `${whoseIs(piece).trimEnd()} A copy is all yours. This makes one beside the store: (umask 077; cp -R ${quoted(dir)} ${quoted(`${dir}-new`)}; chmod -R go= ${quoted(`${dir}-new`)})\n`;
 }
 
 const SAID = 'open.said.';

@@ -1,20 +1,20 @@
 # The commands, one by one
 
-What the [README](../README.md) leaves out, because few people need it on the first day. `checkpoint help` shows all options.
+What the [README](../README.md) leaves out, because few people need it on the first day. `checkpoint help` shows all options. `CHECKPOINT_STORE` names the store when `--store` does not. `CHECKPOINT_DEBUG=1` shows more when something goes wrong inside the program, and that can hold a piece of your draft.
 
 | | |
 | --- | --- |
-| `save` | Saves a draft, and with `--record` [the full record](#the-record) beside it. `--written` takes the answer of a model as it came, when it got the prompt of [`WRITING.md`](WRITING.md). Several agents can save at the same time, and each save is kept. On one branch they use `--changes`: a whole list says how everything stands, also what others have changed since it was read. `--delete-draft`, only with `--changes` and a file, deletes that file once the checkpoint is saved, also when it says "no change", because then there is a checkpoint too. When the draft is refused, the file stays. Of a link only the link goes. When the file cannot be deleted, a note says so, and the call still ends with 0. |
+| `save` | Saves a draft, and with `--record` [the full record](#the-record) beside it. `--written` takes the answer of a model as it came, when it got the prompt of [`WRITING.md`](WRITING.md). It counts as `--changes`, and `--agent` says who wrote it. Several agents can save at the same time, and each save is kept. On one branch they use `--changes`: a whole list says how everything stands, also what others have changed since it was read. `--delete-draft`, only with `--changes` and a file, deletes that file once the checkpoint is saved, also when it says "no change", because then there is a checkpoint too. When the draft is refused, the file stays. Of a link only the link goes. When the file cannot be deleted, a note says so, and the call still ends with 0. |
 | `log`, `show`, `diff` | The history, one checkpoint, and what changed between two, item by item, with how things ended. Two writers can give one matter two names, so `diff` pairs items by their id first, and what only one side has by the place it came from (`source`), within one kind. Such a pair is a hint: read both texts. `graph` gives all as JSON, for a page that draws them. |
 | `find` | Searches the items and the records by their words, also in scripts without spaces, like Japanese or Thai. Without a model and without an index. What was said in quite other words, it does not find. |
 | `brief` | The text for the next model. Code puts it together, no model. [More below](#the-brief). |
 | `blame` | Which checkpoint brought an item, which changed it, and who said it. |
 | `unread`, `seen`, `bitrate` | What you have not read yet, that you have read it, and whether the agent [has to wait for you](#how-far-an-agent-may-be-ahead-of-you). |
 | `due` | The open tasks and questions that have a date, the soonest first: what is late, then what comes. `--within 2d` leaves out what comes later. |
-| `take-back` | Says that an item was wrong. The next checkpoint no longer has it, and the history keeps it. The brief names it under "Finished or ended last" as long as there is room and it is among the newest 50 checkpoints, and a note below the state says it too when there is room. |
-| `branch`, `merge` | Memory on several lines, merged item by item. When both sides changed the same item in different ways, nothing is merged until you settle it: `--take ours:<id>` for one, `--take theirs` for the rest. One matter under two names is not noticed. Both items stand after the merge, until somebody ends one of them. |
+| `take-back` | Says that an item was wrong. It needs a `--reason`. The next checkpoint no longer has it, and the history keeps it. The brief names it under "Finished or ended last" as long as there is room and it is among the newest 50 checkpoints, and a note below the state says it too when there is room. |
+| `branch`, `merge` | Memory on several lines, merged item by item. When both sides changed the same item in different ways, nothing is merged until you settle it: `--take ours:<id>` for one, `--take theirs` for the rest. `--both` keeps both: theirs gets the id `<id>~<branch>` and says that it contradicts yours. One matter under two names is not noticed. Both items stand after the merge, until somebody ends one of them. |
 | `remote`, `push`, `fetch`, `pull` | Bring a memory to a server and from there to your other computers. No other command asks a server or waits for one. |
-| `events` | One JSON line (CloudEvents) for each thing that happens, also for what came from a server. When the date of a task or a question passes, that is an event too, once, also when nothing ran at that moment. Checkpoint writes to nobody: whoever wants a message in a chat reads this stream. |
+| `events` | One JSON line (CloudEvents) for each checkpoint, merge, item taken back, new branch, brief made with `--for`, and date that passed. Checkpoints that came from a server have theirs too. A date counts once, also when nothing ran at that moment: it is written down when somebody next calls `events`. Dates on a line of a server count once you take it into a branch of yours. Checkpoint writes to nobody: whoever wants a message in a chat reads this stream. |
 | `verify` | Looks whether the store is whole, the filter finds nothing in it, and the records are still the ones that were saved. Of what a killed program left behind it names what needs you: a lock file that is older than a minute, and a record without a checkpoint. It says nothing about what does no harm: half a pack, a small file that the next command clears or takes over, or checkpoints that no branch leads to. It says when other accounts of the computer can open the store, and how to close it. That is no fault, so the exit code stays 0. [`SECURITY.md`](../SECURITY.md#other-accounts-of-your-computer) has more. |
 | `read claude-code` | Reads a chat file of Claude Code: turns of a person, notes that came in by themselves, tokens, working and waiting time, and its own reports. Stores nothing, and makes no record. |
 
@@ -22,21 +22,21 @@ What the [README](../README.md) leaves out, because few people need it on the fi
 
 `checkpoint brief` puts the text together: the picture first, then what is open, what was decided and why, and what ended. In a store without a checkpoint it says so and ends with 0, so a script can call it before the first piece of work. Without a store it ends with 1.
 
-It marks an open task, a fact or a lesson that nobody touched for more than a week: "(unchanged since 2026-03-02)", or "since at least" when it is more than 50 checkpoints ago.
+It marks an open task, a fact or a lesson that nobody had touched for more than a week when the work of this checkpoint ended: "(unchanged since 2026-03-02)", or "since at least" when the newest 50 checkpoints do not show the change.
 
-The text has room for 8,000 words, and `--words` changes that. When it gets too long, each group keeps a share: first the goals, then what has a date, the soonest first, then the items with a person's own words, then what changed last. The end names what was left out. When not even the shortest brief fits, it is refused and says how many words it needs.
+The text has room for 8,000 words, and `--words` changes that. When it gets too long, each group keeps a share: first the goals, then what has a date, the soonest first, then the items with a person's own words, then what changed last. The end says how much was left out of each group, and names as many of these items as there is room for. When not even the shortest brief fits, it is refused and says how many words it needs.
 
 ## Dates and clocks
 
 A task and a question can have a date: `"due": "2026-03-05"`, or a minute with its offset, `"2026-03-05T17:00-08:00"`. `checkpoint due` lists them. A day ends at midnight by the clock of the draft. When the draft has `Z` times, or an agent runs in UTC, that is midnight in UTC, and `"2026-03-05-08:00"` says it better.
 
-Each time stands by the clock of the one who wrote the notes, with its offset from UTC: `UTC` in the made-up day, `UTC-8` or `UTC+5:30` elsewhere. `save` takes the offset from the times in the draft, or from your computer when the draft names none. `--json`, `graph` and `events` give UTC. For a writer whose clock is eight hours behind UTC the top of a brief reads like this:
+Each time stands by the clock of the one who wrote the notes, with its offset from UTC: `UTC` in the made-up day, `UTC-8` or `UTC+5:30` elsewhere. `save` takes the offset from `happened` in the envelope of the draft, without that from `recorded`, and from your computer when it has neither. Times in the items do not count for this. `--json`, `graph` and `events` give UTC. For a writer whose clock is eight hours behind UTC the top of a brief reads like this:
 
 ```
 The work was from Monday, March 2, 2026, 09:10 to 10:30 (UTC-8). It was written down at 10:38, 3 minutes ago. A clock time in the notes below is of that clock if this checkpoint wrote the note; older and merged notes can have another.
 ```
 
-A checkpoint travels with a push, and like every git commit it carries this offset, which says roughly where somebody lives. Times with a `Z` in the draft and in the record keep it out. For a draft without times `TZ=UTC` does. A day in `due` holds the offset of its clock as well, and with `Z` times it is `Z`. A merge and a `take-back` add nothing from your computer: they keep the offset of the checkpoint they build on.
+A checkpoint travels with a push, and like every git commit it carries this offset, which says roughly where somebody lives. A `happened` with a `Z` keeps it out, or a `recorded` with one when the draft has no `happened`, and with `--written` the times of the record do. For a draft with neither, `TZ=UTC` does. A day in `due` holds the offset of its clock as well, and with `Z` times it is `Z`. A merge and a `take-back` add nothing from your computer: they keep the offset of the checkpoint they build on.
 
 ## The record
 
@@ -91,7 +91,7 @@ $ checkpoint merge home:main && checkpoint push
 - `fetch` brings what is new and moves none of your branches. Then `checkpoint log home:main` shows it.
 - One checkpoint that is not right, for example from somebody else in the shared place, keeps only its own line away. `fetch` names it and ends with 1.
 - When the line breaks, or you stop the command with Ctrl-C, call the same one again. It goes on where it was.
-- A long memory can take some minutes to come to a new computer, because a server may let a key ask only so often: the command says how long it waits and goes on by itself.
+- A long memory can take some minutes to come to a new computer, because a server may let a key ask only so often. The command waits and goes on by itself, and at a terminal it says how long. When nothing gets through after three waits, or the server wants a pause of more than three minutes, it ends. Call it again later: it goes on where it was.
 
 [`SERVER.md`](SERVER.md) says all that a server has to do, so that you can write your own in any language. [`examples/server/`](../examples/server/README.md) is a small one to try it with, and `node examples/try-server.mjs <address> --key-file <file>` says what yours does otherwise than the paper.
 
@@ -104,6 +104,16 @@ checkpoint bitrate --ahead 15
 ```
 
 The first limit counts what is there as read, so look at `checkpoint unread` before you set it. When more is unread, `checkpoint bitrate` ends with the code 3. It stops nobody: the program that runs your agent has to ask. [`BITRATE.md`](BITRATE.md) shows how, and how to build a loop on top that keeps its goal, measures, asks and learns.
+
+## Exit codes
+
+| | |
+| --- | --- |
+| 0 | Done. Also when `find` found nothing, and when there was nothing to merge, send or fetch. |
+| 1 | Refused or not finished, and a sentence says why. Also a `merge` with open conflicts, a `verify` that found a fault, a `push` when the server has something newer, a `pull` when both sides went on, and a `fetch` or `pull` with a line that could not come. |
+| 2 | The command was called in a wrong way. |
+| 3 | Only `bitrate`: the agent has to wait. |
+| 130 | `fetch` or `pull` was stopped with Ctrl-C. What came until then is kept. |
 
 ## The library
 

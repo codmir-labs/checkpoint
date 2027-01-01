@@ -61,7 +61,7 @@ test('they say what fetch does with each one that a server lets in', async () =>
 });
 
 interface Real {
-  addKey(key: string, project: string, person: string): void;
+  addKey(key: string, project: string, person: string, write?: boolean): void;
   listen(): Promise<{ server: Server; addressOf(project: string): string }>;
 }
 const mine = new URL('examples/server/server.mjs', root);
@@ -83,14 +83,19 @@ async function tryAt(address: string, secret: string, ...more: string[]): Promis
   // Each call has names of its own.
   return { ...ran, err: ran.err.replace(/try-[0-9a-f]{8}/, 'try-*'), named: ran.out.split('\n').filter((line) => Object.hasOwn(cases, line)).sort() };
 }
-async function start(file: URL): Promise<{ address: string; secret: string }> {
+async function start(file: URL): Promise<{ address: string; secret: string; keyOf: (person: string, project?: string, write?: boolean) => string }> {
   const { CheckpointServer } = (await import(file.href)) as { CheckpointServer: new (folder: string) => Real };
   const real = new CheckpointServer(folder());
   const secret = madeUpKey();
   real.addKey(secret, 'tea-shop', 'ingrid');
   const { server, addressOf } = await real.listen();
   after(() => server.close());
-  return { address: addressOf('tea-shop'), secret };
+  const keyOf = (person: string, project = 'tea-shop', write = true): string => {
+    const other = madeUpKey();
+    real.addKey(other, project, person, write);
+    return keyFile(folder(), other);
+  };
+  return { address: addressOf('tea-shop'), secret, keyOf };
 }
 /** The server of examples/server with other lines in it. */
 function without(...changes: [old: string, now: string][]): URL {
@@ -120,12 +125,12 @@ test('each check that a server lacks is named by its cases', async () => {
   const { code, out, named } = await tryAt(address, secret);
   assert.equal(code, 1);
   const wanted = Object.entries(cases).filter(([name, { answer, fetch, push }]) => answer.code === 'secret' || answer.code === 'not-after-end' || (fetch === 'refuses' && answer.code === 'bad-push' && branchFault((push as Push).line.replace(LINE, name)) !== null));
-  assert.equal(wanted.length, 22);
+  assert.equal(wanted.length, 27);
   assert.deepEqual(named, wanted.map(([name]) => name).sort());
   assert.match(out, /^line-40-digits\n  It reads like an id\.\n  The paper: .*\n  It answers 200, and right is 422 bad-push\.\n  It lets this in, and `fetch` brings it to nobody: .*\n$/m);
   assert.match(out, /^key-known\n.*\n.*\n  It answers 200, and right is 422 secret\.\n  It lets this in, and `fetch` brings it to nobody: The filter finds .*\n$/m);
   assert.match(out, /^line-not-after-end\n.*\n.*\n  It answers 200, and right is 409 not-after-end\.\n$/m);
-  assert.match(out, /22 things are not as the paper says, out of \d+ cases\.\n$/);
+  assert.match(out, /27 things are not as the paper says, out of \d+ cases\.\n$/);
 });
 
 test('what a language does by itself is named too', async () => {
@@ -147,11 +152,44 @@ test('what a language does by itself is named too', async () => {
   assert.match(out, /^request-deep\n.*\n.*\n  It answers 503 away, and right is 422 bad-push\.\n$/m);
 });
 
+test('the key of a second person says whether the own places are closed to each other', async () => {
+  const closed = await start(mine);
+  const all = `All ${Object.keys(cases).length} cases are as the paper says.\n`;
+  const fine = await tryAt(closed.address, closed.secret, '--second-key-file', closed.keyOf('omar'));
+  assert.deepEqual([fine.code, fine.out, fine.err], [0, all, `${kept}One more line goes to the own place of the second key.\n`]);
+
+  const told = 'The own place of one person is not closed to another one, or both keys are of the same person.\n  Its own place is not empty, as it should be, or it does not come.\n  It gets 200 for the files of a checkpoint in your own place, and right is 404.\n  It gets 200 for the first push into a place of its own, and right is 200 with `already` false.\n\n';
+  const one = await start(without(['`own-${person}`', "'own-all'"]));
+  const open = await tryAt(one.address, one.secret, '--second-key-file', one.keyOf('omar'));
+  assert.deepEqual([open.code, open.out], [1, `${told}1 thing is not as the paper says, out of ${Object.keys(cases).length} cases.\n`]);
+  // Two keys of one person look the same from here, also where there is no shared place.
+  const fresh = await start(mine);
+  const same = await tryAt(fresh.address, fresh.secret, '--own', '--second-key-file', fresh.keyOf('ingrid'));
+  assert.ok(same.code === 1 && same.out.startsWith(told), same.out);
+
+  // A second call with the same person would find what the first one left, so nothing is sent.
+  const again = await tryAt(closed.address, closed.secret, '--second-key-file', closed.keyOf('omar'));
+  assert.deepEqual([again.code, again.out], [2, '']);
+  assert.match(again.err, /^Nothing was sent\. The own place of the second key has lines of an earlier call, /);
+  // A key that may only read shows as much.
+  const reads = await tryAt(closed.address, closed.secret, '--second-key-file', closed.keyOf('mei', 'tea-shop', false));
+  assert.deepEqual([reads.code, reads.out], [0, all]);
+
+  // A key that sees nothing of this project proves nothing.
+  const blind = await start(without(["    const folder = join(this.#folder, project, whose === 'shared' ? 'shared' :", "    const folder = join(this.#folder, project, whose === 'shared' ? (person === 'omar' ? 'other' : 'shared') :"]));
+  const nothing = await tryAt(blind.address, blind.secret, '--second-key-file', blind.keyOf('omar'));
+  assert.match(nothing.out, /^The second key does not see the shared place of this project, so it says nothing about the own ones\..*\n\n1 thing is not /);
+  // And one that does not work at all is found before anything is sent.
+  const other = await tryAt(closed.address, closed.secret, '--also-here', '--second-key-file', closed.keyOf('omar', 'book-shop'));
+  assert.equal(other.code, 2);
+  assert.match(other.err, /^Nothing was sent, because `fetch` does not work yet with the second key\. /);
+});
+
 test('the paper names what no case finds', async () => {
   const faults: [says: string, old: string, now: string][] = [
     ['the second page of a list', 'older: at > 0 ? String(at) : null', 'older: null'],
-    ['the keys of other people and those that may only read', 'if (!who.write) return', 'if (false) return'],
-    ['the keys of other people and those that may only read', '`own-${person}`', "'own-all'"],
+    ['a key that may only read', 'if (!who.write) return', 'if (false) return'],
+    ['With `--second-key-file` it also tries whether your own place is closed to the key of another person', '`own-${person}`', "'own-all'"],
     ['a fault of the server itself', "return refuse(503, 'away', 'The server cannot store or read at the moment.');", 'return answer(500, {});'],
     ['a place that is full', 'if (!place.hasRoom(this.room, line, fresh))', 'if (false)'],
   ];

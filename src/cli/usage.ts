@@ -34,10 +34,11 @@ export const USAGE = `checkpoint saves what an AI agent did, decided and learned
       --ahead <minutes>|none              how far it may be; the first time, all that is there counts as read
       --speed <words>                     how many you read in a minute, default 238
   checkpoint take-back <item>             say that an item was wrong
-      --reason <text>  --branch <name>
+      --reason <text>  --branch <name>    the reason is a must
   checkpoint events                       what happened, one JSON line each
       --since <id>  --follow  --rebuild
   checkpoint graph                        all checkpoints as JSON, for drawing
+      --limit <n>                         only the newest ones
   checkpoint verify                       look whether the store and its records are whole
   checkpoint remote add <name> <address>  say where a server is; also: remote list, remote remove <name>
       --key-file <file>                   the file of yours that holds the key; the store keeps only its path

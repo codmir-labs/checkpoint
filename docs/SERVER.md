@@ -306,20 +306,20 @@ Where the table says "none", the body is `{"message": "…"}`, or nothing at all
 
 ## Try it
 
-[`examples/cases/`](../examples/cases/README.md) has more than a hundred made-up pushes, right and wrong, each with the answer that this page wants, as files for any language. To send them to your server you need Node 22, git 2.45 and a copy of this repository:
+[`examples/cases/`](../examples/cases/README.md) has about two hundred made-up requests, right and wrong, each with the answer that this page wants, as files for any language. To send them to your server you need Node 22, git 2.45 and a copy of this repository:
 
 ```
 npm ci && npm run build
 node examples/try-server.mjs <address> --key-file <file> --own
 ```
 
-It names each case where the answer is another, or where the server lets in what `checkpoint fetch` then refuses. `--own` tries only the own place. What is let in stays there, so use a project that was made for this.
+It names each case where the answer is another, or where the server lets in what `checkpoint fetch` then refuses. `--own` tries only the own place. What is let in stays there, so use a project that was made for this. With `--second-key-file` it also tries whether your own place is closed to the key of another person in the same project. Without that it cannot see it.
 
 **What the cases do not try**, so try it yourself:
 
 - the second page of a list. Let your server give 20 rows in an answer while you try, and `fetch` needs more than one;
 - two pushes at the same moment, and a push that is cut off halfway;
-- the keys of other people and those that may only read;
+- a key that may only read;
 - a fault of the server itself, and whether all is on the disk before the `200`;
 - a text that was taken out, a place that is full, an answer that gets too long, and a `429`;
 - most of the patterns for keys: a server with three of them and the part about what looks random passes;
