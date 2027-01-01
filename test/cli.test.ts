@@ -40,7 +40,7 @@ test('the store is found from a folder below, and --json gives data', async () =
   const file = join(cwd, 'draft.json');
   writeFileSync(file, JSON.stringify(draft('First', [task('a')])));
   const saved = JSON.parse((await cli(['save', file, '--json'], { cwd })).out);
-  assert.deepEqual(Object.keys(saved), ['id', 'branch', 'title', 'counts', 'left_out', 'kept', 'still_taken_back', 'still_superseded']);
+  assert.deepEqual(Object.keys(saved), ['id', 'branch', 'title', 'counts', 'left_out', 'kept', 'still_taken_back', 'still_superseded', 'quoted_as_inferred']);
   await run('mkdir', ['-p', join(cwd, 'a', 'b')]);
   const shown = JSON.parse((await cli(['show', '--json'], { cwd: join(cwd, 'a', 'b') })).out);
   assert.equal(shown.id, saved.id);
@@ -205,4 +205,44 @@ test('both examples of the README really run, one after the other', async () => 
   const after = await brief(openStore(join(cwd, '.checkpoint')));
   // What the second draft does not name still holds.
   assert.deepEqual([after.open, after.decisions, after.finished].map((items) => items.map(({ id }) => id)), [['task:reminder'], ['decision:plain-text'], ['task:invite-mail']]);
+});
+
+test('save says once which quotes stand as concluded by the agent, and what to write when a person said it', async () => {
+  const cwd = folder();
+  await cli(['init'], { cwd });
+  const quoted = (id: string, more: object = {}): object => ({ id, text: 'Mails are plain text.', who: 'Ingrid', quote: 'No pictures please.', reason: 'They land in the spam folder.', ...more });
+  const saving = (items: object[], ...more: string[]): ReturnType<typeof cli> => cli(['save', '--changes', ...more], { cwd, input: JSON.stringify({ envelope: { title: 'Mails', agent: { name: 'builder' } }, state: 'It stands.', items }) });
+  const hint = /\d+ items? ha(?:s|ve) a quote and no "sure"/g;
+
+  const one = await saving([quoted('decision:plain')]);
+  assert.deepEqual([one.code, one.err], [0, '']);
+  assert.ok(one.out.endsWith('\n1 item has a quote and no "sure", so it is saved as concluded by the agent: decision:plain. When a person said it, save it again with --changes and "sure": "said".\n'), one.out);
+  assert.match((await cli(['brief'], { cwd })).out, /Not confirmed, the agent concluded it\./);
+  // What it says to do is enough, and then it is quiet, also when a later draft gives other words.
+  for (const item of [{ id: 'decision:plain', sure: 'said' }, { id: 'decision:plain', quote: 'None at all.' }]) assert.doesNotMatch((await saving([item])).out, hint);
+  assert.doesNotMatch((await cli(['brief'], { cwd })).out, /agent concluded it/);
+
+  const more = await saving([quoted('rule:a'), quoted('rule:b'), quoted('rule:c', { sure: 'inferred' }), quoted('rule:d', { quote: null }), quoted('rule:e', { sure: 'done' })]);
+  assert.deepEqual([more.code, more.out.match(hint)], [0, ['2 items have a quote and no "sure"']]);
+  assert.match(more.out, /by the agent: rule:a, rule:b\. .* save them again/);
+  const json = await saving([quoted('rule:f'), quoted('rule:g', { sure: 'said' })], '--json');
+  assert.deepEqual([json.code, json.err, JSON.parse(json.out).quoted_as_inferred], [0, '', ['rule:f']]);
+
+  // What did not count was not saved, so nothing is said of it.
+  await cli(['take-back', 'rule:a', '--reason', 'It was wrong.'], { cwd });
+  const gone = await saving([quoted('rule:a')]);
+  assert.match(gone.out, /taken back earlier and stays so: rule:a/);
+  assert.doesNotMatch(gone.out, hint);
+});
+
+test('a file that is not there is named as it was given, and a draft in its place is not repeated', async () => {
+  const cwd = folder();
+  await cli(['init'], { cwd });
+  for (const args of [['save', 'my notes/draft.json'], ['save', '--written', 'my notes/draft.json'], ['merge', 'main', '--state', 'my notes/draft.json']]) {
+    assert.deepEqual(await cli(args, { cwd }), { code: 1, out: '', err: 'There is no file at this place: my notes/draft.json\n' }, args[1]);
+  }
+  for (const text of ['{"state": "Blue Heron"}', ' [\n"Blue Heron"]']) {
+    const { code, err } = await cli(['save', text], { cwd });
+    assert.deepEqual([code, err], [1, 'This is no name of a file. Give the name of one, or the text itself on stdin.\n']);
+  }
 });

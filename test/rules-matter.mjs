@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const rules = [
-  { rule: '(nothing taken out)', tests: ['due', 'passed', 'seal', 'store', 'items', 'form', 'merge', 'filter', 'brief', 'read', 'writing', 'bench', 'record', 'find', 'foreign', 'events', 'own-computer', 'lock', 'init', 'orders', 'spaceless', 'reader', 'bitrate-page', 'clock', 'server', 'plan', 'push', 'push-faults', 'fetch-faults', 'pull', 'pull-orders', 'lies', 'kept', 'limit', 'remember', 'turn', 'at-once', 'edges', 'too-large', 'shown', 'paper', 'example-server', 'try-server', 'agents', 'rights'] },
+  { rule: '(nothing taken out)', tests: ['due', 'passed', 'seal', 'store', 'items', 'form', 'merge', 'filter', 'brief', 'read', 'writing', 'bench', 'record', 'find', 'foreign', 'events', 'own-computer', 'lock', 'init', 'orders', 'spaceless', 'reader', 'bitrate-page', 'clock', 'server', 'plan', 'push', 'push-faults', 'fetch-faults', 'pull', 'pull-orders', 'lies', 'kept', 'limit', 'remember', 'turn', 'at-once', 'edges', 'too-large', 'shown', 'paper', 'readme', 'example-server', 'try-server', 'agents', 'rights'] },
   { rule: 'A title that begins like the message is a title.', file: 'src/form/message.ts', old: '/^[^\\n]*\\n\\nFormat: (\\S+)(?:\\n|$)/.exec', now: '/^Format: (\\S+)$/m.exec', tests: ['form'] },
   { rule: 'A merge tells nothing twice.', file: 'src/unread.ts', old: "new Set(before.flatMap((text) => text.split('\\n')));\n  let fresh = items.split('\\n').filter((line) => line !== '' && !known.has(line));", now: "new Set(before[0]?.split('\\n'));\n  let fresh = items.split('\\n').filter((line) => line !== '' && !known.has(line));\n  parents = parents.slice(0, 1);", tests: ['reader'] },
   { rule: 'Nor what a side closed some checkpoints ago.', file: 'src/unread.ts', old: 'if (parents.length > 1 && fresh', now: 'if (parents.length > 9 && fresh', tests: ['reader'] },
@@ -686,6 +686,11 @@ const rules = [
   { rule: 'So does Gemini CLI where it names no folder.', file: 'docs/AGENTS.md', old: '${GEMINI_PROJECT_DIR:-$(git rev-parse --show-toplevel)}', now: '$GEMINI_PROJECT_DIR', tests: ['agents'] },
   { rule: 'Antigravity gets no empty message.', file: 'docs/AGENTS.md', old: 'JSON.stringify(brief ? ', now: 'JSON.stringify(true ? ', tests: ['agents'] },
   { rule: 'And says nothing of it.', file: 'docs/AGENTS.md', old: "2>/dev/null | node -p 'JSON.stringify({ additionalContext", now: "| node -p 'JSON.stringify({ additionalContext", tests: ['agents'] },
+  { rule: 'save says which quotes stand as concluded by the agent.', file: 'src/save.ts', old: 'sure === undefined && inferred.has(id)', now: 'sure === null && inferred.has(id)', tests: ['cli'] },
+  { rule: 'But not of what did not count, or is known as said.', file: 'src/save.ts', old: ' && inferred.has(id)', now: ' && inferred', tests: ['cli'] },
+  { rule: 'A draft in the place of a file is not repeated.', file: 'src/cli.ts', old: '/^\\s*[[{]/.test(file)', now: '/^\\s*[[{]$/.test(file)', tests: ['cli'] },
+  { rule: 'The steps of the README work when a path has a blank.', file: 'README.md', old: 'cp "$(npm root -g)"/', now: 'cp $(npm root -g)/', tests: ['readme'] },
+  { rule: 'So does the line that names a store.', file: 'README.md', old: 'CHECKPOINT_STORE="/path/to/your-project/.checkpoint"', now: 'CHECKPOINT_STORE=/path/to/your-project/.checkpoint', tests: ['readme'] },
   { rule: 'Who follows from an event that is not there hears it.', file: 'src/events.ts', old: "        if (at === -1) throw new CheckpointError('NOT_FOUND', 'There is no event with this id.');\n        for", now: '        for', tests: ['events'] },
 ];
 

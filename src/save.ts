@@ -2,7 +2,7 @@ import { commitOnTip, type Built, type Written } from './commit.ts';
 import { CheckpointError } from './errors.ts';
 import { openFilter, refuseHit } from './filter/filter.ts';
 import { checkDraft } from './form/check.ts';
-import type { Draft, Item, LeftOut } from './form/types.ts';
+import type { Draft, DraftItem, Item, LeftOut } from './form/types.ts';
 import { writeState } from './form/write.ts';
 import { checkBranch } from './git/refs.ts';
 import type { Store } from './git/store.ts';
@@ -33,6 +33,8 @@ export interface Saved extends Written {
   still_taken_back: string[];
   /** Items that were replaced earlier and that a list gave again in the same words. They stay replaced. `by` is the one in their place. */
   still_superseded: Laid['still_superseded'];
+  /** Items that the draft gives with a quote and without `sure`, and that now stand as concluded by the agent. Nothing is refused for it. */
+  quoted_as_inferred: string[];
   /** Only when a record was given. */
   record?: { rows: number; left_out: LeftOut };
 }
@@ -87,10 +89,16 @@ export async function save(store: Store, input: Draft | string, options: SaveOpt
   };
   try {
     const written = await commitOnTip(store, branch, build, staged ?? undefined);
-    return { ...written!, left_out: { ...filter.leftOut }, kept: kept ?? 0, still_taken_back: laid!.still_taken_back, still_superseded: laid!.still_superseded, ...(record && { record: { rows: record.rows.length, left_out: record.left_out } }) };
+    return { ...written!, left_out: { ...filter.leftOut }, kept: kept ?? 0, still_taken_back: laid!.still_taken_back, still_superseded: laid!.still_superseded, quoted_as_inferred: quotedAsInferred(items, laid!.items), ...(record && { record: { rows: record.rows.length, left_out: record.left_out } }) };
   } finally {
     staged?.drop();
   }
+}
+
+/** A draft that says itself whose words they are is asked nothing, and what did not count is not in the list. */
+function quotedAsInferred(drafted: DraftItem[], now: Item[]): string[] {
+  const inferred = new Set(now.filter(({ sure }) => sure === 'inferred').map(({ id }) => id));
+  return drafted.filter(({ id, quote, sure }) => quote != null && sure === undefined && inferred.has(id)).map(({ id }) => id);
 }
 
 export function parseDraft(text: string): unknown {

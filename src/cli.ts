@@ -106,7 +106,8 @@ function span(text: string | undefined): number | undefined {
 
 function readInput(file: string | undefined): string {
   if (file === undefined || file === '-') return readFileSync(0, 'utf8');
-  if (!existsSync(file)) throw new CheckpointError('NOT_FOUND', 'There is no file at this place.');
+  // Somebody may give the draft itself in the place of its file, and a message holds no piece of a draft.
+  if (!existsSync(file)) throw new CheckpointError('NOT_FOUND', /^\s*[[{]/.test(file) ? 'This is no name of a file. Give the name of one, or the text itself on stdin.' : `There is no file at this place: ${file}`);
   return readFileSync(file, 'utf8');
 }
 
@@ -159,13 +160,14 @@ const agent = (flags: Values): { agent?: { name: string } } => (flags.agent === 
 const given = <K extends string, V>(key: K, value: V | undefined): { [key in K]?: V } => (value === undefined ? {} : ({ [key]: value } as { [key in K]?: V }));
 
 /** Tells what was written. The checkpoint is there by now, so nothing in here may fail because of a server. */
-async function said(flags: Values, where: Store, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'kept' | 'still_taken_back' | 'still_superseded'>>, more: object = {}): Promise<void> {
+async function said(flags: Values, where: Store, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'kept' | 'still_taken_back' | 'still_superseded' | 'quoted_as_inferred'>>, more: object = {}): Promise<void> {
   const large = await checkpoint.tooLargeToPush(where, value.id).catch(() => null);
   if (flags.json) return json({ ...value, ...more, ...(large && { too_large_to_push: { bytes: large.bytes, most: large.most } }) });
   out(`Saved ${print.short(value.id)} on ${value.branch}: ${value.title} (${print.writeShortCounts(value.counts)})\n`);
   if (value.kept) out(`${value.kept} ${value.kept === 1 ? 'item was' : 'items were'} not in the list and still ${value.kept === 1 ? 'holds' : 'hold'}, so ${value.kept === 1 ? 'it was' : 'they were'} kept.\n`);
   out(print.writeStillTakenBack(value.still_taken_back ?? []));
   out(print.writeStillSuperseded(value.still_superseded ?? []));
+  out(print.writeQuotedAsInferred(value.quoted_as_inferred ?? []));
   out(print.writeLeftOut(value.left_out));
   if (value.record) out(print.writeRecord(value.record));
   if (large) out(told.writeTooLarge(value.id, large));

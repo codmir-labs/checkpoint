@@ -31,22 +31,25 @@ Find your agent here:
 
 ## Set it up
 
-1. Get the command `checkpoint`: [the README says how](../README.md#begin). It needs Node 22 and git 2.45 or newer. Then make a store in the folder of your project: `checkpoint init`.
-2. Copy the two files of [`examples/agents/`](../examples/agents) into a folder `.checkpoint-hooks` in your project:
+1. Get the command `checkpoint`: [the README says how](../README.md#begin). It needs Node 22 and git 2.45 or newer. Then go to the folder of your project, and not to the clone, and make a store: `checkpoint init`.
+2. Copy the two files of [`examples/agents/`](../examples/agents) into a folder `.checkpoint-hooks` in your project: `mkdir -p .checkpoint-hooks`, then `cp "$(npm root -g)"/@codmir/checkpoint/examples/agents/* .checkpoint-hooks/`.
    - [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like.
    - [`ask-to-save.mjs`](../examples/agents/ask-to-save.mjs) is the stop hook, the same for all agents. It needs only Node.
 
    With Codex CLI, Droid and GitHub Copilot CLI the project has to be the root of a git repository. If it is not, write the full path of `ask-to-save.mjs` into the command. Otherwise the stop hook fails, and the agent is never asked to save. GitHub Copilot CLI reads `.github/hooks` only in the root of the repository, so there the file goes into that root, and not into your project.
-3. Put the sample of your agent into its file. If you have hooks there, add these two.
+3. Put the sample of your agent into its file. If the file is there already, keep all that is in it, and add one entry for the start and one for the stop beside what stands there.
 4. With every agent but Claude Code, put the lines of `memory.md` into `AGENTS.md`.
-5. Start the agent in the folder of your project. From a folder below it Claude Code does not read `.claude/settings.json`, [by its documents](https://code.claude.com/docs/en/settings).
+5. Call `checkpoint brief` in the same terminal. "There is no checkpoint yet" or a brief is right. Anything else is a fault that the start hook would not show.
+6. Start the agent in the folder of your project. From a folder below it Claude Code does not read `.claude/settings.json`, [by its documents](https://code.claude.com/docs/en/settings). The hooks begin with the next session. The one that has set them up reads `memory.md` by itself and saves once before it ends.
+
+**Your agent is not in the table?** Then the lines alone are the way: put those of `memory.md` into the file that it reads at the start, for many that is `AGENTS.md`. They tell it to run `checkpoint brief` and to save.
 
 ## Where there is no store
 
 The git of your code ignores `.checkpoint`. So a clone, a worktree and a fresh computer in the cloud come without it. There `checkpoint brief` ends with the code 1 and says "There is no store here", the start hook gives the lines and no brief, and the stop hook asks nothing.
 
 - **A worktree inside your project** finds your store, because Checkpoint also looks in the folders above. By its documents `claude --worktree` makes its worktrees there, in `.claude/worktrees/`. Whether Claude Code may then write a draft into the store of the main folder we have not tried.
-- **A worktree beside your project** does not find it. Name the store before you start the agent: `export CHECKPOINT_STORE=/path/to/your-project/.checkpoint`. The commands, the stop hook and the lines for the agent go by it.
+- **A worktree beside your project** does not find it. Name the store before you start the agent: `export CHECKPOINT_STORE="/path/to/your-project/.checkpoint"`. The commands, the stop hook and the lines for the agent go by it.
 - **Another computer** needs `checkpoint init`. The store is empty then. With a server, [`checkpoint pull`](COMMANDS.md#on-several-computers) fills it.
 - `.checkpoint-hooks` and the settings have to be there too. Put them into the git of your code if worktrees and clones shall have them.
 - Do not copy `.checkpoint` into a worktree, and do not name it in `.worktreeinclude`. The copy would be a second memory, and what is saved in one is not in the other.
@@ -67,7 +70,7 @@ The hook that runs at the end of a session is no place to save: the model cannot
 
 ## Claude Code
 
-`.claude/settings.json`:
+`.claude/settings.json`, the same as in the README:
 
 ```json
 {
@@ -95,6 +98,7 @@ The hook that runs at the end of a session is no place to save: the model cannot
 
 - The start hook gives the lines of `memory.md` and the brief, and the brief also when `memory.md` is missing. The brief goes to Claude Code, and Claude Code sends it to its model. Checkpoint itself sends nothing there.
 - The hooks and the `allow` part count once you have accepted the folder in Claude Code. `claude -p` never asks for that: there the hooks run anyway, and the `allow` part is ignored. Give the same rules with `--allowedTools`.
+- **To be asked before each save,** leave out the last three rules, `save`, `take-back` and `Edit`, and the comma before them. The four others save no notes.
 - What the rules allow: [by the documents](https://code.claude.com/docs/en/permissions#compound-commands) each part of a joined command needs a rule of its own, so `checkpoint save x && rm y` is not covered. For `$(...)` inside a command we did not find it said, and we tried none of this. `save` may read any file as a draft or a record, and with `--delete-draft` it deletes the one draft that it has saved. The `Edit` rule covers only files with such a name in `.checkpoint` in the folder where you started. Its first `/` stands for that folder: without it the rule goes by the folder in which Claude is at the moment.
 - By its documents the start hook also runs after `/clear` and after the chat was shortened, so the lines and the brief come back.
 - **Why 900 words:** Claude Code takes at most 10,000 characters from a hook. When the text is longer, the model gets only the first 2,000 and the name of a file with the rest. The lines and the brief of the made-up day have about 6,200 together, and nothing is left out. With a made-up memory of 21 days and 617 items they have about 7,400, and about 9,900 when the picture is as long as it may be, in long words. Longer words or addresses can go above the limit. Take fewer words when that happens.

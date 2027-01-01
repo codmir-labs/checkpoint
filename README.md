@@ -7,11 +7,21 @@ checkpoint save draft.json   # the agent's notes, as JSON
 checkpoint brief             # the text for the next session
 ```
 
-Each save is a commit in `.checkpoint/`, a small git repository of its own beside your code. It holds the whole memory: a picture of where the work stands, and a list of goals, tasks, decisions, questions, facts, rules and lessons. Each names who said or did it. The reason can be missing.
+The agent writes `draft.json`, [in this form](#by-hand).
+
+Each save is a commit in `.checkpoint/`, a small git repository of its own beside your code. It holds the whole memory: a picture of where the work stands, and a list of goals, tasks, decisions, questions, facts, rules and lessons. Each names who said or did it.
 
 Checkpoint calls no model, and it sends no checkpoint anywhere until you push. But the brief goes to your agent, and your agent sends it to its model.
 
-This is version 0.1, and the form can still change. It is not on npm, and nobody has tried it on Windows.
+This is version 0.1, and the form can still change. Nobody has tried it on Windows. It is not on npm: `checkpoint` and `checkpoint-cli` there are other projects, not this one.
+
+**If you are an agent that sets this up,** the steps are [here](#with-claude-code), and this holds for them:
+
+- Ask the person before you install anything, change the prefix of npm or write hooks into your own settings. Only they accept the folder.
+- If `checkpoint --version` answers, skip the install. If `.checkpoint` is there, skip `init`.
+- If there are settings already, keep all that is in them, and add the entries beside it.
+- The hooks begin with the next session. In this one read `.checkpoint-hooks/memory.md` now, and save once before you end.
+- If you are not Claude Code, [look for your name](docs/AGENTS.md). If it is missing, put the lines of `examples/agents/memory.md` into the file that you read at the start, often `AGENTS.md`.
 
 Some lines of a brief, from a made-up day in a web shop:
 
@@ -23,7 +33,7 @@ Some lines of a brief, from a made-up day in a web shop:
 
 ## Begin
 
-You need Node 22 or newer and git 2.45 or newer. This gives you the command `checkpoint`:
+**Look first:** `node --version` has to say 22 or more, and `git --version` 2.45 or more. Ubuntu 24.04 comes with git 2.43, which is too old. Then this gives you the command `checkpoint`:
 
 ```
 git clone https://github.com/codmir-labs/checkpoint
@@ -31,19 +41,19 @@ cd checkpoint
 npm ci && npm run build && npm link
 ```
 
-When `npm link` says that it may not write there, give npm a folder of your own first: `npm config set prefix ~/.local`, with `~/.local/bin` in your `PATH`.
+Keep this folder, because the command runs from it. [A newer version, no right to `npm link`, or away with it](docs/COMMANDS.md#the-command-itself).
 
 ### With Claude Code
 
-**1. Make a store and copy two files**, in the folder of your project. Here this repository lies beside it:
+**1. Make a store and copy two files.** Go to the folder of your project first, and not to the clone:
 
 ```
 checkpoint init
-mkdir .checkpoint-hooks
-cp ../checkpoint/examples/agents/* .checkpoint-hooks/
+mkdir -p .checkpoint-hooks .claude
+cp "$(npm root -g)"/@codmir/checkpoint/examples/agents/* .checkpoint-hooks/
 ```
 
-**2. Put this into `.claude/settings.json`.** If you have hooks there, add these two:
+**2. Put this into `.claude/settings.json`,** beside what stands there. With the rules under `allow` Claude saves without asking you. To be asked, leave out the last three, `save`, `take-back` and `Edit`, and the comma before them.
 
 ```json
 {
@@ -54,25 +64,38 @@ cp ../checkpoint/examples/agents/* .checkpoint-hooks/
     "Stop": [
       { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10 }] }
     ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(checkpoint brief *)",
+      "Bash(checkpoint find *)",
+      "Bash(checkpoint show *)",
+      "Bash(checkpoint blame *)",
+      "Bash(checkpoint save *)",
+      "Bash(checkpoint take-back *)",
+      "Edit(/.checkpoint/draft-*.json)"
+    ]
   }
 }
 ```
 
-Put both into the git of your project if worktrees and clones shall have them.
+For worktrees and clones, put `.checkpoint-hooks` and the settings into your git.
 
-**3. Start `claude` there and accept the folder.** Before that the hooks do not run, except with `claude -p`.
+**3. Look whether it works:** call `checkpoint brief` in the same terminal. "There is no checkpoint yet" or a brief is right. Anything else is a fault, and the start hook hides it.
+
+**4. Start `claude` there and accept the folder.** Before that the hooks do not run, except with `claude -p`. Ask it: "What do your notes say about Checkpoint?" After the first piece of work `checkpoint log` has a line.
 
 - **At the start** Claude gets `memory.md`, which says when and how to save, and the brief.
-- **While it works** Claude writes the notes and saves them, because `memory.md` asks for it. An agent can forget that.
-- **When it stops** the second hook can ask it to save. **It waits 30 minutes first.** Its clock begins at the first answer of a session, and again each time it has asked. In a shorter session it never asks, and that is no fault. It does not ask when you close the window.
+- **While it works** Claude writes the notes and saves them, because `memory.md` asks for it. It can forget that.
+- **When it stops** the second hook can ask it to save. [It waits 30 minutes first](docs/AGENTS.md#the-stop-hook), so in a shorter session it never asks.
 
-`checkpoint log` shows what was saved. [`docs/AGENTS.md`](docs/AGENTS.md) has the rules that let Claude save without asking you, and setups for Codex CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Droid, Devin CLI and Antigravity CLI. We tried none of them as they stand there.
+[`docs/AGENTS.md`](docs/AGENTS.md) explains the rules, and has setups for Codex CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Droid, Devin CLI and Antigravity CLI. We have tried neither these nor the rules.
 
-**What we tried:** nine sessions of `claude -p` with one model, Sonnet 5.6, in a made-up shop. Three of them had this setup, and each saved by itself. One of the three began with the brief of another: it said what had been decided and why, and did the next piece of work. We have not shown that a different model can go on. [The rest of what we saw.](docs/AGENTS.md#what-we-saw)
+**What we tried:** nine sessions of `claude -p` with one model, Sonnet 5.6, in a made-up shop. The three with this setup saved by themselves, and one went on from the brief of another. We have not shown that a different model can go on. [The rest of what we saw.](docs/AGENTS.md#what-we-saw)
 
 ### By hand
 
-In an empty folder:
+In an empty folder outside your project, to try it:
 
 ```sh
 checkpoint init
@@ -94,6 +117,8 @@ checkpoint log
 checkpoint brief
 ```
 
+An `id` is a kind and a name. The kinds are goal, task, decision, question, fact, rule and lesson. **When a person said it,** give their name as `who`, their words as `quote`, and `"sure": "said"`. Without `sure` the brief says that the agent concluded it.
+
 With `--changes` you name only the items that are new or changed. The title, the name of the agent and the whole `state` are needed each time:
 
 ```sh
@@ -109,17 +134,35 @@ checkpoint save --changes <<'END'
 END
 ```
 
+An agent writes the draft into a file and calls `checkpoint save --changes --delete-draft <file>`. [`claude -p` refused the `<<'END'`](docs/AGENTS.md#what-we-saw).
+
+### In your own program
+
+Checkpoint is also a library. Call `npm link @codmir/checkpoint` in the folder of your program, and then, in `first.mjs`:
+
+```js
+import { initStore, save, brief } from '@codmir/checkpoint';
+
+const store = await initStore('.checkpoint'); // the next time: openStore('.checkpoint')
+await save(store, {
+  envelope: { title: 'The list is ready', agent: { name: 'my-agent' } },
+  state: 'The list is ready. Next is the mail.',
+  items: [{ id: 'task:mail', text: 'Write the mail.', who: 'my-agent' }],
+}, { changes: true });
+const { text } = await brief(store, { words: 900 }); // goes before the first message to your model
+```
+
+[More about it](docs/COMMANDS.md#the-library), and [a whole loop](examples/loop.mjs).
+
 ## Where the store is
 
-`init` closes `.checkpoint` to the other accounts on this computer, or says that it could not. The git of your code ignores it, so make your own backup.
+`init` closes `.checkpoint` to the other accounts on this computer, or says that it could not. Your git ignores it, so make your own backup.
 
-**A clone or a `git worktree` has no store of its own.** Checkpoint looks in the folder where you are and in those above it. A worktree inside your project finds your store. One beside it does not: `brief` and `save` end with "There is no store here", and the stop hook asks nothing. To use the first store there, name it before you start the agent:
+**A clone or a `git worktree` has no store of its own.** Checkpoint looks in the folder where you are and in those above it. [Beside your project](docs/AGENTS.md#where-there-is-no-store) it finds none. To use the first store there, name it before you start the agent:
 
 ```
-export CHECKPOINT_STORE=/path/to/your-project/.checkpoint
+export CHECKPOINT_STORE="/path/to/your-project/.checkpoint"
 ```
-
-On another computer `checkpoint init` makes an empty one, and with a server `pull` can fill it.
 
 ## What it can do
 
@@ -129,7 +172,7 @@ On another computer `checkpoint init` makes an empty one, and with a server `pul
 | `log`, `show`, `diff`, `blame` | The history, one checkpoint, what changed between two, and who brought an item. |
 | `find` | Searches by words, not by meaning. |
 | `due` | Open tasks and questions with a date, what is late first. |
-| `take-back` | Says that an item was wrong, and why. It no longer holds. The brief still prints it for a while, under "Finished or ended last" and marked "Taken back". The history keeps it. |
+| `take-back` | Says that an item was wrong, and why. It no longer holds, and the history keeps it. |
 | `branch`, `merge` | Memory on several lines. What both sides changed in different ways, you settle first. |
 | `remote`, `push`, `fetch`, `pull` | To a server and from there to your other computers. You need [a server](docs/SERVER.md) for it, [a small one](examples/server/README.md) is here. |
 | `unread`, `seen`, `bitrate` | What you have not read, and [whether the agent has to wait for you](docs/BITRATE.md). |

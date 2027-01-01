@@ -345,9 +345,10 @@ test('the lines and the brief together stay below what Claude Code takes from a 
   assert.ok(out.length + readFileSync(join(root, 'examples/agents/memory.md'), 'utf8').length < 10_000);
 });
 
-test('the README has the same hooks for Claude Code as the page', () => {
-  const [, text] = /^```json\n(\{\n  "hooks"[\s\S]*?)^```/m.exec(readFileSync(join(root, 'README.md'), 'utf8'))!;
-  assert.deepEqual((JSON.parse(text!) as { hooks: unknown }).hooks, settings[0]!.hooks);
+test('there is one settings.json for Claude Code: the README and the page have the same, letter by letter', () => {
+  const [readme, own] = [readFileSync(join(root, 'README.md'), 'utf8'), page].map((text) => /^```json\n(\{\n  "hooks"[\s\S]*?)^```/m.exec(text)![1]!);
+  assert.match(own!, /"permissions"/);
+  assert.equal(readme, own);
 });
 
 test('the hooks of the page are JSON, and their commands give what each agent wants, also from a folder below', async () => {

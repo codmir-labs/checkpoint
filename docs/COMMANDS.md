@@ -18,6 +18,14 @@ What the [README](../README.md) leaves out, because few people need it on the fi
 | `verify` | Looks whether the store is whole, the filter finds nothing in it, and the records are still the ones that were saved. Of what a killed program left behind it names what needs you: a lock file that is older than a minute, and a record without a checkpoint. It says nothing about what does no harm: half a pack, a small file that the next command clears or takes over, or checkpoints that no branch leads to. A commit that cannot be read is named, and the others are looked at all the same. It says when other accounts of the computer can open the store, and how to close it. That is no fault, so the exit code stays 0. [`SECURITY.md`](../SECURITY.md#other-accounts-of-your-computer) has more. It also says when `rules.json` is gone, and that is no fault either. |
 | `read claude-code` | Reads a chat file of Claude Code: turns of a person, notes that came in by themselves, tokens, working and waiting time, and its own reports. Stores nothing, and makes no record. |
 
+## The command itself
+
+`npm link` makes no copy, only a link to the folder that you cloned. When that folder is moved or deleted, `checkpoint` is gone, and the start hook of an agent does not say so.
+
+- **A newer version:** `git pull && npm ci && npm run build` in that folder. What you have copied into `.checkpoint-hooks` stays as it was, so copy it again when the [changelog](../CHANGELOG.md) says so.
+- **Away with it:** `npm rm -g @codmir/checkpoint`. Your stores stay.
+- **When `npm link` may not write there:** `npm config set prefix ~/.local`, put `~/.local/bin` into your `PATH`, and call `npm link` again. From then on all packages that you install with `npm -g` go there, not only this one.
+
 ## The brief
 
 `checkpoint brief` puts the text together: the picture first, then what is open, what was decided and why, and what ended. In a store without a checkpoint it says so and ends with 0, so a script can call it before the first piece of work. Without a store it ends with 1.
@@ -121,9 +129,20 @@ The first limit counts what is there as read, so look at `checkpoint unread` bef
 import { openStore, save, brief } from '@codmir/checkpoint';
 
 const store = openStore('.checkpoint');
-await save(store, draft, { changes: true });
+const draft = {
+  envelope: { title: 'The mail is written', agent: { name: 'my-agent' } },
+  state: 'The mail is written. Next is the sending.',
+  items: [{ id: 'task:mail', status: 'done' }, { id: 'task:send', text: 'Send the mail.', who: 'my-agent' }],
+};
+const { quoted_as_inferred } = await save(store, draft, { changes: true });
 const { text } = await brief(store, { words: 5000 });
 ```
+
+This goes on where [the example of the README](../README.md#in-your-own-program) ends. `npm link @codmir/checkpoint` in the folder of your program is what makes the import work, because the package is not on npm. `npm link` does not write it into your `package.json`, so call it again when the import is not found.
+
+- `openStore` needs a store that is there. `initStore` makes one, and refuses when there is one already.
+- `save` takes the draft as an object or as its text. What was refused comes as a `CheckpointError`, with a `code` and a sentence, and then nothing was saved.
+- `quoted_as_inferred` names the items that have a quote and no `sure`. They were saved as concluded by the agent. When a person said it, save them again with `"sure": "said"`. The command says the same in a line, and with `--json` in this field.
 
 ## Size and speed
 

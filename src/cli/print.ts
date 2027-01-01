@@ -45,6 +45,13 @@ export function writeStillSuperseded(items: Saved['still_superseded']): string {
   return `${were}: ${items.map(({ id, by }) => (by ? `${id} by ${by}` : id)).join(', ')}. To bring ${them} back, save ${them} with --changes and "status": ${[...status].join(' or ')}.\n`;
 }
 
+/** A hint and no refusal: an agent may quote a log too. */
+export function writeQuotedAsInferred(ids: string[]): string {
+  if (ids.length === 0) return '';
+  const [are, them] = ids.length === 1 ? ['1 item has a quote and no "sure", so it is saved as concluded by the agent', 'it'] : [`${ids.length} items have a quote and no "sure", so they are saved as concluded by the agent`, 'them'];
+  return `${are}: ${ids.join(', ')}. When a person said it, save ${them} again with --changes and "sure": "said".\n`;
+}
+
 export function writeRecord({ rows, left_out: { keys, rules } }: NonNullable<Saved['record']>): string {
   const left = keys + rules === 0 ? '' : ` The filter left out ${keys + rules}: ${keys} looked like a key, ${rules} by your own rules.`;
   return `Kept ${rows} ${rows === 1 ? 'row' : 'rows'} of the record on this computer.${left}\n`;
