@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CheckpointError } from '../errors.ts';
 import type { Sealed } from '../form/types.ts';
@@ -106,6 +106,8 @@ export function recordNames(store: Store): string[] {
   if (!existsSync(folderOf(store))) return [];
   let names: string[];
   try {
+    // Without this right the names can be read and nothing else.
+    accessSync(folderOf(store), constants.X_OK);
     names = readdirSync(folderOf(store));
   } catch {
     throw new CheckpointError('STORE', '"records" in the store cannot be read. Look at its rights, and whether it is a folder.');

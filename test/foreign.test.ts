@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import fs, { appendFileSync, cpSync, existsSync, lutimesSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, cpSync, existsSync, lutimesSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
-import { blame, brief, openStore, save, show, verify, type Item, type Store } from '../src/index.ts';
+import { blame, brief, find, openStore, save, show, verify, type Item, type Store } from '../src/index.ts';
 import { cliFile, draft, folder, newStore, refusal, run, task } from './help.ts';
 
 // A store that came from another computer, with files and settings of its own.
@@ -229,4 +229,69 @@ test('a record that is too long to be read is named', async () => {
   const message = `"records/${id}.jsonl" is 3072 MB long, and no more than 512 MB are read.`;
   assert.deepEqual(await refusal(show(store)), { code: 'STORE', message });
   assert.deepEqual((await verify(store)).problems, [{ checkpoint: id, problem: message }]);
+});
+
+/** Whoever is root may look into all, so these calls say no for the places that `shut` names. */
+async function without<T>(calls: ('accessSync' | 'readdirSync' | 'lstatSync' | 'readFileSync')[], shut: (path: string) => boolean, work: () => Promise<T>, code = 'EACCES'): Promise<T> {
+  const real = Object.fromEntries(calls.map((call) => [call, fs[call]]));
+  for (const call of calls) {
+    Object.assign(fs, { [call]: (path: unknown, ...how: never[]) => {
+      if (shut(String(path))) throw Object.assign(new Error('no'), { code });
+      return (real[call] as (...all: unknown[]) => unknown)(path, ...how);
+    } });
+  }
+  syncBuiltinESMExports();
+  try {
+    return await work();
+  } finally {
+    Object.assign(fs, real);
+    syncBuiltinESMExports();
+  }
+}
+
+test('verify names each folder that nobody may look into, and goes on', async () => {
+  const store = await newStore();
+  const { id } = await save(store, draft('First', [task('a')]));
+  for (const name of ['other', 'info/deep/er', 'z']) mkdirSync(join(store.dir, name), { recursive: true });
+  const old = new Date(Date.now() - 2 * 60 * 1000);
+  for (const name of ['other/hidden.lock', 'z/a.lock']) {
+    writeFileSync(join(store.dir, name), '');
+    utimesSync(join(store.dir, name), old, old);
+  }
+  mkdirSync(join(store.dir, 'records'));
+  writeFileSync(join(store.dir, 'records/notes'), '');
+  const shut = (path: string): boolean => /\/(?:other|deep)(?:\/|$)/.test(path);
+  const closed = (name: string): string => `The folder "${name}" in the store cannot be read, so nobody can tell whether an old lock file lies in it. Look at its rights.`;
+  // A folder can lack the right to list it, the right to go into it, or both.
+  for (const calls of [['readdirSync'], ['accessSync', 'lstatSync'], ['readdirSync', 'accessSync', 'lstatSync']] as const) {
+    const { ok, checkpoints, problems } = await without([...calls], shut, () => verify(store));
+    assert.deepEqual([ok, checkpoints], [false, 1]);
+    assert.deepEqual(problems.map(({ problem }) => problem).toSorted(), [closed('info/deep'), closed('other'), 'The file "records/notes" belongs to no checkpoint.', 'The lock file "z/a.lock" is older than a minute and can stop every save and every `seen`. If no program is using the store, delete it.'].toSorted());
+  }
+  // One that went while verify looked is no fault.
+  rmSync(join(store.dir, 'records'), { recursive: true });
+  rmSync(join(store.dir, 'z'), { recursive: true });
+  assert.deepEqual((await without(['readdirSync'], shut, () => verify(store), 'ENOENT')).problems, []);
+  // Nobody else looks into them.
+  await without(['readdirSync', 'accessSync', 'lstatSync'], shut, async () => {
+    await save(store, draft('Second', [task('b')]), { changes: true });
+    assert.equal((await brief(store)).open.length, 2);
+  });
+  assert.notEqual((await show(store)).id, id);
+});
+
+test('records that nobody may look at are named by show and verify, and counted by find', async () => {
+  const store = await newStore();
+  const { id } = await save(store, draft('First', [task('a')]), { record: [{ n: 1, time: '2026-03-02T09:52:10Z', kind: 'asked', text: 'Take the shipping cost.' }] });
+  const message = `"records/${id}.jsonl" in the store cannot be read. Look at its rights and at those of its folder.`;
+  const inside = (path: string): boolean => path.includes('/records/');
+  for (const call of ['lstatSync', 'readFileSync'] as const) {
+    assert.deepEqual(await refusal(without([call], inside, () => show(store))), { code: 'STORE', message });
+    // These have more to say than that one record.
+    const { items, broken_records } = await without([call], inside, () => find(store, 'shipping'));
+    assert.deepEqual([items.length, broken_records], [0, 1]);
+  }
+  // With the right to list the folder and not to go into it, one sentence says it for all.
+  const { problems } = await without(['accessSync', 'lstatSync', 'readFileSync'], (path) => /\/records(?:\/|$)/.test(path), () => verify(store));
+  assert.deepEqual(problems, [{ checkpoint: null, problem: '"records" in the store cannot be read. Look at its rights, and whether it is a folder.' }]);
 });

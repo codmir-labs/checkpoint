@@ -1,11 +1,14 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initStore, verify, type Draft, type DraftItem, type Store, type Verified } from '../src/index.ts';
 import { tryGit } from '../src/git/run.ts';
+import { inTurn } from '../src/turn.ts';
 
 const made: string[] = [];
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })));
@@ -83,3 +86,40 @@ export const before = (steps: string): string[] => ['--import', `data:text/javas
 /** The system says that these files belong to another account: a test has only one. */
 export const notOurs = (which: string): string =>
   `const { statSync: stat, lstatSync: lstat } = fs; const as = (how) => (path, more) => { const about = how(path, more); if (about && (${which})(String(path))) about.uid += 1; return about; }; fs.statSync = as(stat); fs.lstatSync = as(lstat)`;
+
+/**
+ * Holds the turn of a store until each of these has asked for it and did not get it. Only then comes `meanwhile`, and
+ * after it they go on. Waiting for a time instead would prove nothing on a slow day: one could come when the turn is free.
+ */
+export async function behindTheTurn<T>(store: Store, works: (() => Promise<T>)[], meanwhile: () => void = () => {}): Promise<T[]> {
+  const who = new AsyncLocalStorage<number>();
+  const waiting = new Set<number>();
+  const write = fs.writeFileSync;
+  let all: Promise<T[]> | undefined;
+  try {
+    await inTurn(store, async (still) => {
+      fs.writeFileSync = ((...args: Parameters<typeof write>) => {
+        const one = who.getStore();
+        if (one !== undefined && args[0] === join(store.dir, 'events.writing')) waiting.add(one);
+        return write(...args);
+      }) as typeof write;
+      syncBuiltinESMExports();
+      let over = false;
+      all = Promise.all(works.map((work, index) => who.run(index, work)));
+      // Whoever fails is heard of below.
+      all.then(() => (over = true), () => (over = true));
+      while (waiting.size < works.length) {
+        if (over) break;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        still();
+      }
+      if (waiting.size === works.length) meanwhile();
+    });
+  } finally {
+    fs.writeFileSync = write;
+    syncBuiltinESMExports();
+  }
+  const done = await all!;
+  if (waiting.size < works.length) throw new Error('Not all of them asked for the turn while it was taken.');
+  return done;
+}

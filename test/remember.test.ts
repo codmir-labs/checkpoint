@@ -9,8 +9,7 @@ import { openDoor } from '../src/remote/ask.ts';
 import { endsNow, fileOfLine, lineOfFile, writeEnd } from '../src/remote/ends.ts';
 import { remember } from '../src/remote/remember.ts';
 import { findRemote } from '../src/remote/servers.ts';
-import { inTurn } from '../src/turn.ts';
-import { folder, refusal } from './help.ts';
+import { behindTheTurn, folder, refusal } from './help.ts';
 import { keyFile, smallServer, type SmallServer } from './small-server.ts';
 import { key, longStore, own, quick, saveMany, storeAt } from './two-computers.ts';
 
@@ -64,14 +63,8 @@ test('an end that another program wrote after the last look is not overwritten b
   const remote = findRemote(store);
   const door = openDoor(remote, 'own', quick.limits);
   await tryGit(store.dir, ['update-ref', '-d', 'refs/remotes/home/own/main']);
-  let slow: Promise<unknown> = Promise.resolve();
   // It looks while nothing is remembered, and gets its turn when the other one is done.
-  await inTurn(store, async () => {
-    slow = remember(store, door, remote, 'own', [{ line: 'main', end: ids[1]! }]);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    writeEnd(store, { remote: 'home', whose: 'own', line: 'main' }, ids[4]!);
-  });
-  await slow;
+  await behindTheTurn(store, [() => remember(store, door, remote, 'own', [{ line: 'main', end: ids[1]! }])], () => void writeEnd(store, { remote: 'home', whose: 'own', line: 'main' }, ids[4]!));
   assert.equal(await end(store), ids[4]);
 });
 
@@ -144,13 +137,9 @@ test('two that remember the same at the same moment write each event once', asyn
   writeFileSync(join(store.dir, 'events.jsonl'), '');
   await tryGit(store.dir, ['update-ref', '-d', 'refs/remotes/home/own/main']);
   const remote = findRemote(store);
-  let both: Promise<unknown> = Promise.resolve();
   // Both have looked what is missing before the first one gets its turn.
-  await inTurn(store, async () => {
-    both = Promise.all([1, 2].map(() => remember(store, openDoor(remote, 'own', quick.limits), remote, 'own', [{ line: 'main', end: ids[4]! }])));
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  await both;
+  const one = (): Promise<unknown> => remember(store, openDoor(remote, 'own', quick.limits), remote, 'own', [{ line: 'main', end: ids[4]! }]);
+  await behindTheTurn(store, [one, one]);
   assert.deepEqual(readEvents(store).map(({ id }) => id), ids.map((id) => `${id}:saved`));
 });
 
@@ -161,14 +150,11 @@ test('events that are built anew do not lose what a fetch wrote in the meantime'
   // As it was before the fetch: the checkpoints are here, and neither an event nor an end.
   writeFileSync(join(store.dir, 'events.jsonl'), '');
   await tryGit(store.dir, ['update-ref', '-d', 'refs/remotes/home/own/main']);
-  let building: Promise<number> = Promise.resolve(0);
-  await inTurn(store, async () => {
-    // It goes through the history while the fetch has the turn, and does not see what comes with it.
-    building = rebuildEvents(store);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+  // It has gone through the history while the fetch has the turn, and did not see what comes with it.
+  const [built] = await behindTheTurn(store, [() => rebuildEvents(store)], () => {
     addMissing(store, events);
     writeEnd(store, { remote: 'home', whose: 'own', line: 'main' }, ids[4]!);
   });
-  assert.equal(await building, 5);
+  assert.equal(built, 5);
   assert.deepEqual(readEvents(store).map(({ id }) => id).toSorted(), events.map(({ id }) => id).toSorted());
 });

@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, readdirSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import { CheckpointError } from './errors.ts';
 import { readEvents } from './events.ts';
@@ -116,17 +116,37 @@ function tryTo<T>(work: () => T, otherwise: T, problems: Verified['problems']): 
 
 const MINUTE = 60 * 1000;
 
-/** A lock lives for a moment. An old one was left by a program that was killed, and whoever needs it next waits in vain. */
+/**
+ * A lock lives for a moment. An old one was left by a program that was killed, and whoever needs it next waits in vain.
+ * A folder that keeps us out is named, and the others are looked at all the same.
+ */
 function lookForLocks(store: Store): Verified['problems'] {
-  const files = (place: string): string[] =>
-    readdirSync(join(store.dir, place), { withFileTypes: true }).flatMap((entry) => {
+  const problems: Verified['problems'] = [];
+  const name = (problem: string): void => void problems.push({ checkpoint: null, problem });
+  const look = (place: string): void => {
+    let entries: Dirent[];
+    try {
+      // Without this right the names can be read and nothing else, not even how old a lock is.
+      accessSync(join(store.dir, place), constants.X_OK);
+      entries = readdirSync(join(store.dir, place), { withFileTypes: true });
+    } catch (error) {
+      // git takes an empty folder of branches away, also while this looks.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') name(`The folder "${shownName(place)}" in the store cannot be read, so nobody can tell whether an old lock file lies in it. Look at its rights.`);
+      return;
+    }
+    for (const entry of entries) {
       const file = place === '' ? entry.name : `${place}/${entry.name}`;
-      // The objects lie in 256 folders of their own, and git locks nothing there. An `init` that came too late has a folder of its own for a moment.
-      if (entry.isDirectory()) return /^(?:records|init\.new\..+|objects\/[0-9a-f]{2})$/.test(file) ? [] : files(file);
+      if (entry.isDirectory()) {
+        // The objects lie in 256 folders of their own, and git locks nothing there. An `init` that came too late has a folder of its own for a moment.
+        if (!/^(?:records|init\.new\..+|objects\/[0-9a-f]{2})$/.test(file)) look(file);
+        continue;
+      }
       const about = file.endsWith('.lock') ? lstatSync(join(store.dir, file), { throwIfNoEntry: false }) : undefined;
-      return about && Date.now() - about.mtimeMs > MINUTE ? [file] : [];
-    });
-  return files('').map((file) => ({ checkpoint: null, problem: `The lock file "${shownName(file)}" is older than a minute and can stop every save and every \`seen\`. If no program is using the store, delete it.` }));
+      if (about && Date.now() - about.mtimeMs > MINUTE) name(`The lock file "${shownName(file)}" is older than a minute and can stop every save and every \`seen\`. If no program is using the store, delete it.`);
+    }
+  };
+  look('');
+  return problems;
 }
 
 /** With one of these files git leaves out what stands before some commits, or puts something else there, and says nothing of it. */

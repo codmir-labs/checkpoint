@@ -2,8 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fetchFrom, log, merge, pull, push, readEvents, rebuildEvents, removeRemote, resolveRef, save, show, startBranch, unread, verify } from '../src/index.ts';
 import { cli, draft, refusal, task } from './help.ts';
-import { smallServer } from './small-server.ts';
+import { smallServer, type SmallServer } from './small-server.ts';
 import { endAt, key, longStore, own, quick, saveMany, storeAt, tip } from './two-computers.ts';
+
+/** From now on the first two that ask for the list get their answer when both have asked, and so before one of them pushes. */
+function bothAsk(server: SmallServer): void {
+  let [asked, go] = [0, (): void => {}];
+  const both = new Promise<void>((resolve) => (go = resolve));
+  server.trouble = ({ path, method }) => {
+    if (method !== 'GET' || !path.startsWith('?') || asked === 2) return null;
+    if (++asked === 2) go();
+    return { do: 'late', until: both };
+  };
+}
 
 test('two computers push to one line at the same moment: none is lost, and the second one hears what to do', async () => {
   const server = await smallServer(key);
@@ -13,8 +24,11 @@ test('two computers push to one line at the same moment: none is lost, and the s
   await pull(b, quick);
   await saveMany(a, 3, 'a');
   await saveMany(b, 3, 'b');
-  // Both have asked for the list before one of them pushes.
+  const before = server.pushes().length;
+  bothAsk(server);
   const [one, two] = await Promise.all([push(a, quick), push(b, quick)]);
+  // Each has sent what it has, so the server and not the list kept the second one from it.
+  assert.equal(server.pushes().length - before, 2);
   assert.deepEqual([one.result, two.result].toSorted(), ['behind', 'sent']);
   const [late, first] = one.result === 'behind' ? [a, b] : [b, a];
   const heard = await cli(['push', '--store', late.dir]);
@@ -31,6 +45,7 @@ test('two computers push to one line at the same moment: none is lost, and the s
 test('one computer that pushes twice at the same moment is not told to pull', async () => {
   const server = await smallServer(key);
   const { store } = await longStore(server, 120);
+  bothAsk(server);
   const both = await Promise.all([push(store, quick), push(store, quick)]);
   assert.ok(both.every(({ result }) => result === 'sent'), JSON.stringify(both));
   assert.equal(endAt(server), await tip(store));

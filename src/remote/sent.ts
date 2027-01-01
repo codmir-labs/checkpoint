@@ -1,5 +1,5 @@
 import { FILES, objectId, makeChecker, type Commit, type Problem } from '../whole.ts';
-import { readObjects, type Blob } from '../git/objects.ts';
+import { readMany, readObjects, type Blob } from '../git/objects.ts';
 import type { Store } from '../git/store.ts';
 import type { Sent } from './wire.ts';
 
@@ -59,12 +59,34 @@ export function bytesProblem(commit: Blob, files: Blob[]): Problem | null {
   return wrong === -1 ? null : { kind: 'form', problem: `${['Its commit', ...FILES][wrong]} holds bytes that are no UTF-8.` };
 }
 
-/** Reads checkpoints out of the store as they travel, or says why one cannot. */
+const namesOf = (id: string): string[] => [id, ...FILES.map((file) => `${id}:${file}`)];
+
+/** One checkpoint as it travels, out of what the store gives for `namesOf`, or why it cannot. */
+function sentOf(id: string, [commit, envelope, items, state]: (Blob | null | undefined)[]): Sent | { problem: string } {
+  if (!commit || !envelope || !items || !state) return { problem: 'One of its files is missing.' };
+  return bytesProblem(commit, [envelope, items, state]) ?? { id, commit: commit.text, files: { 'checkpoint.json': envelope.text, 'items.jsonl': items.text, 'state.md': state.text } };
+}
+
+/** Reads checkpoints out of the store as they travel, or says why one cannot. It keeps all of them, so it is for those of one request. */
 export async function loadSent(store: Store, ids: string[]): Promise<(Sent | { problem: string })[]> {
-  const found = await readObjects(store, ids.flatMap((id) => [id, `${id}:checkpoint.json`, `${id}:items.jsonl`, `${id}:state.md`]));
-  return ids.map((id, index) => {
-    const [commit, envelope, items, state] = found.slice(index * 4, index * 4 + 4);
-    if (!commit || !envelope || !items || !state) return { problem: 'One of its files is missing.' };
-    return bytesProblem(commit, [envelope, items, state]) ?? { id, commit: commit.text, files: { 'checkpoint.json': envelope.text, 'items.jsonl': items.text, 'state.md': state.text } };
-  });
+  const found = await readObjects(store, ids.flatMap(namesOf));
+  return ids.map((id, index) => sentOf(id, found.slice(index * 4, index * 4 + 4)));
+}
+
+/**
+ * The same for a whole history: one after the other, each beside the `items.jsonl` of its first parent, or null when it
+ * has none or that is missing. Only one checkpoint and one portion of `readMany` are in memory at a time.
+ */
+export async function* walkSent(store: Store, commits: { id: string; parents: string[] }[]): AsyncGenerator<{ id: string; sent: Sent | { problem: string }; before: string | null }> {
+  // Nearly always the parent is the one that was read just before, and then its items are not read again.
+  const further = commits.map(({ parents: [parent] }, index) => (parent === undefined || parent === commits[index - 1]?.id ? null : parent));
+  const blobs = readMany(store, commits.flatMap(({ id }, index) => [...namesOf(id), ...(further[index] ? [`${further[index]}:items.jsonl`] : [])]));
+  const next = async (): Promise<Blob | null> => (await blobs.next()).value ?? null;
+  let last: string | null = null;
+  for (const [index, { id, parents }] of commits.entries()) {
+    const sent = sentOf(id, [await next(), await next(), await next(), await next()]);
+    const before = parents.length === 0 ? null : further[index] ? ((await next())?.text ?? null) : last;
+    last = 'files' in sent ? sent.files['items.jsonl'] : null;
+    yield { id, sent, before };
+  }
 }

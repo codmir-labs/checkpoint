@@ -3,10 +3,11 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { addRemote, fetchFrom, log, merge, openStore, pull, push, save, startBranch, takeBack, verify, type PushOptions, type Store } from '../src/index.ts';
+import { TEXT_BYTES } from '../src/git/objects.ts';
+import { addRemote, fetchFrom, log, merge, openStore, pull, push, save, startBranch, takeBack, verify, type Item, type PushOptions, type Store } from '../src/index.ts';
 import { cli, draft, folder, refusal, run, task, verified } from './help.ts';
 import { keyFile, smallServer, type SmallServer } from './small-server.ts';
-import { endAt, key, longStore, own, quick, saveMany, storeAt, tip } from './two-computers.ts';
+import { endAt, key, longStore, makeChain, own, putSent, quick, remake, saveMany, storeAt, tip } from './two-computers.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -202,3 +203,25 @@ test('what the filter of today finds does not leave the computer', async () => {
   assert.equal((await fetchFrom(store, quick)).lines.length, 0);
 });
 
+test('a push of many long texts does not have them in memory all at once', async () => {
+  const server = await smallServer(key);
+  const store = await storeAt(server);
+  // Sound checkpoints, so that each one is looked at. Empty lines are what the filter is done with soonest.
+  const state = `${'\n'.repeat(TEXT_BYTES - 1024)}end\n`;
+  let parent: string | null = null;
+  let items: Item[] = [];
+  for (let n = 0; n < 16; n++) {
+    const now = remake(makeChain(1, parent, items)[0]!, { 'state.md': `${n}${state}` });
+    await putSent(store, [now]);
+    parent = now.id;
+    items = now.files['items.jsonl'].trim().split('\n').map((line) => JSON.parse(line) as Item);
+  }
+  const script = `import { openStore, push } from ${JSON.stringify(new URL('../src/index.js', import.meta.url).href)}; const said = await push(openStore(${JSON.stringify(store.dir)})).catch((error) => error.message); console.log(JSON.stringify([said, process.resourceUsage().maxRSS]));`;
+  const { code, out, err } = await run(process.execPath, ['--input-type=module', '-e', script]);
+  assert.equal(code, 0, err);
+  const [said, most] = JSON.parse(out) as [string, number];
+  // All of them were looked at, and the first one is too large for the server.
+  assert.match(said, /^The checkpoint \S+ "Long 0" takes 128\.1 MB, /);
+  // In KB. With all of them in memory it is more than 1,700,000, and it grows with each one.
+  assert.ok(most < 1_350_000, `${most}`);
+});

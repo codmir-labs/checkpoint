@@ -25,11 +25,14 @@ const addOne = (file: string) => async (still: () => void): Promise<void> => {
   writeFileSync(file, String(number + 1));
 };
 
+/** How long a dead one is waited for here. A computer that holds up this whole process for a moment, as a busy one does, must not make a living one look dead. */
+const SOON = 2000;
+
 test('only one has the turn, also when several take over a dead one at the same moment', async () => {
   const store = await newStore();
   const file = join(folder(), 'number');
   writeFileSync(fileOf(store), 'dead');
-  await Promise.all(Array.from({ length: 8 }, () => inTurn(store, addOne(file), 200)));
+  await Promise.all(Array.from({ length: 8 }, () => inTurn(store, addOne(file), SOON)));
   assert.equal(readFileSync(file, 'utf8'), '8');
   assert.equal(existsSync(fileOf(store)), false);
 });
@@ -37,24 +40,20 @@ test('only one has the turn, also when several take over a dead one at the same 
 test('a turn that takes long and goes on is not taken over, and one that stood still writes nothing more', async () => {
   const store = await newStore();
   const order: string[] = [];
-  const long = inTurn(store, async (still) => {
-    for (let n = 0; n < 15; n++) {
-      await wait(100);
-      still();
-    }
+  let next: Promise<void> | undefined;
+  await inTurn(store, async (still) => {
+    next = inTurn(store, async () => void order.push('next'), SOON);
+    for (const begin = performance.now(); performance.now() - begin < SOON * 1.5; still()) await wait(100);
     order.push('long');
-  }, 400);
-  await wait(30);
-  await inTurn(store, async () => void order.push('next'), 400);
-  await long;
+  }, SOON);
+  await next;
   assert.deepEqual(order, ['long', 'next']);
   const stood = inTurn(store, async (still) => {
-    await wait(1200);
+    // It says nothing until another one has been there in its place.
+    await inTurn(store, async () => void order.push('in its place'), SOON);
     still();
     order.push('never');
-  }, 400);
-  await wait(30);
-  await inTurn(store, async () => void order.push('in its place'), 400);
+  }, SOON);
   assert.equal((await refusal(stood)).code, 'BUSY');
   assert.deepEqual(order, ['long', 'next', 'in its place']);
 });

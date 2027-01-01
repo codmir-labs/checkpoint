@@ -10,7 +10,7 @@ import { NO_SUCH_NAME, type Whose } from './ends.ts';
 import { firstNewer, sayNewer } from './newer.ts';
 import { isSideOf, planRequests, type Request, type Step } from './plan.ts';
 import { remember, type Said } from './remember.ts';
-import { loadSent, makeLook } from './sent.ts';
+import { loadSent, makeLook, walkSent } from './sent.ts';
 import { findRemote, type Remote } from './servers.ts';
 import { FRAME, roomOf, wayAround, writeSize } from './size.ts';
 import { PUSH_BYTES, PUSH_MOST, type Sent } from './wire.ts';
@@ -66,7 +66,6 @@ export class NotRemembered extends CheckpointError {
 const LOOKS = 20;
 /** A server that says the same so often, and refuses each time, does not keep its own rules. */
 const SAME = 3;
-const PORTION = 50;
 
 const NOTHING_SENT = { result: 'nothing to send' as const, checkpoints: 0, side_lines: [], no_text: [] };
 
@@ -200,21 +199,10 @@ async function sendAll(store: Store, door: Door, remote: Remote, whose: Whose, r
 /** Each one has to be whole before the first one leaves, and the filter of today must find nothing in it. */
 async function measure(store: Store, lacking: Step[], sizes: Map<string, number>): Promise<void> {
   const look = makeLook(loadRules(store));
-  const open = lacking.filter(({ id }) => !sizes.has(id));
-  let items = new Map<string, string>();
-  for (let at = 0; at < open.length; at += PORTION) {
-    const part = open.slice(at, at + PORTION);
-    const before = items;
-    const inside = new Set(part.map(({ id }) => id));
-    const outside = new Set(part.flatMap(({ parents }) => parents.slice(0, 1)).filter((id) => !inside.has(id) && !before.has(id)));
-    const loaded = await loadSent(store, [...inside, ...outside]);
-    items = new Map(loaded.flatMap((sent) => ('files' in sent ? [[sent.id, sent.files['items.jsonl']] as const] : [])));
-    for (const [index, { id, parents }] of part.entries()) {
-      const sent = loaded[index]!;
-      const looked = 'files' in sent ? look(sent, parents[0] === undefined ? null : items.get(parents[0]) ?? before.get(parents[0]) ?? null) : sent;
-      if ('problem' in looked) throw new CheckpointError('SERVER', `The checkpoint ${id.slice(0, 10)} does not leave this computer, and nothing was sent. ${looked.problem} \`checkpoint verify\` shows all of them.`);
-      sizes.set(id, roomOf(sent as Sent));
-    }
+  for await (const { id, sent, before } of walkSent(store, lacking.filter(({ id }) => !sizes.has(id)))) {
+    const looked = 'files' in sent ? look(sent, before) : sent;
+    if ('problem' in looked) throw new CheckpointError('SERVER', `The checkpoint ${id.slice(0, 10)} does not leave this computer, and nothing was sent. ${looked.problem} \`checkpoint verify\` shows all of them.`);
+    sizes.set(id, roomOf(sent as Sent));
   }
 }
 
