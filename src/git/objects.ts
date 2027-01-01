@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
 import type { Counts, Content, Checkpoint } from '../form/types.ts';
@@ -13,6 +14,8 @@ export interface Blob {
   id: string;
   type: string;
   text: string;
+  /** Whether the bytes are UTF-8. When not, `text` has U+FFFD in place of each wrong one, and nobody can see it there. */
+  utf8: boolean;
 }
 
 /** Reads many objects with one git process. What is missing comes back as null. */
@@ -31,7 +34,8 @@ export async function readObjects(store: Store, names: string[]): Promise<(Blob 
       continue;
     }
     const size = Number(parts[3]);
-    found.push({ id: parts[1]!, type: parts[2]!, text: out.toString('utf8', at, at + size) });
+    const body = out.subarray(at, at + size);
+    found.push({ id: parts[1]!, type: parts[2]!, text: body.toString('utf8'), utf8: isUtf8(body) });
     at += size + 1;
   }
   if (found.length !== names.length) throw new CheckpointError('GIT', 'git gave another number of objects than was asked for.');

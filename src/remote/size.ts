@@ -28,7 +28,8 @@ export interface TooLarge {
 /** Whether a checkpoint that was just written can never go to a server. Only asked when the store has one, and it asks no server. */
 export async function tooLargeToPush(store: Store, id: string): Promise<TooLarge | null> {
   if (!knowsServer(store)) return null;
-  const [sent] = await loadSent(store, [id]);
+  const [loaded] = await loadSent(store, [id]);
+  const sent = loaded && 'files' in loaded ? loaded : null;
   const bytes = sent ? roomOf(sent) + FRAME : 0;
   return sent && bytes > PUSH_BYTES ? { bytes, most: PUSH_BYTES, first: !/^parent /m.test(sent.commit.split('\n\n')[0]!) } : null;
 }

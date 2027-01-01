@@ -13,7 +13,7 @@ import { remember, type Said } from './remember.ts';
 import { loadSent, makeLook } from './sent.ts';
 import { findRemote, type Remote } from './servers.ts';
 import { FRAME, roomOf, wayAround, writeSize } from './size.ts';
-import { PUSH_BYTES, PUSH_MOST } from './wire.ts';
+import { PUSH_BYTES, PUSH_MOST, type Sent } from './wire.ts';
 
 /** What is about to be sent, said before the first request. */
 export interface Before {
@@ -166,7 +166,8 @@ interface Counted {
 /** Sends one request after the other. `look again` when the server stands somewhere else than the plan says. */
 async function sendAll(store: Store, door: Door, remote: Remote, whose: Whose, requests: Request[], counted: Counted): Promise<'done' | 'look again'> {
   for (const { line, from, to, ids } of requests) {
-    const checkpoints = (await loadSent(store, ids)).map((sent) => sent!);
+    // `measure` has looked at each of them.
+    const checkpoints = (await loadSent(store, ids)) as Sent[];
     const answer = await door.push({ whose, line, from, to, checkpoints });
     if ('status' in answer) {
       const { code, most } = answer;
@@ -207,12 +208,12 @@ async function measure(store: Store, lacking: Step[], sizes: Map<string, number>
     const inside = new Set(part.map(({ id }) => id));
     const outside = new Set(part.flatMap(({ parents }) => parents.slice(0, 1)).filter((id) => !inside.has(id) && !before.has(id)));
     const loaded = await loadSent(store, [...inside, ...outside]);
-    items = new Map(loaded.flatMap((sent) => (sent ? [[sent.id, sent.files['items.jsonl']] as const] : [])));
+    items = new Map(loaded.flatMap((sent) => ('files' in sent ? [[sent.id, sent.files['items.jsonl']] as const] : [])));
     for (const [index, { id, parents }] of part.entries()) {
-      const sent = loaded[index];
-      const looked = sent ? look(sent, parents[0] === undefined ? null : items.get(parents[0]) ?? before.get(parents[0]) ?? null) : { problem: 'One of its files is missing.' };
+      const sent = loaded[index]!;
+      const looked = 'files' in sent ? look(sent, parents[0] === undefined ? null : items.get(parents[0]) ?? before.get(parents[0]) ?? null) : sent;
       if ('problem' in looked) throw new CheckpointError('SERVER', `The checkpoint ${id.slice(0, 10)} does not leave this computer, and nothing was sent. ${looked.problem} \`checkpoint verify\` shows all of them.`);
-      sizes.set(id, roomOf(sent!));
+      sizes.set(id, roomOf(sent as Sent));
     }
   }
 }

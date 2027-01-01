@@ -11,7 +11,7 @@ import { loadReader } from './reader.ts';
 import { recordAge, recordNames, recordText } from './record/files.ts';
 import { readRecord } from './record/rows.ts';
 import { lookAtSeal, type RecordState } from './record/seal.ts';
-import { lookAtCommit } from './remote/sent.ts';
+import { bytesProblem, lookAtCommit } from './remote/sent.ts';
 import type { Sealed } from './form/types.ts';
 import { FILES, makeChecker, type Commit } from './whole.ts';
 
@@ -62,6 +62,12 @@ export async function verify(store: Store): Promise<Verified> {
     states.push({ checkpoint: commit.id, record: lookAtSeal(store, commit.id, sealIn(envelope?.text)) });
     if (!own || !envelope || !list || !state) {
       fail('One of the three files is missing.');
+      continue;
+    }
+    // The words of a text with such a byte are not those that the store holds, so nothing more is said about it.
+    const bytes = bytesProblem(own, [envelope, list, state]);
+    if (bytes) {
+      fail(bytes.problem);
       continue;
     }
     // The text of the commit itself, as it would leave the computer. git log shows neither its mail addresses nor what else stands in its head.

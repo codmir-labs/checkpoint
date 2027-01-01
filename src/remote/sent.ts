@@ -1,5 +1,5 @@
-import { objectId, makeChecker, type Commit, type Problem } from '../whole.ts';
-import { readObjects } from '../git/objects.ts';
+import { FILES, objectId, makeChecker, type Commit, type Problem } from '../whole.ts';
+import { readObjects, type Blob } from '../git/objects.ts';
 import type { Store } from '../git/store.ts';
 import type { Sent } from './wire.ts';
 
@@ -53,11 +53,18 @@ export function makeLook(rules: RegExp[] = []): LookAtSent {
   };
 }
 
-/** Reads checkpoints out of the store as they travel. Null for one that is not whole. */
-export async function loadSent(store: Store, ids: string[]): Promise<(Sent | null)[]> {
+/** git keeps every byte, and what is no UTF-8 cannot travel as a text. `files` are in the order of `FILES`. */
+export function bytesProblem(commit: Blob, files: Blob[]): Problem | null {
+  const wrong = [commit, ...files].findIndex(({ utf8 }) => !utf8);
+  return wrong === -1 ? null : { kind: 'form', problem: `${['Its commit', ...FILES][wrong]} holds bytes that are no UTF-8.` };
+}
+
+/** Reads checkpoints out of the store as they travel, or says why one cannot. */
+export async function loadSent(store: Store, ids: string[]): Promise<(Sent | { problem: string })[]> {
   const found = await readObjects(store, ids.flatMap((id) => [id, `${id}:checkpoint.json`, `${id}:items.jsonl`, `${id}:state.md`]));
   return ids.map((id, index) => {
     const [commit, envelope, items, state] = found.slice(index * 4, index * 4 + 4);
-    return commit && envelope && items && state ? { id, commit: commit.text, files: { 'checkpoint.json': envelope.text, 'items.jsonl': items.text, 'state.md': state.text } } : null;
+    if (!commit || !envelope || !items || !state) return { problem: 'One of its files is missing.' };
+    return bytesProblem(commit, [envelope, items, state]) ?? { id, commit: commit.text, files: { 'checkpoint.json': envelope.text, 'items.jsonl': items.text, 'state.md': state.text } };
   });
 }

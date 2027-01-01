@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
 import { writePulled } from '../src/cli/server.ts';
-import { tryGit } from '../src/git/run.ts';
+import { gitText, tryGit } from '../src/git/run.ts';
 import { LIMITS } from '../src/remote/ask.ts';
 import { readList, type Sent } from '../src/remote/wire.ts';
+import { FILES, treeBytes } from '../src/whole.ts';
 import { cli, draft, newStore, refusal, task, verified } from './help.ts';
 import { madeUpKey, smallServer, type SmallServer, type Trouble } from './small-server.ts';
 import { endAt, key, longStore, makeChain, own, putOnLine, putSent, quick, remake, saveMany, storeAt } from './two-computers.ts';
@@ -133,6 +134,26 @@ test('verify names the head of a commit that push would refuse, with the same wo
     await putSent(store, [root, odd]);
     assert.deepEqual((await verify(store)).problems, [{ checkpoint: odd.id, problem }], what);
     assert.equal((await refusal(push(store, quick))).message, `The checkpoint ${odd.id.slice(0, 10)} does not leave this computer, and nothing was sent. ${problem} \`checkpoint verify\` shows all of them.`, what);
+  }));
+});
+
+test('verify names a byte that is no UTF-8, and push says the same of it', async () => {
+  const [good] = makeChain(1) as [Sent];
+  const places: [where: string, from: string][] = [['Its commit', 'builder'], ['checkpoint.json', 'builder'], ['items.jsonl', 'builder'], ['state.md', 'Step']];
+  await Promise.all(places.map(async ([where, from]) => {
+    const store = await storeAt(await smallServer(key));
+    await putSent(store, [good]);
+    // All of it is ASCII, so latin1 makes one wrong byte out of this letter and leaves the rest.
+    const spoil = (name: string, text: string): Buffer => Buffer.from(name === where ? text.replace(from, `${from}\xff`) : text, 'latin1');
+    const write = async (type: string, body: Buffer): Promise<string> => gitText(store.dir, ['hash-object', '-t', type, '-w', '--stdin'], body);
+    const blobs: string[] = [];
+    for (const name of FILES) blobs.push(await write('blob', spoil(name, good.files[name])));
+    const tree = await write('tree', treeBytes(blobs));
+    const id = await write('commit', spoil('Its commit', good.commit.replace(/^tree \S+/, `tree ${tree}`)));
+    await gitText(store.dir, ['update-ref', 'refs/heads/main', id]);
+    const problem = `${where} holds bytes that are no UTF-8.`;
+    assert.deepEqual((await verify(store)).problems, [{ checkpoint: id, problem }]);
+    assert.equal((await refusal(push(store, quick))).message, `The checkpoint ${id.slice(0, 10)} does not leave this computer, and nothing was sent. ${problem} \`checkpoint verify\` shows all of them.`);
   }));
 });
 
