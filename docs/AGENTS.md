@@ -6,22 +6,37 @@ Checkpoint calls no model, and no agent calls Checkpoint by itself. Three things
 2. **A start hook** that puts the brief in front of each new session.
 3. **A stop hook** that asks the agent to save before it stops.
 
-With Claude Code the start hook brings the lines too, so they arrive each time. The other agents read them in `AGENTS.md`. Lines are a request, and an agent can forget them: that is what the stop hook is for.
+Lines are a request, and an agent can forget them: that is what the stop hook is for.
 
-| | Tried? |
-| --- | --- |
-| Claude Code | Only `claude -p`, with version 2.1.354 and the model Sonnet 5.6. [What we saw](#what-we-saw). |
-| Codex CLI, GitHub Copilot CLI | **No.** The setup follows their documents, read on 31 December 2026. |
-| The others | **No.** Only what their documents say. |
+Find your agent here:
 
-The sessions that we saw had one model. They do not show that a different model can go on.
+| Agent | Where its hooks stand | Lines | Brief at the start | Question at the stop |
+| --- | --- | --- | --- | --- |
+| [Claude Code](#claude-code) | `.claude/settings.json` | from the hook | yes | yes |
+| [Codex CLI](#codex-cli-qwen-code-and-droid) | `.codex/hooks.json` | `AGENTS.md` | yes | yes |
+| [Qwen Code](#codex-cli-qwen-code-and-droid) | `.qwen/settings.json` | `AGENTS.md` | yes | yes |
+| [Droid](#codex-cli-qwen-code-and-droid) | `.factory/settings.json` | `AGENTS.md` | yes | yes |
+| [GitHub Copilot CLI](#github-copilot-cli) | `.github/hooks/checkpoint.json` | `AGENTS.md` | yes | yes |
+| [Gemini CLI](#gemini-cli) | `.gemini/settings.json` | `AGENTS.md`, when you name it | yes | yes |
+| [Devin CLI](#devin-cli) | `.devin/hooks.v1.json` | `AGENTS.md` | yes | yes |
+| Antigravity CLI | [`.agents/hooks.json`](https://antigravity.google/docs/hooks.md) | `AGENTS.md` | no sample yet: we are not sure of the form | the script knows its words |
+| Grok Build, the app that was Cursor | [`.cursor/hooks.json`](https://docs.grok.com/build/agents-window/hooks.md) | not found in its documents | no sample yet: the brief may come after the first answer has begun. The program for the terminal takes none | the script knows its words |
+| Kiro | [`.kiro/hooks/`](https://kiro.dev/docs/hooks/types/) | `AGENTS.md` | no sample yet: its CLI cuts a long text | its page names no way to go on |
+| Kimi Code | [only `~/.kimi-code/config.toml`](https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/customization/hooks.md), for all your projects together | `AGENTS.md` | no sample | the script knows its words |
+| OpenCode | no command as a hook, only [plugins](https://opencode.ai/docs/build/plugins/server.md) | [`AGENTS.md`](https://opencode.ai/docs/instructions/) | no sample yet | no |
+| Zed | none | [the first file it finds](https://github.com/zed-industries/zed/blob/main/docs/src/ai/instructions.md) of a list: `AGENTS.md` stands behind `.rules`, `.cursorrules` and others | no | no |
+| Aider | none | what [`read:` in `.aider.conf.yml`](https://aider.chat/docs/usage/conventions.html) names | write it into a file before you start Aider, and name that too | no |
 
-Make a store in the folder of your project first: `checkpoint init`.
+**We tried only Claude Code**, as `claude -p` with version 2.1.354 and the model Sonnet 5.6: [what we saw](#what-we-saw). All the rest is what the documents of each agent say. The commands are for a Unix shell, and nobody has tried them on Windows.
 
-Then copy the two files of [`examples/agents/`](../examples/agents) into a folder `.checkpoint-hooks` in your project:
+## Set it up
 
-- [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like.
-- [`ask-to-save.mjs`](../examples/agents/ask-to-save.mjs) is the stop hook. It is for all three agents below and needs only Node.
+1. Make a store in the folder of your project: `checkpoint init`.
+2. Copy the two files of [`examples/agents/`](../examples/agents) into a folder `.checkpoint-hooks` in your project:
+   - [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like.
+   - [`ask-to-save.mjs`](../examples/agents/ask-to-save.mjs) is the stop hook, the same for all agents. It needs only Node.
+3. Put the sample of your agent into its file. If you have hooks there, add these two.
+4. With every agent but Claude Code, put the lines of `memory.md` into `AGENTS.md`.
 
 ## Where there is no store
 
@@ -53,7 +68,7 @@ The hook that runs at the end of a session is no place to save: the model cannot
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/memory.md\" && checkpoint brief --words 900 2>/dev/null || true", "timeout": 30 }] }
+      { "hooks": [{ "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/memory.md\"; checkpoint brief --words 900 2>/dev/null || true", "timeout": 30 }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10 }] }
@@ -73,16 +88,16 @@ The hook that runs at the end of a session is no place to save: the model cannot
 }
 ```
 
-- The start hook gives the lines of `memory.md` and the brief. The brief goes to Claude Code, and Claude Code sends it to its model. Checkpoint itself sends nothing there.
+- The start hook gives the lines of `memory.md` and the brief, and the brief also when `memory.md` is missing. The brief goes to Claude Code, and Claude Code sends it to its model. Checkpoint itself sends nothing there.
 - The hooks and the `allow` part count once you have accepted the folder in Claude Code. `claude -p` never asks for that: there the hooks run anyway, and the `allow` part is ignored. Give the same rules with `--allowedTools`.
 - What the rules allow: [by the documents](https://code.claude.com/docs/en/permissions#compound-commands) each part of a joined command needs a rule of its own, so `checkpoint save x && rm y` is not covered. For `$(...)` inside a command we did not find it said, and we tried none of this. `save` may read any file as a draft or a record, and with `--delete-draft` it deletes the one draft that it has saved. The `Edit` rule covers only files with such a name in `.checkpoint`.
 - By its documents the start hook also runs after `/clear` and after the chat was shortened, so the lines and the brief come back.
 - **Why 900 words:** Claude Code takes at most 10,000 characters from a hook. When the text is longer, the model gets only the first 2,000 and the name of a file with the rest. The lines and the brief of the made-up day have about 6,200 together, and nothing is left out. With a made-up memory of 21 days and 617 items they have about 7,400, and about 9,900 when the picture is as long as it may be, in long words. Longer words or addresses can go above the limit. Take fewer words when that happens.
 - **With `CLAUDE.md` in place of the hook:** put the lines there and take `checkpoint brief --words 1200 2>/dev/null || true` alone as the start hook. Claude Code reads `AGENTS.md` by itself only from version 2.1.277 on, and only where no `CLAUDE.md` or `CLAUDE.local.md` is in the folder or in one above it. Where there is one, put the line `@AGENTS.md` into a `CLAUDE.md`. And it reads none of them in a folder that nobody has accepted, and says nothing about it: start `claude` there once and accept it.
 
-## Codex CLI
+## Codex CLI, Qwen Code and Droid
 
-Put the lines of `memory.md` into `AGENTS.md`, and this into `.codex/hooks.json`:
+The three take the same text, each in its own file: `.codex/hooks.json`, `.qwen/settings.json` or `.factory/settings.json`.
 
 ```json
 {
@@ -97,11 +112,13 @@ Put the lines of `memory.md` into `AGENTS.md`, and this into `.codex/hooks.json`
 }
 ```
 
-Trust the project, then look at both hooks with `/hooks` and allow them. [Until then none runs](https://learn.chatgpt.com/docs/hooks.md), and after each change you have to allow it again. Codex shows the model about 2,500 tokens of a hook. Of a longer text it shows the beginning and the end, and the name of a file with all of it. We did not count the tokens of a brief.
+- **Codex CLI.** Written from its documentation on January 1, 2027, not tried. Trust the project, then look at both hooks with `/hooks` and allow them. [Until then none runs](https://learn.chatgpt.com/docs/hooks.md), and after each change you have to allow it again. Codex shows the model about 2,500 tokens of a hook, and its source counts four bytes as one token. Of a longer text it shows the beginning and the end, and the name of a file with all of it. The brief of a made-up memory of 21 days had 7,476 bytes. In Chinese or Cyrillic the limit comes much sooner.
+- **Qwen Code.** Written from its documentation on January 1, 2027, not tried. At the next start it lists [the hooks of a project](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md) and asks you to approve them, and after each change again.
+- **Droid.** Written from its documentation on January 1, 2027, not tried. `.factory` stands in the root of your git. It runs [no hook](https://docs.factory.com/harness/hooks.md) before you have trusted the folder.
 
 ## GitHub Copilot CLI
 
-Put the lines of `memory.md` into `AGENTS.md`, and this into `.github/hooks/checkpoint.json`:
+`.github/hooks/checkpoint.json`:
 
 ```json
 {
@@ -111,21 +128,58 @@ Put the lines of `memory.md` into `AGENTS.md`, and this into `.github/hooks/chec
       { "type": "command", "bash": "checkpoint brief --words 1200 2>/dev/null | node -p 'JSON.stringify({ additionalContext: require(\"fs\").readFileSync(0, \"utf8\") })'", "timeoutSec": 30 }
     ],
     "agentStop": [
-      { "type": "command", "bash": "node .checkpoint-hooks/ask-to-save.mjs", "timeoutSec": 10 }
+      { "type": "command", "bash": "node \"$(git rev-parse --show-toplevel)/.checkpoint-hooks/ask-to-save.mjs\"", "timeoutSec": 10 }
     ]
   }
 }
 ```
 
-[Copilot takes only JSON from a start hook](https://docs.github.com/en/copilot/reference/hooks-reference), so the second half of the command wraps the brief. Copilot CLI also reads `.claude/settings.json`. Where both files are, a hook may run twice.
+Written from its documentation on January 1, 2027, not tried.
 
-## Others
+- [Copilot takes only JSON from a start hook](https://docs.github.com/en/copilot/reference/hooks-reference), so the second half of the command wraps the brief.
+- **Copilot also reads `.claude/settings.json`, but that file is not enough.** Its start hook prints text and no JSON, so Copilot gets no brief from it. Both hooks there need `CLAUDE_PROJECT_DIR`, which the documents of Copilot do not name. With both files you are asked once as a rule, because they go by the same clock.
+- **Copilot's agent in the cloud runs this file too**, from the clone of your repository. There is no store there, so both hooks do nothing. Put `.checkpoint-hooks` into your git as well: without it the stop hook fails there.
 
-- **OpenCode** reads [`AGENTS.md`](https://opencode.ai/docs/instructions/), so the lines work without more. We know of no hook for a command.
-- **Zed** takes [the first file it finds](https://github.com/zed-industries/zed/blob/main/docs/src/ai/rules.md) of a list. `AGENTS.md` is on it, behind `.rules`, `.cursorrules` and others.
-- **Gemini CLI** has [a start hook](https://github.com/google-gemini/gemini-cli/blob/main/docs/hooks/reference.md) that takes JSON, in another form than Copilot's.
-- **Cursor**, now Grok Build, has [hooks](https://docs.grok.com/build/agents-window/hooks.md) for the start and the stop, with other names for the fields. The script does not fit them as it is.
-- **Aider** reads a file when [`read:` in `.aider.conf.yml`](https://aider.chat/docs/usage/conventions.html) names it. So write the brief into a file before you start it.
+## Gemini CLI
+
+`.gemini/settings.json`:
+
+```json
+{
+  "context": { "fileName": ["AGENTS.md", "GEMINI.md"] },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "checkpoint brief --words 1200 2>/dev/null | node -p 'JSON.stringify({ hookSpecificOutput: { hookEventName: \"SessionStart\", additionalContext: require(\"fs\").readFileSync(0, \"utf8\") } })'", "timeout": 30000 }] }
+    ],
+    "AfterAgent": [
+      { "hooks": [{ "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10000 }] }
+    ]
+  }
+}
+```
+
+Written from its documentation on January 1, 2027, not tried. Three things go wrong easily:
+
+- **Is it Gemini CLI that you have?** Since June 18, 2026 the free plan and the Google AI plans are on [Antigravity CLI](https://github.com/google-gemini/gemini-cli#readme), which does not read this file.
+- **Its [times are milliseconds](https://github.com/google-gemini/gemini-cli/blob/main/docs/hooks/reference.md).** A `30` from another sample would end the hook after 0.03 seconds.
+- **It reads `AGENTS.md` only when `context.fileName` names it.** Without that line it looks for `GEMINI.md` alone.
+
+## Devin CLI
+
+`.devin/hooks.v1.json`, with no `hooks` around it:
+
+```json
+{
+  "SessionStart": [
+    { "hooks": [{ "type": "command", "command": "cd \"$DEVIN_PROJECT_DIR\" && checkpoint brief --words 1200 2>/dev/null | node -p 'JSON.stringify({ hookSpecificOutput: { hookEventName: \"SessionStart\", additionalContext: require(\"fs\").readFileSync(0, \"utf8\") } })'", "timeout": 30 }] }
+  ],
+  "Stop": [
+    { "hooks": [{ "type": "command", "command": "cd \"$DEVIN_PROJECT_DIR\" && node .checkpoint-hooks/ask-to-save.mjs", "timeout": 10 }] }
+  ]
+}
+```
+
+Written from its documentation on January 1, 2027, not tried. [Its documents](https://docs.devin.ai/cli/extensibility/hooks/overview.md) name no folder in what a hook gets, so each command goes there first. Devin also runs the hooks of `.claude/settings.json`, unless you switch that off. With both files the brief may come twice.
 
 ## What we saw
 

@@ -49,7 +49,7 @@ cp ../checkpoint/examples/agents/* .checkpoint-hooks/
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/memory.md\" && checkpoint brief --words 900 2>/dev/null || true", "timeout": 30 }] }
+      { "hooks": [{ "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/memory.md\"; checkpoint brief --words 900 2>/dev/null || true", "timeout": 30 }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10 }] }
@@ -66,7 +66,7 @@ Put both into the git of your project if worktrees and clones shall have them.
 - **While it works** Claude writes the notes and saves them, because `memory.md` asks for it. An agent can forget that.
 - **When it stops** the second hook can ask it to save. **It waits 30 minutes first.** Its clock begins at the first answer of a session, and again each time it has asked. In a shorter session it never asks, and that is no fault. It does not ask when you close the window.
 
-`checkpoint log` shows what was saved. [`docs/AGENTS.md`](docs/AGENTS.md) has the rules that let Claude save without asking you, and setups for Codex CLI and GitHub Copilot CLI. We tried none of them as they stand there.
+`checkpoint log` shows what was saved. [`docs/AGENTS.md`](docs/AGENTS.md) has the rules that let Claude save without asking you, and setups for Codex CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Droid and Devin CLI. We tried none of them as they stand there.
 
 **What we tried:** nine sessions of `claude -p` with one model, Sonnet 5.6, in a made-up shop. Three of them had this setup, and each saved by itself. One of the three began with the brief of another: it said what had been decided and why, and did the next piece of work. We have not shown that a different model can go on. [The rest of what we saw.](docs/AGENTS.md#what-we-saw)
 

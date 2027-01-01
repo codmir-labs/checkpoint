@@ -14,26 +14,43 @@ const script = join(root, 'examples/agents/ask-to-save.mjs');
 interface Answer {
   decision?: string;
   reason?: string;
+  followup_message?: string;
+  hookSpecificOutput?: { permissionDecision: string; permissionDecisionReason: string };
 }
 interface Hook {
   command?: string;
   bash?: string;
+  timeout?: number;
+  timeoutSec?: number;
   hooks?: Hook[];
 }
 
-/** The hooks of the page, in the order Claude Code, Codex, Copilot. */
-const settings = [...page.matchAll(/^```json\n([\s\S]*?)^```/gm)].map(([, text]) => JSON.parse(text!) as { hooks: Record<string, Hook[]> });
+/** The hooks of each sample of the page, under the heading where it stands. The file of Devin has no `hooks` around them. */
+const settings = page.split(/^## /m).flatMap((part) =>
+  [...part.matchAll(/^```json\n([\s\S]*?)^```/gm)].map(([, text]) => {
+    const file = JSON.parse(text!) as Record<string, unknown>;
+    return { agent: part.slice(0, part.indexOf('\n')), hooks: (file['hooks'] ?? file) as Record<string, Hook[]> };
+  }),
+);
+const isStop = (event: string): boolean => /stop|AfterAgent/i.test(event);
+/** The text that a start hook hands over, as it is or in the JSON that the agent wants. */
+const given = (out: string): string => {
+  if (!out.startsWith('{')) return out;
+  const { additionalContext, hookSpecificOutput } = JSON.parse(out) as { additionalContext?: string; hookSpecificOutput?: { hookEventName: string; additionalContext: string } };
+  if (hookSpecificOutput) assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
+  return (additionalContext ?? hookSpecificOutput?.additionalContext)!;
+};
 const commandOf = (entry: Hook): string => {
   const { command, bash } = entry.hooks?.[0] ?? entry;
   return (command ?? bash)!;
 };
 
 /** A project with a store, a place for the marks, and a call of the stop script that gives its answer. It runs in another folder than the agent. */
-async function asker(): Promise<{ marks: string; cwd: string; ask(input: object): Promise<Answer> }> {
+async function asker(): Promise<{ marks: string; cwd: string; ask(input: object, from?: string): Promise<Answer> }> {
   const [marks, cwd] = [folder(), folder()];
   await cli(['init'], { cwd });
-  const ask = async (input: object): Promise<Answer> => {
-    const { code, out, err } = await run(process.execPath, [script], { input: JSON.stringify({ cwd, ...input }), env: { TMPDIR: marks, TEMP: marks, TMP: marks } });
+  const ask = async (input: object, from = folder()): Promise<Answer> => {
+    const { code, out, err } = await run(process.execPath, [script], { cwd: from, input: JSON.stringify({ cwd, ...input }), env: { TMPDIR: marks, TEMP: marks, TMP: marks } });
     assert.deepEqual([code, err], [0, '']);
     return JSON.parse(out) as Answer;
   };
@@ -61,6 +78,57 @@ test('the stop script asks when 30 minutes are over, and never twice in a row', 
     assert.deepEqual(await ask(stop), {}, 'right after it asked');
   }
 });
+
+/** What the documents of each agent show on stdin at a stop, with made-up values. `quiet` is a stop at which nobody is asked. */
+const stops: { agent: string; stop: object; quiet: object[]; answer(text: string): Answer; text(answer: Answer): string | undefined; from?: 'project' }[] = [
+  ...[
+    { agent: 'Claude Code', stop: { session_id: 'one', transcript_path: '/t.jsonl', permission_mode: 'default', hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'Done.', background_tasks: [] } },
+    { agent: 'Codex CLI', stop: { session_id: 'one', turn_id: 'turn-1', transcript_path: null, model: 'made-up', permission_mode: 'default', hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'Done.' } },
+    { agent: 'GitHub Copilot CLI', stop: { sessionId: 'one', timestamp: 1767225600000, transcriptPath: '/t.jsonl', stopReason: 'end_turn', stop_hook_active: false } },
+    { agent: 'Gemini CLI', stop: { session_id: 'one', transcript_path: '/t.json', hook_event_name: 'AfterAgent', timestamp: '2026-01-01T00:00:00Z', prompt: 'Go on.', prompt_response: 'Done.', stop_hook_active: false } },
+    { agent: 'Qwen Code', stop: { session_id: 'one', transcript_path: '/t.jsonl', hook_event_name: 'Stop', timestamp: '2026-01-01T00:00:00Z', stop_hook_active: false, last_assistant_message: 'Done.', background_tasks: [], crons: [] } },
+    { agent: 'Droid', stop: { session_id: 'one', transcript_path: '/t.jsonl', permission_mode: 'default', hook_event_name: 'Stop', stop_hook_active: false, tool_execution_count: 3, elapsed_time: 12 } },
+    // It names no folder, so the sample goes there first.
+    { agent: 'Devin CLI', stop: { session_id: 'one', prompt_id: 'prompt-1', hook_event_name: 'Stop', stop_hook_active: false, cwd: undefined }, from: 'project' as const },
+  ].map((one) => ({ ...one, quiet: [{ stop_hook_active: true }], answer: (reason: string) => ({ decision: 'block', reason }), text: ({ reason }: Answer) => reason })),
+  {
+    agent: 'Antigravity CLI',
+    stop: { conversationId: 'one', workspacePaths: ['/elsewhere'], transcriptPath: '/t.jsonl', modelName: 'made-up', hookEventName: 'Stop', executionNum: 1, terminationReason: 'NO_TOOL_CALL', error: '', fullyIdle: true, continuationActive: false },
+    quiet: [{ continuationActive: true }, { terminationReason: 'USER_CANCELED' }, { terminationReason: 'ERROR', error: 'Made up.' }],
+    answer: (reason) => ({ decision: 'continue', reason }),
+    text: ({ reason }) => reason,
+  },
+  {
+    agent: 'Grok Build, the app that was Cursor',
+    // `cwd` is not in it, and the project is the first of its roots.
+    stop: { conversation_id: 'one', generation_id: 'turn-1', model: 'made-up', hook_event_name: 'stop', cursor_version: '1.0', workspace_roots: ['(the project)', '/elsewhere'], transcript_path: null, status: 'completed', loop_count: 0, cwd: undefined },
+    quiet: [{ status: 'aborted' }, { status: 'error' }],
+    answer: (followup_message) => ({ followup_message }),
+    text: ({ followup_message }) => followup_message,
+  },
+  {
+    agent: 'Kimi Code',
+    stop: { hook_event_name: 'Stop', session_id: 'one', session_title: 'Made up', client_type: 'kimi_code_cli', agent_id: 'main', turn_id: 1, step: 2, finish_reason: 'stop', response_text: 'Done.', stop_hook_active: false },
+    quiet: [{ stop_hook_active: true }, { agent_id: 'helper-1' }],
+    answer: (permissionDecisionReason) => ({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason } }),
+    text: ({ hookSpecificOutput }) => hookSpecificOutput?.permissionDecisionReason,
+  },
+];
+for (const { agent, stop, quiet, answer, text, from } of stops) {
+  test(`${agent} is asked in its own words, and only at the end of an answer`, async () => {
+    const { marks, cwd, ask } = await asker();
+    const here = 'workspace_roots' in stop ? { ...stop, workspace_roots: [cwd, '/elsewhere'] } : stop;
+    const at = from === 'project' ? cwd : undefined;
+    assert.deepEqual(await ask(here, at), {}, 'the first stop');
+    assert.deepEqual(readdirSync(marks), ['checkpoint-asked-one'], 'its session has a clock of its own');
+    age(marks, 31);
+    for (const other of quiet) assert.deepEqual(await ask({ ...here, ...other }, at), {}, JSON.stringify(other));
+    const asked = await ask(here, at);
+    assert.match(text(asked) ?? '', /^Before you stop: save .* into the file \.checkpoint\/draft-one\.json, /);
+    assert.deepEqual(asked, answer(text(asked)!));
+    assert.deepEqual(await ask(here, at), {}, 'right after it asked');
+  });
+}
 
 test('each session has its own clock, and no name of a session leads out of the folder', async () => {
   const { marks, ask } = await asker();
@@ -151,7 +219,7 @@ test('the lines for the agent give a draft that save takes, and the call that sa
 });
 
 test('the lines and the brief together stay below what Claude Code takes from a hook', async () => {
-  const words = /memory\.md\\" && checkpoint brief --words (\d+) /.exec(page)![1]!;
+  const words = /memory\.md\\"; checkpoint brief --words (\d+) /.exec(page)![1]!;
   const store = await newStore();
   for (const one of weeks(3)) await save(store, one, { changes: true });
   const { out } = await cli(['brief', '--words', words, '--store', store.dir]);
@@ -164,28 +232,55 @@ test('the README has the same hooks for Claude Code as the page', () => {
   assert.deepEqual((JSON.parse(text!) as { hooks: unknown }).hooks, settings[0]!.hooks);
 });
 
-test('the hooks of the page are JSON, and their commands give what each agent wants', async () => {
-  assert.deepEqual(settings.map(({ hooks }) => Object.keys(hooks)), [['SessionStart', 'Stop'], ['SessionStart', 'Stop'], ['sessionStart', 'agentStop']]);
+test('the hooks of the page are JSON, and their commands give what each agent wants, also from a folder below', async () => {
+  assert.deepEqual(settings.map(({ agent, hooks }) => [agent, ...Object.keys(hooks)]), [
+    ['Claude Code', 'SessionStart', 'Stop'],
+    ['Codex CLI, Qwen Code and Droid', 'SessionStart', 'Stop'],
+    ['GitHub Copilot CLI', 'sessionStart', 'agentStop'],
+    ['Gemini CLI', 'SessionStart', 'AfterAgent'],
+    ['Devin CLI', 'SessionStart', 'Stop'],
+  ]);
   const cwd = folder();
   await run('git', ['init', '--quiet'], { cwd });
   await cli(['init'], { cwd });
   await cli(['save'], { cwd, input: '{"envelope": {"title": "First", "agent": {"name": "builder"}}, "state": "It says \\"stop\\".", "items": []}' });
   mkdirSync(join(cwd, '.checkpoint-hooks'));
   await run('cp', [script, join(root, 'examples/agents/memory.md'), join(cwd, '.checkpoint-hooks')]);
-  const env = { PATH: `${dirname(program())}${delimiter}${process.env['PATH']}`, CLAUDE_PROJECT_DIR: cwd, TMPDIR: folder() };
-  const texts: string[] = [];
-  for (const { hooks } of settings) {
-    for (const [name, [entry]] of Object.entries(hooks)) {
-      const { code, out, err } = await run('sh', ['-c', commandOf(entry!)], { cwd, env, input: '{"session_id": "one"}' });
-      assert.deepEqual([code, err], [0, ''], name);
-      if (/stop/i.test(name)) assert.deepEqual(JSON.parse(out), {});
-      else texts.push(name === 'SessionStart' ? out : (JSON.parse(out) as { additionalContext: string }).additionalContext);
+  const below = join(cwd, "the shop's pages");
+  mkdirSync(below);
+  const env = { PATH: `${dirname(program())}${delimiter}${process.env['PATH']}`, CLAUDE_PROJECT_DIR: cwd, DEVIN_PROJECT_DIR: cwd, TMPDIR: folder() };
+  for (const from of [cwd, below]) {
+    const texts: string[] = [];
+    for (const { agent, hooks } of settings) {
+      for (const [name, [entry]] of Object.entries(hooks)) {
+        const { code, out, err } = await run('sh', ['-c', commandOf(entry!)], { cwd: from, env, input: '{"session_id": "one"}' });
+        assert.deepEqual([code, err], [0, ''], `${agent}, ${name}, in ${from}`);
+        if (isStop(name)) assert.deepEqual(JSON.parse(out), {});
+        else texts.push(given(out));
+      }
     }
+    assert.equal(texts.length, 5);
+    for (const text of texts) assert.match(text, /^# Notes from the work so far[\s\S]*It says "stop"\./m);
+    // Only Claude Code gets the lines from the hook.
+    assert.deepEqual(texts.map((text) => text.startsWith('## Memory between sessions')), [true, false, false, false, false]);
   }
-  assert.equal(texts.length, 3);
-  for (const text of texts) assert.match(text, /^# Notes from the work so far[\s\S]*It says "stop"\./m);
-  // Only Claude Code gets the lines from the hook.
-  assert.deepEqual(texts.map((text) => text.startsWith('## Memory between sessions')), [true, false, false]);
+});
+
+test('each time limit is in the unit of its agent: Gemini CLI counts milliseconds', () => {
+  for (const { agent, hooks } of settings) {
+    const limits = Object.values(hooks).map(([entry]) => entry!.hooks?.[0] ?? entry!).map(({ timeout, timeoutSec }) => timeout ?? timeoutSec);
+    assert.deepEqual(limits, agent === 'Gemini CLI' ? [30_000, 10_000] : [30, 10], agent);
+  }
+});
+
+test('without memory.md Claude Code still gets the brief', async () => {
+  const cwd = folder();
+  await cli(['init'], { cwd });
+  await cli(['save'], { cwd, input: '{"envelope": {"title": "First", "agent": {"name": "builder"}}, "state": "It stands.", "items": []}' });
+  const env = { PATH: `${dirname(program())}${delimiter}${process.env['PATH']}`, CLAUDE_PROJECT_DIR: cwd };
+  const { code, out } = await run('sh', ['-c', commandOf(settings[0]!.hooks['SessionStart']![0]!)], { cwd, env });
+  assert.equal(code, 0);
+  assert.match(out, /^# Notes from the work so far/);
 });
 
 test('without a store, or without the program, the hooks are quiet', { skip: process.platform === 'win32' }, async () => {
@@ -202,15 +297,17 @@ test('without a store, or without the program, the hooks are quiet', { skip: pro
     await run('cp', [script, join(root, 'examples/agents/memory.md'), join(cwd, '.checkpoint-hooks')]);
     const PATH = without === 'program' ? tools : `${dirname(program())}${delimiter}${tools}`;
     const outs: string[] = [];
-    for (const { hooks } of settings) {
+    for (const { agent, hooks } of settings) {
       for (const [name, [entry]] of Object.entries(hooks)) {
-        const { code, out, err } = await run(sh, ['-c', commandOf(entry!)], { cwd, env: { PATH, CLAUDE_PROJECT_DIR: cwd, TMPDIR: folder() }, input: '{"session_id": "one"}' });
-        assert.deepEqual([code, err], [0, ''], `${name} without the ${without}`);
+        const env = { PATH, CLAUDE_PROJECT_DIR: cwd, DEVIN_PROJECT_DIR: cwd, TMPDIR: folder() };
+        const { code, out, err } = await run(sh, ['-c', commandOf(entry!)], { cwd, env, input: '{"session_id": "one"}' });
+        assert.deepEqual([code, err], [0, ''], `${agent}, ${name}, without the ${without}`);
         outs.push(out);
       }
     }
-    // The lines say what the agent does then, and Copilot gets its JSON.
-    assert.deepEqual(outs, [lines, '{}\n', '', '{}\n', '{"additionalContext":""}\n', '{}\n']);
+    // The lines say what the agent does then, and who takes only JSON gets JSON.
+    const empty = '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":""}}\n';
+    assert.deepEqual(outs, [lines, '{}\n', '', '{}\n', '{"additionalContext":""}\n', '{}\n', empty, '{}\n', empty, '{}\n']);
   }
 });
 

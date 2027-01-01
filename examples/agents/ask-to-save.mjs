@@ -1,4 +1,4 @@
-// A stop hook for Claude Code, and by their docs for Codex CLI and GitHub Copilot CLI: docs/AGENTS.md says how to use it.
+// A stop hook for Claude Code, and by their documents for the other agents that docs/AGENTS.md names. That page says how to use it.
 // An agent stops after each answer. When 30 minutes have gone by since its first stop, or since the last time it was
 // asked, this asks it to save and lets it go on once. It reads what the agent's program says on stdin, and answers with JSON.
 // Where there is no store it asks nothing.
@@ -8,9 +8,10 @@ import { dirname, join, resolve } from 'node:path';
 
 const MINUTES = 30;
 const input = JSON.parse(readFileSync(0, 'utf8'));
-const session = String(input.session_id ?? input.sessionId ?? 'none').replace(/[^\w-]/g, '');
+// Grok Build says conversation_id, and Antigravity conversationId.
+const session = String(input.session_id ?? input.sessionId ?? input.conversation_id ?? input.conversationId ?? 'none').replace(/[^\w-]/g, '');
 // The folder in which the agent is at work, and not the one in which this hook happens to run.
-const here = resolve(input.cwd ?? '.');
+const here = resolve(input.cwd ?? input.workspace_roots?.[0] ?? '.');
 
 /** The store that `checkpoint` finds from there: in this folder or in one above it. */
 function findStore() {
@@ -22,9 +23,16 @@ function findStore() {
 }
 const store = findStore();
 
+/** Somebody broke the answer off, it ended with a fault, or only a helper of the agent stops. */
+function isNoEnd() {
+  if (input.conversation_id) return input.status !== 'completed';
+  if (input.conversationId) return input.terminationReason !== 'NO_TOOL_CALL';
+  return input.client_type === 'kimi_code_cli' && input.agent_id !== 'main';
+}
+
 function isTime() {
   // It goes on because it was asked just now. To ask again would never end.
-  if (input.stop_hook_active || !existsSync(join(store, 'store.json'))) return false;
+  if (input.stop_hook_active || input.continuationActive || isNoEnd() || !existsSync(join(store, 'store.json'))) return false;
   // An empty file for each session. Its time says when the agent was asked last.
   const mark = join(tmpdir(), `checkpoint-asked-${session}`);
   const about = lstatSync(mark, { throwIfNoEntry: false });
@@ -62,4 +70,11 @@ function question() {
   );
 }
 
-console.log(JSON.stringify(isTime() ? { decision: 'block', reason: question() } : {}));
+/** Each program has its own words for "go on once". */
+function answer() {
+  if (!isTime()) return {};
+  if (input.conversation_id) return { followup_message: question() };
+  if (input.client_type === 'kimi_code_cli') return { hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: question() } };
+  return { decision: input.conversationId ? 'continue' : 'block', reason: question() };
+}
+console.log(JSON.stringify(answer()));
