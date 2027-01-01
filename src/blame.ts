@@ -51,7 +51,7 @@ export async function blame(store: Store, item: string, ref = 'main'): Promise<B
   const shown = await git(store.dir, ['log', '-z', '--no-walk=unsorted', '--date=raw', '--format=tformat:%ad%x00%B', ...found.map(({ id }) => id), '--']);
   const rows = readRows(shown, 2);
   const agents: string[] = [];
-  for await (const blob of readMany(store, found.map(({ id }) => `${id}:checkpoint.json`))) agents.push(agentIn(blob?.text ?? ''));
+  for await (const blob of readMany(store, found.map(({ id }) => `${id}:checkpoint.json`))) agents.push(agentIn(found[agents.length]!.id, blob?.text ?? ''));
   const entries = found.map(({ id, line, before }, at): BlameEntry => {
     const [date, message] = rows[at]!;
     const now = shownItem(line);
@@ -62,9 +62,9 @@ export async function blame(store: Store, item: string, ref = 'main'): Promise<B
   return entries.sort((a, b) => Date.parse(a.recorded) - Date.parse(b.recorded));
 }
 
-function agentIn(text: string): string {
+function agentIn(id: string, text: string): string {
   const envelope = readEnvelope(text);
-  if (storedFault(envelopeFault, envelope)) throw new CheckpointError('FORM', 'The history holds a checkpoint that does not keep the form; `checkpoint verify` names it.');
+  if (storedFault(envelopeFault, envelope)) throw new CheckpointError('FORM', `The checkpoint ${id.slice(0, 10)} in this history does not keep the form; \`checkpoint verify\` says why.`);
   return envelope.agent.name;
 }
 

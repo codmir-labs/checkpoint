@@ -35,6 +35,8 @@ Find your agent here:
 2. Copy the two files of [`examples/agents/`](../examples/agents) into a folder `.checkpoint-hooks` in your project:
    - [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like.
    - [`ask-to-save.mjs`](../examples/agents/ask-to-save.mjs) is the stop hook, the same for all agents. It needs only Node.
+
+   With Codex CLI, Qwen Code, Droid, GitHub Copilot CLI and Gemini CLI the project has to be the root of a git repository. If it is not, write the full path of `ask-to-save.mjs` into the command. Otherwise the stop hook fails, and the agent is never asked to save.
 3. Put the sample of your agent into its file. If you have hooks there, add these two.
 4. With every agent but Claude Code, put the lines of `memory.md` into `AGENTS.md`.
 

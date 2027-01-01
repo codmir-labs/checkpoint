@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -124,7 +124,10 @@ for (const { agent, stop, quiet, answer, text, from } of stops) {
     age(marks, 31);
     for (const other of quiet) assert.deepEqual(await ask({ ...here, ...other }, at), {}, JSON.stringify(other));
     const asked = await ask(here, at);
-    assert.match(text(asked) ?? '', /^Before you stop: save .* into the file \.checkpoint\/draft-one\.json, /);
+    assert.match(text(asked) ?? '', /^Before you stop: save .* into the file \S+draft-one\.json'?, /);
+    // Who names no folder may stand anywhere, so the path is whole then.
+    const [, file] = / into the file (\S+), /.exec(text(asked)!)!;
+    assert.equal(file, from === 'project' ? `'${join(realpathSync(cwd), '.checkpoint/draft-one.json')}'` : '.checkpoint/draft-one.json');
     assert.deepEqual(asked, answer(text(asked)!));
     assert.deepEqual(await ask(here, at), {}, 'right after it asked');
   });

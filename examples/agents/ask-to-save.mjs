@@ -11,7 +11,8 @@ const input = JSON.parse(readFileSync(0, 'utf8'));
 // Grok Build says conversation_id, and Antigravity conversationId.
 const session = String(input.session_id ?? input.sessionId ?? input.conversation_id ?? input.conversationId ?? 'none').replace(/[^\w-]/g, '');
 // The folder in which the agent is at work, and not the one in which this hook happens to run.
-const here = resolve(input.cwd ?? input.workspace_roots?.[0] ?? '.');
+const named = input.cwd ?? input.workspace_roots?.[0];
+const here = resolve(named ?? '.');
 
 /** The store that `checkpoint` finds from there: in this folder or in one above it. */
 function findStore() {
@@ -52,10 +53,13 @@ function isTime() {
   return true;
 }
 
-/** Names the draft after the session, because two of them can be at work in one project. */
+/**
+ * Names the draft after the session, because two of them can be at work in one project. The short path only where the
+ * agent's program named the folder: otherwise nobody knows where its shell stands.
+ */
 function question() {
   const name = `draft-${session.slice(0, 60)}.json`;
-  const draft = store === join(here, '.checkpoint') ? `.checkpoint/${name}` : `'${join(store, name).replaceAll("'", "'\\''")}'`;
+  const draft = named && store === join(here, '.checkpoint') ? `.checkpoint/${name}` : `'${join(store, name).replaceAll("'", "'\\''")}'`;
   // The form stands here too: an agent that has not read its instructions, or lost them when its chat was shortened, guesses it one field after the other.
   const form = '{"envelope": {"title": "...", "agent": {"name": "..."}}, "state": "the whole picture now", "items": [{"id": "task:some-name", "text": "...", "who": "..."}]}';
   return (

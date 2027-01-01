@@ -121,6 +121,21 @@ test('after a pull, a merge that only brings two computers together is none to r
   assert.doesNotMatch(text, /what others saved/);
 });
 
+test('one that a person gave a title which looks almost the same is there to read', async () => {
+  const server = await smallServer(key);
+  const [a, b] = [await storeAt(server), await storeAt(server)];
+  await saveMany(a, 1, 'root');
+  await push(a, quick);
+  await pull(b, quick);
+  await saveMany(a, 1, 'a');
+  await push(a, quick);
+  await saveMany(b, 1, 'b');
+  await pull(b, quick);
+  await merge(b, 'home:main', { title: 'Merge what others saved on Monday' });
+  const { checkpoints, empty_merges } = await unread(b);
+  assert.deepEqual([checkpoints.map(({ title }) => title).includes('Merge what others saved on Monday'), empty_merges], [true, 0]);
+});
+
 test('a save between fetch and the move of the branch is not lost', async () => {
   const server = await smallServer(key);
   const [a, b] = [await storeAt(server), await storeAt(server)];

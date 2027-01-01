@@ -2,12 +2,12 @@
 
 ## 0.1.10 (not on npm yet)
 
-**`verify` sees what `push` sees.** Until now it could call a checkpoint whole that `push` and `fetch` refuse. What `save`, `merge` and `take-back` write is not touched by this: only a commit that somebody made by hand or with another program can be named now and was not before. The form of the checkpoints and the files of a store stay as they are.
+**`verify` sees what `push` sees,** except for the size of a checkpoint: how much a server takes, only `push` asks. Until now it could call a checkpoint whole that `push` and `fetch` refuse. What `save`, `merge` and `take-back` write is not touched by this: only a commit that somebody made by hand or with another program can be named now and was not before. The form of the checkpoints and the files of a store stay as they are.
 
 - `verify` names a commit with other mail addresses, another committer, an `encoding`, a signature, or a date that no checkpoint can have.
 - `verify` names a text with bytes that are no UTF-8, and `push` gives that as the reason.
 - `unread` leaves out a merge that only brought two computers together on one branch. Until now it was one more to read after each `pull` and `merge`, and `bitrate` counted its words.
-- `blame` names the agent as the envelope does. git takes some signs out of a name, so `Bot <x> v1.` was `Bot x v1` there.
+- `blame` names the agent as the envelope does. git takes some signs out of a name, so `Bot <x> v1.` was `Bot x v1` there. When one of those envelopes does not keep the form, `blame` now names that checkpoint and gives nothing.
 - [`docs/FORMAT.md`](docs/FORMAT.md) has the lengths and rules that stood only in the schema or in the code, and says which command refuses what. Where it and [`docs/DECISIONS.md`](docs/DECISIONS.md) did not agree with the code or with each other, they do now.
 - [`docs/AGENTS.md`](docs/AGENTS.md) begins with one table of all agents, and has samples for Gemini CLI, Qwen Code, Droid and Devin CLI. They follow the documents of each agent, and nobody has tried them yet.
 - The stop hook asks nobody whose answer was broken off in Grok Build or Antigravity. With GitHub Copilot CLI it works from a folder below the project. Claude Code gets the brief also when `memory.md` is missing.

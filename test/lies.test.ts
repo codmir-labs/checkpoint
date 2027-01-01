@@ -141,7 +141,7 @@ test('blame prints no name out of an envelope that does not keep the form', asyn
   const [good] = makeChain(1) as [Sent];
   const store = await newStore();
   await putSent(store, [remake(good, { 'checkpoint.json': good.files['checkpoint.json'].replace('"name": "builder"', '"name": "\\u001b[2Jbuilder"') })]);
-  assert.equal((await refusal(blame(store, 'task:long-0000'))).message, 'The history holds a checkpoint that does not keep the form; `checkpoint verify` names it.');
+  assert.match((await refusal(blame(store, 'task:long-0000'))).message, /^The checkpoint [0-9a-f]{10} in this history does not keep the form; `checkpoint verify` says why\.$/);
 });
 
 test('verify names a byte that is no UTF-8, and push says the same of it', async () => {
