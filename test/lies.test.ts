@@ -841,15 +841,20 @@ test('what a member sent by hand and a server gives as it is stops only its own 
   }));
 });
 
-test('a list with too many lines, rows or parents is not used', async () => {
-  const { server, store, before } = await scene();
+test('a list with too many lines, rows or parents is read only so far', async () => {
+  const { server, store } = await scene();
+  let before = '';
   const id = (n: number): string => n.toString(16).padStart(40, '0');
-  const with_ = (limits: Partial<Limits>) => refusal(pull(store, { limits: { ...quick.limits, ...limits } }));
+  const with_ = (limits: Partial<Limits>) => pull(store, { limits: { ...quick.limits, ...limits } });
   server.trouble = onList((list) => ({ ...list, lines: Array.from({ length: 11 }, (_, n) => ({ ...list.lines[0], name: `l${n}` })) }));
-  assert.match((await with_({ lines: 10 })).message, /has more than 10 lines/);
+  const all = await with_({ lines: 10 });
+  assert.deepEqual([all.result, all.fetched.lines, all.fetched.not_looked_at], ['no such line', [], 11]);
   // Those that are wrong count too.
   server.trouble = onList((list) => ({ ...list, lines: Array.from({ length: 11 }, (_, n) => ({ ...list.lines[0], name: n === 0 ? 'main' : `HEAD${n} ` })) }));
-  assert.match((await with_({ lines: 10 })).message, /has more than 10 lines/);
+  assert.deepEqual([(await fetchFrom(store, { limits: { ...quick.limits, lines: 10 } })).not_looked_at, (await fetchFrom(store, { limits: { ...quick.limits, lines: 11 } })).not_looked_at], [11, 0]);
+  assert.equal((await tryGit(store.dir, ['for-each-ref', 'refs/remotes/home/own/main'])).out.length > 0, true);
+  await tryGit(store.dir, ['update-ref', '-d', 'refs/remotes/home/own/main']);
+  before = await inside(store);
   // Far more pages than a limit allows. In each one the parent of its row is the row of the next one.
   const pages = (rows: number, parents: number) => {
     let page = 0;
@@ -860,10 +865,11 @@ test('a list with too many lines, rows or parents is not used', async () => {
     });
   };
   server.trouble = pages(1, 40);
-  assert.match((await with_({ parents: 100 })).message, /names more parents/);
+  const problem = async (limits: Partial<Limits>) => (await with_(limits)).fetched.lines[0]!.problem;
+  assert.match((await problem({ parents: 100, pages: 3 }))!, /^The list of the server names more than 100 parents, and one fetch reads no more\./);
   const first = server.seen.length;
   server.trouble = pages(10, 1);
-  assert.match((await with_({ rows: 50 })).message, /has more than 50 checkpoints in its list/);
+  assert.match((await problem({ rows: 50 }))!, /^The list of the server has more than 50 rows, /);
   assert.ok(server.seen.length - first <= 7);
   assert.equal(await inside(store), before);
   assert.deepEqual([LIMITS.lines, LIMITS.rows, LIMITS.parents], [10_000, 200_000, 1_000_000]);
@@ -959,7 +965,8 @@ test('what is refused counts for the limit of one fetch too', async () => {
   for (const one of place.all.values()) one.files['state.md'] = `${'x'.repeat(10_000)}\u0007\n`;
   const store = await storeAt(server);
   putOnLine(server, 'main', makeChain(1));
-  assert.match((await refusal(fetchFrom(store, { limits: { ...quick.limits, fetchBytes: 50_000 } }))).message, /^More than /);
+  const { lines } = await fetchFrom(store, { limits: { ...quick.limits, fetchBytes: 50_000 } });
+  assert.ok(lines.filter(({ problem }) => problem?.startsWith('More than 49 KB came in this call')).length > 20);
 });
 
 test('a list with one new row in each answer comes to an end', async () => {
@@ -971,8 +978,8 @@ test('a list with one new row in each answer comes to an end', async () => {
     const n = server.seen.length - first;
     return { ...list, lines: [{ ...list.lines[0], end: id(1) }], rows: [{ ...list.rows[0], id: id(n), parents: [id(n + 1)] }], older: n < 60 ? `p${n}` : null };
   });
-  const { message } = await refusal(fetchFrom(store, { limits: { ...quick.limits, pages: 20 } }));
-  assert.equal(message, 'The server "home" gives its list in more than 20 pieces, and that is too much. Nothing more was stored, and no line was moved.');
+  const { lines } = await fetchFrom(store, { limits: { ...quick.limits, pages: 20 } });
+  assert.match(lines[0]!.problem!, /^The list of the server comes in more than 20 pieces, /);
   assert.equal(server.seen.length - first, 20);
   assert.equal(await inside(store), before);
   assert.equal(LIMITS.pages, 5000);
@@ -1009,8 +1016,8 @@ test('answers without end for each checkpoint come to one, and each of them is r
   const store = await storeAt(server);
   server.trouble = ({ path }) => (path.includes('/files') && !path.includes(root.id) ? { do: 'endless' } : null);
   const first = server.seen.length;
-  const { message } = await refusal(fetchFrom(store, { limits: { ...quick.limits, answerBytes: 50_000, fetchBytes: 300_000 } }));
-  assert.match(message, /^More than 293 KB came from the server "home"/);
+  const { lines } = await fetchFrom(store, { limits: { ...quick.limits, answerBytes: 50_000, fetchBytes: 300_000 } });
+  assert.ok(lines.some(({ problem }) => problem?.startsWith('More than 293 KB came in this call')));
   // The list and two times six.
   assert.ok(server.seen.length - first <= 13, `${server.seen.length - first} requests`);
 });
@@ -1038,8 +1045,10 @@ test('what came behind a bad checkpoint counts for the limit of one fetch', asyn
   // Nobody looks at these, so their texts need not fit to their ids.
   for (const one of chain.slice(3)) one.files['state.md'] = 'x'.repeat(100_000);
   putOnLine(server, 'main', chain);
-  const { message } = await refusal(fetchFrom(await storeAt(server), { limits: { ...quick.limits, fetchBytes: 200_000 } }));
-  assert.match(message, /^More than 196 KB came from the server "home"/);
+  const root = remake(makeChain(1)[0]!, { 'state.md': 'Another beginning.\n' });
+  putOnLine(server, 'longer', [root, ...makeChain(19, root.id, readItems(root.files['items.jsonl']))]);
+  const { checkpoints, lines } = await fetchFrom(await storeAt(server), { limits: { ...quick.limits, fetchBytes: 200_000 } });
+  assert.deepEqual([checkpoints, lines[1]!.problem], [2, 'More than 196 KB came in this call, and this line was not whole by then. What came is kept: fetch again if you expect so much.']);
 });
 
 test('an end that goes from the store while a fetch runs is noticed', async () => {

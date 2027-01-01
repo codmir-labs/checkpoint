@@ -6,7 +6,7 @@ import { packNow } from '../git/pack.ts';
 import { checkGit, tryGit } from '../git/run.ts';
 import type { Store } from '../git/store.ts';
 import { LIMITS, openDoor, type Door, type Given, type Limits, type News } from './ask.ts';
-import { NO_SUCH_NAME, type Whose } from './ends.ts';
+import { endsNow, NO_SUCH_NAME, type Whose } from './ends.ts';
 import { storeSent } from './pack.ts';
 import { remember } from './remember.ts';
 import { writeSize } from './size.ts';
@@ -19,6 +19,8 @@ export interface FetchOptions {
   remote?: string;
   /** What everybody in the project can read, and not the owner's own. */
   shared?: boolean;
+  /** The line that somebody waits for. It comes first, also when the server has too many lines to go through. */
+  line?: string;
   /** Called while it runs: when it has to wait, and after each few checkpoints. */
   during?: (news: News) => void;
   /** Ends the call. What came until then is stored, as with every other end. */
@@ -31,7 +33,7 @@ export interface FetchedLine {
   end: string | null;
   /**
    * `incomplete`: the server lacks the text of a checkpoint on it, so the line cannot be here. `refused`: a checkpoint on
-   * it did not pass the look, the list is wrong about it, its name cannot be written here, or `events.jsonl` has no room for its events. The line stays where it was here, and each later fetch looks again.
+   * it did not pass the look, the list is wrong about it, its name cannot be written here, `events.jsonl` has no room for its events, or a limit ended the call before it was whole. The line stays where it was here, and each later fetch looks again.
    */
   state: 'new' | 'moved' | 'same' | 'incomplete' | 'refused';
   /** Only with `refused`: which one it is, and what is wrong with it. Without one the line itself is wrong. */
@@ -44,6 +46,8 @@ export interface Fetched {
   /** How many checkpoints came, also those of a refused line that stand before the bad one. */
   checkpoints: number;
   lines: FetchedLine[];
+  /** How many lines of the server were not looked at, because it has more than one call goes through. Mostly 0. */
+  not_looked_at: number;
 }
 
 /** So many are asked for at the same time. */
@@ -85,56 +89,81 @@ export async function stoppable<T>(signal: AbortSignal | undefined, work: () => 
 
 async function fetchThrough(store: Store, door: Door, remote: Remote, whose: Whose, options: FetchOptions): Promise<Fetched> {
   const most = { ...LIMITS, ...options.limits };
-  const { lines, badLines, missing, wrong, lacks } = await listMissing(store, door, remote, most, options.during);
+  const remembered = await endsNow(store, remote.name, whose);
+  /** In a shared place anybody can make lines. Those that somebody waits for, or that came before, have their turn first. */
+  const turnOf = (name: string): number => (name === options.line ? 0 : remembered.has(name) ? 1 : 2);
+  const { lines, badLines, others, missing, wrong, lacks, far, tooMuch, bytes } = await listMissing(store, door, remote, most, turnOf, options.during);
   // What an unfinished line needs stays away as a whole: a checkpoint without its parent would make the store damaged.
   const cut = builtOn(missing, lacks);
-  const whole = lines.filter(({ end }) => !cut.has(end));
-  const wanted = inOrder(missing, whole.map(({ end }) => end), wrong);
-  const { count, bad } = await bring(store, door, remote, wanted, missing, wrong, most, options);
+  const unread = builtOn(missing, far);
+  const whole = lines.filter(({ end }) => !cut.has(end) && !unread.has(end));
+  const lengths = lengthsOf(missing, inOrder(missing, whole.map(({ end }) => end), wrong));
+  const lengthOf = ({ end }: { end: string }): number => lengths.get(end) ?? 0;
+  // The last one is the first one of the order. Of the others those come first that need the least, so a long line cannot use up the call.
+  const turns = whole.toSorted((a, b) => turnOf(b.name) - turnOf(a.name) || lengthOf(b) - lengthOf(a));
+  const wanted = inOrder(missing, turns.map(({ end }) => end), wrong);
+  const { count, bad } = await bring(store, door, wanted, missing, wrong, bytes, most, options);
   const came = whole.filter(({ end }) => !bad.has(end));
   await checkComplete(store, came.map(({ end }) => end));
   const { before, now, unheld, full } = await remember(store, door, remote, whose, came.map(({ name, end }) => ({ line: name, end })), { eventBytes: most.eventBytes, signal: options.signal });
   const states = lines.map((line): FetchedLine => {
     const refused = bad.get(line.end);
-    if (refused === 'gone' || !whole.includes(line)) return { line: line.name, end: line.end, state: 'incomplete' };
-    if (refused) return { line: line.name, end: line.end, state: 'refused', ...refused };
-    const problem = unheld.has(line.name) ? NO_SUCH_NAME : full.get(line.name);
+    if (refused === 'gone' || cut.has(line.end)) return { line: line.name, end: line.end, state: 'incomplete' };
+    if (refused && refused !== 'late') return { line: line.name, end: line.end, state: 'refused', ...refused };
+    const problem = unread.has(line.end) ? tooMuch : refused ? sayLate(most) : unheld.has(line.name) ? NO_SUCH_NAME : full.get(line.name);
     if (problem !== undefined) return { line: line.name, end: line.end, state: 'refused', problem };
     // Another fetch can be further than this one.
     const [old, end] = [before.get(line.name), now.get(line.name) ?? line.end];
     return { line: line.name, end, state: old === end ? 'same' : old === undefined ? 'new' : 'moved' };
   });
-  return { remote: remote.name, whose, checkpoints: count, lines: [...states, ...badLines.map((line): FetchedLine => ({ ...line, state: 'refused' }))] };
+  return { remote: remote.name, whose, checkpoints: count, lines: [...states, ...badLines.map((line): FetchedLine => ({ ...line, state: 'refused' }))], not_looked_at: others };
 }
+
+const sayLate = (most: Limits): string => `More than ${writeSize(most.fetchBytes)} came in this call, and this line was not whole by then. What came is kept: fetch again if you expect so much.`;
 
 interface Missing {
   lines: ListAnswer['lines'];
   badLines: ListAnswer['bad'];
+  /** How many lines are in none of the two, because there are too many. */
+  others: number;
   /** What is not here, with its parents as the list names them. */
   missing: Map<string, string[]>;
   /** What the list says about some of these, and what cannot be so. */
   wrong: Map<string, string>;
   /** Those that the server cannot give: their text was taken out, or its list lacks them. */
   lacks: Set<string>;
+  /** Those that nobody has looked for to the end, because the list has more than one call reads. */
+  far: Set<string>;
+  /** What a person reads about a line that needs one of these. */
+  tooMuch: string;
+  /** What came beside the list. */
+  bytes: number;
 }
 
 /** Goes through the list from the newest row on, until everything is found that the ends of the lines need. */
-async function listMissing(store: Store, door: Door, remote: Remote, most: Limits, during?: (news: News) => void): Promise<Missing> {
+async function listMissing(store: Store, door: Door, remote: Remote, most: Limits, turnOf: (name: string) => number, during?: (news: News) => void): Promise<Missing> {
   const first = await door.list(null);
-  if (first.lines.length + first.bad.length > most.lines) throw lie(remote, `has more than ${most.lines.toLocaleString('en')} lines, and that is too much.`);
+  const count = first.lines.length + first.bad.length;
+  const isTaken = (name: string): boolean => count <= most.lines || turnOf(name) < 2;
+  const lines = first.lines.filter(({ name }) => isTaken(name));
+  const badLines = first.bad.filter(({ line }) => isTaken(line));
   const missing: Missing['missing'] = new Map();
   const wrong: Missing['wrong'] = new Map();
   let named = 0;
   const lacks = new Set<string>();
-  const here = await commitsHere(store, first.lines.map(({ end }) => end));
-  const open = new Set(first.lines.map(({ end }) => end).filter((id) => !here.has(id)));
+  const here = await commitsHere(store, lines.map(({ end }) => end));
+  const open = new Set(lines.map(({ end }) => end).filter((id) => !here.has(id)));
   const seen = new Set<string>();
   let page = first;
-  for (let pages = 1; open.size > 0; pages++) {
+  let pages = 1;
+  /** What the list has too much of. Then it is read no further, and what was found in it still counts. */
+  let much = '';
+  for (; open.size > 0; pages++) {
     named += page.rows.reduce((sum, { parents }) => sum + (parents?.length ?? 0), 0);
-    if (named > most.parents) throw lie(remote, 'names more parents in its list than checkpoints can have.');
+    if (named > most.parents) much = `names more than ${most.parents.toLocaleString('en')} parents`;
+    if (much !== '') break;
     const have = await commitsHere(store, page.rows.flatMap(({ id, parents }) => [id, ...(parents ?? [])]));
-    const count = seen.size;
+    const before = seen.size;
     for (const { id, parents, removed } of page.rows) {
       seen.add(id);
       if (!open.delete(id)) continue;
@@ -145,13 +174,79 @@ async function listMissing(store: Store, door: Door, remote: Remote, most: Limit
     }
     during?.({ kind: 'list', rows: seen.size });
     if (page.older === null || open.size === 0) break;
-    if (seen.size === count) throw lie(remote, 'gives a list that never ends.');
-    if (seen.size > most.rows) throw lie(remote, `has more than ${most.rows.toLocaleString('en')} checkpoints in its list, and that is too much.`);
-    if (pages >= most.pages) throw lie(remote, `gives its list in more than ${most.pages.toLocaleString('en')} pieces, and that is too much.`);
+    if (seen.size === before) throw lie(remote, 'gives a list that never ends.');
+    if (seen.size > most.rows) much = `has more than ${most.rows.toLocaleString('en')} rows`;
+    if (pages >= most.pages) much = `comes in more than ${most.pages.toLocaleString('en')} pieces`;
+    if (much !== '') break;
     page = await door.list(page.older);
   }
-  open.forEach((id) => lacks.add(id));
-  return { lines: first.lines, badLines: first.bad, missing, wrong, lacks };
+  const tooMuch = `The list of the server ${much}, and one fetch reads no more. This line needs something that stands below that. So long a list is no ordinary work: look at what fills it.`;
+  const found: Missing = { lines, badLines, others: count - lines.length - badLines.length, missing, wrong, lacks, far: open, tooMuch, bytes: 0 };
+  if (much === '') {
+    open.forEach((id) => lacks.add(id));
+    open.clear();
+  }
+  if (open.size > 0) found.bytes = await askBelow(store, door, found, turnOf, { ...most, pages: most.pages - pages, parents: most.parents - named }, (asked) => during?.({ kind: 'list', rows: seen.size + asked }));
+  return found;
+}
+
+/**
+ * Looks for what stands below the part of the list that was read. The text of a checkpoint names its parents too, and
+ * each server gives it, so the way goes on from one to the next without the list. All lines take their turns at it, and
+ * a line that already needs a great part of the list is what made it too long, so nobody goes after that one.
+ */
+async function askBelow(store: Store, door: Door, { lines, missing, lacks, far }: Missing, turnOf: (name: string) => number, most: Limits, during: (asked: number) => void): Promise<number> {
+  let asked = 0;
+  let named = 0;
+  let bytes = 0;
+  for (const own of [true, false]) {
+    const all = lines.filter(({ name }) => turnOf(name) < 2 === own).map(({ end }) => end);
+    const lengths = lengthsOf(missing, inOrder(missing, all, new Map()));
+    const ends = all.filter((end) => (lengths.get(end) ?? 0) <= most.rows / 10);
+    const open = [...new Set([...ends, ...inOrder(missing, ends, new Map()).flatMap((id) => missing.get(id)!)])].filter((id) => far.has(id));
+    // A long line below the list that nobody here knows would otherwise cost each later call thousands of requests in vain.
+    const room = own ? most.pages : asked + Math.floor((most.pages - asked) / 5);
+    for (let at = 0; at < open.length && asked < room && named <= most.parents && bytes <= most.fetchBytes / 2; ) {
+      const ids = open.slice(at, at + Math.min(AT_ONCE, room - asked));
+      at += ids.length;
+      asked += ids.length;
+      const part = await Promise.all(ids.map((id) => door.files(id)));
+      await checkKey(door, part);
+      for (const [index, given] of part.entries()) {
+        const id = ids[index]!;
+        bytes += given.bytes;
+        far.delete(id);
+        if ('gone' in given) {
+          lacks.add(id);
+          continue;
+        }
+        // What is wrong with it is found when its turn comes to be stored.
+        const parents = ('id' in given && given.id === id && readCommit(given)?.parents) || [];
+        missing.set(id, parents);
+        named += parents.length;
+      }
+      const next = [...new Set(ids.flatMap((id) => missing.get(id) ?? []))].filter((id) => !missing.has(id) && !lacks.has(id) && !far.has(id));
+      const here = await commitsHere(store, next);
+      for (const id of next.filter((one) => !here.has(one))) {
+        far.add(id);
+        open.push(id);
+      }
+      during(asked);
+    }
+  }
+  return bytes;
+}
+
+/** A 404 is also what a key gets that has just ended, and then no text is gone. The list says which of the two it is. */
+async function checkKey(door: Door, part: (Given | undefined)[]): Promise<void> {
+  if (part.some((given) => given && 'gone' in given && given.gone === 'perhaps')) await door.list(null);
+}
+
+/** How many checkpoints stand one on the other up to each of these, by an order in which parents come first. */
+function lengthsOf(missing: Missing['missing'], order: string[]): Map<string, number> {
+  const lengths = new Map<string, number>();
+  for (const id of order) lengths.set(id, 1 + missing.get(id)!.reduce((most, parent) => Math.max(most, lengths.get(parent) ?? 0), 0));
+  return lengths;
 }
 
 /** All that stands on something that the server cannot give, and that itself. Found in one walk, because a list can have many lines on one long history. */
@@ -201,8 +296,8 @@ interface Bad {
 }
 interface Brought {
   count: number;
-  /** What did not pass the look, and all that is built on it. `gone`: the server does not have the text. */
-  bad: Map<string, Bad | 'gone'>;
+  /** What did not pass the look, and all that is built on it. `gone`: the server does not have the text. `late`: the call ended before its turn. */
+  bad: Map<string, Bad | 'gone' | 'late'>;
 }
 
 /**
@@ -212,16 +307,17 @@ interface Brought {
  * Whatever ends the call, what came whole is stored first. With a server that gives only a few at a time, the next call
  * would otherwise ask for the same ones again, and never come to an end.
  */
-async function bring(store: Store, door: Door, remote: Remote, wanted: string[], missing: Missing['missing'], wrong: Missing['wrong'], most: Limits, { during, signal }: FetchOptions): Promise<Brought> {
+async function bring(store: Store, door: Door, wanted: string[], missing: Missing['missing'], wrong: Missing['wrong'], before: number, most: Limits, { during, signal }: FetchOptions): Promise<Brought> {
   const look = makeLook(loadRules(store));
   const breathe = makeBreath(signal, GRACE_MS);
   const bad: Brought['bad'] = new Map([...wrong].map(([id, problem]) => [id, { checkpoint: id, problem }]));
   let ready: { sent: Sent; looked: Looked }[] = [];
   let bytes = 0;
-  let all = 0;
+  /** What came in this call, also what nobody can use. */
+  let all = before;
   let count = 0;
   const items = new Map<string, string>();
-  const before = async (id: string | undefined): Promise<string | null> => {
+  const itemsOf = async (id: string | undefined): Promise<string | null> => {
     if (id === undefined) return null;
     return items.get(id) ?? (await readObjects(store, [`${id}:items.jsonl`]))[0]?.text ?? null;
   };
@@ -255,17 +351,15 @@ async function bring(store: Store, door: Door, remote: Remote, wanted: string[],
     // Before the look, which would take the wrong parent for a fault of the checkpoint.
     const parents = readCommit(given)?.parents;
     if (parents && parents.join() !== missing.get(id)!.join()) return { problem: 'The list names other parents for it than the checkpoint itself, or the same in another order.' };
-    const looked = look(given, await before(missing.get(id)![0]));
+    const looked = look(given, await itemsOf(missing.get(id)![0]));
     return 'problem' in looked ? looked : { sent: given, looked };
   };
   const step = async (asked: string[]): Promise<void> => {
     const part = await Promise.all(asked.map(get));
-    // A 404 is also what a key gets that has just ended, and then no text is gone. The list says which of the two it is.
-    if (reason === undefined && part.some((given) => given && 'gone' in given && given.gone === 'perhaps')) await door.list(null).catch((error: unknown) => (reason ??= error));
+    if (reason === undefined) await checkKey(door, part).catch((error: unknown) => (reason ??= error));
     for (const [index, given] of part.entries()) {
       const id = asked[index]!;
       all += given?.bytes ?? 0;
-      if (all > most.fetchBytes) reason ??= new CheckpointError('SERVER', `More than ${writeSize(most.fetchBytes)} came from the server "${remote.name}", so this call ends here. What came is kept: fetch again if you expect so much.`);
       if (onBad(id)) continue;
       // What is built on one that did not come cannot be stored without it. When it was a request that failed, the call ends behind this step.
       if (given === undefined || 'gone' in given) {
@@ -286,6 +380,11 @@ async function bring(store: Store, door: Door, remote: Remote, wanted: string[],
   };
   try {
     for (let at = 0; at < wanted.length && reason === undefined; at += AT_ONCE) {
+      if (all > most.fetchBytes) {
+        // What is whole by now still moves, and so the next call has less to bring.
+        for (const id of wanted.slice(at)) if (!onBad(id)) bad.set(id, 'late');
+        break;
+      }
       await step(wanted.slice(at, at + AT_ONCE).filter((id) => !onBad(id)));
       if (reason === undefined) during?.({ kind: 'far', done: Math.min(at + AT_ONCE, wanted.length), of: wanted.length });
     }

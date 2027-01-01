@@ -92,13 +92,14 @@ class Place {
     }
   }
 
-  #take({ line, end, at, checkpoints }) {
+  #take({ line, end, at, by = null, checkpoints }) {
     for (const one of checkpoints) {
       this.all.set(one.id, { removed: null, stored: at, ...one });
       this.#bytes += sizeOf(one);
       this.#parents += one.parents.length;
     }
-    this.lines.set(line, { end, moved: at });
+    // A line stays with the person who made it, whoever moves it.
+    this.lines.set(line, { end, moved: at, by: this.lines.has(line) ? this.lines.get(line).by : by });
   }
 
   /** The file comes first. When it cannot be written, nothing has changed. */
@@ -107,6 +108,11 @@ class Place {
     writeWhole(this.#folder, `${String(this.#count + 1).padStart(8, '0')}.json`, push);
     this.#count++;
     this.#take(push);
+  }
+
+  /** Lines of a push from before this was written down belong to nobody. */
+  linesOf(person) {
+    return [...this.lines.values()].filter(({ by }) => by === person).length;
   }
 
   hasRoom(room, line, fresh) {
@@ -131,6 +137,8 @@ export class CheckpointServer {
   rows = 200;
   /** More than the first three `checkpoint` does not read, so nobody may get a place there. The last one is for the memory here. */
   room = { lines: 10_000, checkpoints: 200_000, parents: 1_000_000, bytes: 200 * 1024 * 1024 };
+  /** So many lines one person may make in the shared place. Ten such people fill it, and nobody can do it alone. */
+  linesEach = 1000;
   /** The program's own look at a checkpoint: its ids, its form and its filter. */
   look = makeLook();
   #folder;
@@ -247,8 +255,11 @@ export class CheckpointServer {
     if (from !== null && !leading.has(from)) return refuse(409, 'not-after-end', 'The new end is not built on the old one.', { end });
     const fresh = [...added.values()].filter(({ id }) => !place.all.has(id));
     if (!fresh.every(({ id }) => leading.has(id))) return badPush('The new end does not lead back to all of this.');
+    if (whose === 'shared' && !place.lines.has(line) && place.linesOf(person) >= this.linesEach) {
+      return refuse(413, 'too-many-lines', `You have made ${this.linesEach} lines here, and one person may make no more.`, { most: this.linesEach });
+    }
     if (!place.hasRoom(this.room, line, fresh)) return refuse(413, 'place-full', 'There is no room left in this place.');
-    place.store({ line, end: to, at: now(), checkpoints: fresh });
+    place.store({ line, end: to, at: now(), by: person, checkpoints: fresh });
     return answer(200, { stored: true, already: false, end: to, noText });
   }
 

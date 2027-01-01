@@ -266,6 +266,7 @@ export function sayRefusal({ status, code, ids }: Refusal, { name, key_file }: R
     'too-large': `${server} does not take a request of this size, so nothing of it was stored. Ask whoever runs it for its limit.`,
     'too-many': `${server} does not take so many checkpoints at once, so nothing of this request was stored. Ask whoever runs it for its limit.`,
     'place-full': `${server} has no room left for this project, so nothing of this request was stored. Make room there, then push again.`,
+    'too-many-lines': `${server} lets one person make only so many lines in the shared place, and you have made that many. Nothing of this request was stored. Push to a line that is there already, or ask whoever runs the server.`,
     'parent-missing': `${server} lacks a checkpoint that comes before those of this request, so nothing of it was stored. Its list says otherwise: tell whoever runs it.`,
     removed: `The text of ${named(ids)} was taken out at the server "${name}", and it does not take it again. Nothing of this request was stored.`,
     'bad-push': `${server} says that the request does not keep the form. Nothing of it was stored. The server or this program is of another version.`,

@@ -460,9 +460,9 @@ const commands: Record<string, Command> = {
       if (flags.json) json(fetched);
       else {
         out(told.writeFetched(fetched));
-        note(told.writeIncomplete(fetched) + told.writeRefused(fetched));
+        note(told.writeIncomplete(fetched) + told.writeRefused(fetched) + told.writeOthers(fetched));
       }
-      return fetched.lines.some(({ state }) => state === 'incomplete' || state === 'refused') ? 1 : 0;
+      return fetched.not_looked_at > 0 || fetched.lines.some(({ state }) => state === 'incomplete' || state === 'refused') ? 1 : 0;
     },
   },
   pull: {

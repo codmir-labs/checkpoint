@@ -34,8 +34,8 @@ test('a fetch ends when more came than one call may bring, and the next one goes
   const { store: writer, ids } = await longStore(server, 30);
   await push(writer, quick);
   const store = await storeAt(server);
-  const { code, message } = await refusal(fetchFrom(store, { limits: { ...quick.limits, fetchBytes: 20_000 } }));
-  assert.deepEqual([code, message], ['SERVER', 'More than 20 KB came from the server "home", so this call ends here. What came is kept: fetch again if you expect so much.']);
+  const problem = 'More than 20 KB came in this call, and this line was not whole by then. What came is kept: fetch again if you expect so much.';
+  assert.deepEqual((await fetchFrom(store, { limits: { ...quick.limits, fetchBytes: 20_000 } })).lines, [{ line: 'main', end: ids.at(-1), state: 'refused', problem }]);
   assert.equal(await refs(store), '');
   const { checkpoints, lines } = await fetchFrom(store, quick);
   assert.ok(checkpoints > 0 && checkpoints < 30);

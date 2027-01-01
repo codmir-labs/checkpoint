@@ -119,7 +119,9 @@ test('the papers have the numbers and the codes of the program', () => {
   assert.equal(LIMITS.parents, 1_000_000);
   const remote = { name: 'home', address: 'https://checkpoints.example', key_file: '/keys/a' };
   const codes = [...new Set([...server.matchAll(/^\| \d{3} \| `([a-z-]+)` \|/gm)].map(([, code]) => code!))];
-  assert.equal(codes.length, 15);
+  assert.equal(codes.length, 16);
+  says(server, `has more than ${say(LIMITS.rows / 10)} rows in the part that was read stays away`);
+  says(server, `as long as ${say(LIMITS.pages)} answers are not reached and no more than ${LIMITS.fetchBytes / 2 / 1024 ** 3} GB came`);
   // These two are no end for a push: it looks at the list again.
   for (const code of codes.filter((one) => !['line-moved', 'not-after-end'].includes(one))) assert.doesNotMatch(sayRefusal({ status: 418, code, end: null, ids: [], most: null }, remote, 'own').message, /answers with 418/, code);
 });

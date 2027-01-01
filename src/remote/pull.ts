@@ -32,7 +32,7 @@ export const pull = (store: Store, options: PullOptions = {}): Promise<Pulled> =
 async function fetchAndMove(store: Store, options: PullOptions): Promise<Pulled> {
   const branch = options.branch ?? 'main';
   checkBranch(branch);
-  const fetched = await fetchFrom(store, options);
+  const fetched = await fetchFrom(store, { ...options, line: branch });
   const line = fetched.lines.find((one) => one.line === branch);
   const other = nameOfEnd({ remote: fetched.remote, whose: fetched.whose, line: branch });
   for (let tries = 0; ; tries++) {

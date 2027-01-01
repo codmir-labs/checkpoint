@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import { addRemote, branchFault, fetchFrom, initStore } from '../dist/index.js';
 
 /** Only these are printed: anything else that a server says could hold the key. */
-const CODES = ['line-moved', 'not-after-end', 'too-large', 'too-many', 'place-full', 'parent-missing', 'removed', 'bad-push', 'not-whole', 'secret', 'shut', 'away', 'busy', 'not-known', 'unreadable'];
+const CODES = ['line-moved', 'not-after-end', 'too-large', 'too-many', 'place-full', 'too-many-lines', 'parent-missing', 'removed', 'bad-push', 'not-whole', 'secret', 'shut', 'away', 'busy', 'not-known', 'unreadable'];
 const PATIENCE = 30_000;
 
 /** Ctrl-C ends whatever is waiting, so that the folder of the call goes too. */

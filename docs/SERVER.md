@@ -177,7 +177,7 @@ Many libraries answer `Expect: 100-continue` by themselves, that of Node too. Th
 6. Is every parent of every checkpoint here, or before it in the list? Otherwise `parent-missing`, and `ids` names the child.
 7. Is `to` one of the `checkpoints`, or here? Otherwise `bad-push`. Is it built on `from`? Otherwise `not-after-end`. With `from` being `null` this always holds, and an end counts as built on itself.
 8. Does `to` lead back to each of the `checkpoints` that is new here? Otherwise `bad-push`: no line would lead to the others, and nobody would find them.
-9. Is there room? Otherwise `place-full`.
+9. Is there room? Otherwise `place-full`. A server that lets one person make only so many lines says `too-many-lines`.
 10. Store everything and move the line, in one step.
 
 Steps 3 to 10 belong together: nobody else may move the line in between.
@@ -269,7 +269,7 @@ One checkpoint as its writer sent it, in the form of an entry of `checkpoints` i
 7. **The text of a refusal never quotes a checkpoint.**
 8. **`own` stays `own`.** Nothing in an answer about the shared place speaks of somebody's own one.
 9. **Only a checkpoint that keeps the form gets in.** The history cannot be changed, so a broken checkpoint on a shared line keeps that line, and all that is built on it, away from everybody else in the project for good. `checkpoint push` looks before it sends, but a member can write a request by hand.
-10. **A place stays small enough to be read.** The program goes through at most 10,000 lines, 200,000 checkpoints and a million parents of one place. These numbers themselves are allowed. Behind them a place comes to nobody, so a server says `place-full` before one member gets it there.
+10. **A place stays small enough to be read.** The program goes through at most 10,000 lines, 200,000 checkpoints and a million parents of one place. These numbers themselves are allowed. Behind them a place comes to nobody, so a server says `place-full` before one member gets it there. **One person can fill a shared place alone**, and then nobody else can push. So it is good to let each one make only so many lines there. The small server lets a person make 1,000, and says `too-many-lines` to the next one.
 
 ## Refusals
 
@@ -292,6 +292,7 @@ Where the table says "none", the body is `{"message": "…"}`, or nothing at all
 | 413 | `too-large` | The body is larger than `most` bytes. | It makes smaller requests when `most` is given. |
 | 413 | `too-many` | More than `most` checkpoints. | The same. |
 | 413 | `place-full` | There is no room left in this place. | It stops and says so. |
+| 413 | `too-many-lines` | This push would make a line, and its sender has made as many in the shared place as one person may. No server has to have such a limit. | It stops and says so. |
 | 422 | `parent-missing` | A parent is neither here nor before its child in the list. | It stops. |
 | 422 | `removed` | The text of one of these was taken out here, and the server does not take it again. | It stops. |
 | 422 | `bad-push` | The request or a checkpoint in it does not keep the form, or `to` does not lead back to all of it. | It stops. |
@@ -415,12 +416,16 @@ Four requests: `main` goes from `a` to `c`, `main.side-s4` from `null` to `s3` a
 
 ## What the program does about a server that is wrong
 
-It does not trust one. **One line that is wrong keeps only itself away:** the others come, `fetch` ends with 1 and names it with the reason. Only what is wrong with the whole list ends the call.
+It does not trust one. **One line that is wrong keeps only itself away:** the others come, `fetch` ends with 1 and names it with the reason. Only what is wrong with the whole list ends the call, and not that it is long.
 
 - A request may take 60 seconds, a push 120, both with the whole answer. An answer may have 5 MB. A checkpoint whose answer is longer does not pass the look below. A letter written as `\uXXXX` takes up to six times the room, so a server that writes them as they are keeps under it.
 - A list that is no JSON in valid UTF-8, has no `whose`, `lines`, `rows` or `older`, or is of the other place, is not used at all. Neither is an answer to a push in which a field is missing.
 - In a list, a line stays away when no line can have its name, when the name is there twice, when its end is missing or has no row, or when a row that it needs has no parents, other ones than the checkpoint, the same in another order, or itself among them. So does one with a name that the reader's disk does not take, like `aux` on Windows.
 - When the end of a line is not built on the one that the program remembers, it asks once more. A server that gives the older end again is believed, for example because it came out of a backup.
 - Each checkpoint goes through the same look as with `checkpoint verify` before it is stored: the ids, the form, the parents, the counts, and the filter with the rules of this computer. One that does not pass, or that is another one than was asked for, stops its line and all that is built on it. Unknown fields in an answer are passed over, except inside a checkpoint.
-- One `fetch` goes through at most 10,000 lines, 200,000 rows with a million parents in at most 5,000 answers, and 2 GB of checkpoints. After 2 GB it keeps what came, and the next call goes on. `events.jsonl` grows to at most 256 MB by it: a line for whose events there is no room stays where it was, and `fetch` names it. Those that need the least room come first.
+- One `fetch` goes through at most 10,000 lines, 200,000 rows with a million parents in at most 5,000 answers, and 2 GB of checkpoints. None of these limits keeps a line away that does not need more:
+  - **More than 10,000 lines:** it goes on with those that the store knows already, and `pull` also with the one that it is called for. Of the others it says how many they are.
+  - **A longer list:** lines whose rows were read come. For what stands below, it asks for the text of a checkpoint and goes on from there to its parents, which takes each one twice. All lines have their turn at that, as long as 5,000 answers are not reached and no more than 1 GB came. Lines that the store does not know get a fifth of the answers that are left. A line that has more than 20,000 rows in the part that was read stays away, because it is what makes the list too long.
+  - **2 GB:** the line that `pull` is called for comes first, then those that the store knows, then the others, and of these the ones with the shortest way to what is here. What came is kept, lines that are whole move, and the next call goes on.
+- `events.jsonl` grows to at most 256 MB by it: a line for whose events there is no room stays where it was, and `fetch` names it. Those that need the least room come first.
 - After a broken line and after a `503` a request is sent once more, to the byte the same, and after a `429` when the wait is over.

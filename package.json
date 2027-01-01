@@ -1,6 +1,6 @@
 {
   "name": "@codmir/checkpoint",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "private": true,
   "description": "Keeps what an AI agent did, decided and learned, so that the next session can read it.",
   "license": "Apache-2.0",

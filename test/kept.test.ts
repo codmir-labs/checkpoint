@@ -62,7 +62,8 @@ test('for every reason a call can end, what came whole before it is stored', asy
 
 test('when too many bytes came, all that came is stored, also what went over the limit', async () => {
   const { store } = await scene(20);
-  assert.match((await refusal(fetchFrom(store, { limits: { ...quick.limits, fetchBytes: 1 } }))).message, /What came is kept/);
+  const { checkpoints, lines } = await fetchFrom(store, { limits: { ...quick.limits, fetchBytes: 1 } });
+  assert.deepEqual([checkpoints, lines[0]!.state, /What came is kept/.test(lines[0]!.problem!)], [6, 'refused', true]);
   assert.equal(await here(store), 6);
 });
 

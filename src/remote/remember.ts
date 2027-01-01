@@ -52,13 +52,16 @@ export async function remember(store: Store, door: Door, remote: Remote, whose: 
   for (const { line, end } of changed) if (before.has(line) && !(await builds(end, before.get(line)!))) odd.add(line);
   const again = new Map(odd.size === 0 ? [] : (await door.list(null)).lines.map(({ name, end }) => [name, end]));
   const taken = changed.filter(({ line, end }) => !odd.has(line) || again.get(line) === end);
-  const { events, tooMany } = await eventsOf(store, taken.map(({ end }) => end), eventBytes, signal);
+  const { events, tooMany, size, needs } = await eventsOf(store, taken.map(({ end }) => end), eventBytes, signal);
   const full = new Map(taken.flatMap(({ line, end }) => (tooMany.has(end) ? [[line, tooMany.get(end)!] as const] : [])));
 
   // The events come before the ends, so a call that is cut off in between does both again. Whoever builds the events
   // anew has a turn too, and never sees the one without the other.
-  return inTurn(store, async (still) => {
+  const done = await inTurn(store, async (still) => {
     if (!isKnown(store, remote)) throw new CheckpointError('REMOTE', `The server "${remote.name}" was taken away in the meantime, so nothing of it is remembered.`);
+    // Another `fetch` in this store can have used the room since it was counted.
+    const sizeNow = sizeOfEvents(store);
+    if (events.length > 0 && sizeNow !== size && sizeNow + needs > eventBytes) return null;
     const now = await endsNow(store, remote.name, whose);
     const moves: Said[] = [];
     for (const one of taken.filter(({ line }) => !full.has(line))) {
@@ -82,18 +85,22 @@ export async function remember(store: Store, door: Door, remote: Remote, whose: 
     clearOld(store);
     return { before, now, unheld, full };
   });
+  return done ?? remember(store, door, remote, whose, said, { eventBytes, signal });
 }
 
 interface Events {
   events: CheckpointEvent[];
   /** The ends for whose events there is no room, and what a person reads about it. */
   tooMany: Map<string, string>;
+  /** How long the file was when the room was counted, and how much these take. */
+  size: number;
+  needs: number;
 }
 
 /** What came in has its event here too, so that whoever reads the stream learns of it. */
 async function eventsOf(store: Store, ends: string[], most: number, signal: AbortSignal | undefined): Promise<Events> {
   const tooMany: Events['tooMany'] = new Map();
-  if (ends.length === 0) return { events: [], tooMany };
+  if (ends.length === 0) return { events: [], tooMany, size: 0, needs: 0 };
   // `--ignore-missing` is for a remembered end that is gone. One of now would be passed over too, and its events with it.
   if ((await commitsHere(store, ends)).size < new Set(ends).size) throw new CheckpointError('STORE', 'What came from the server is not in this store any more, so no line was moved. `checkpoint verify` looks whether the store is whole.');
   const filter = openFilter(store);
@@ -120,7 +127,7 @@ async function eventsOf(store: Store, ends: string[], most: number, signal: Abor
     return events;
   };
   const all = await build(ends);
-  if (bytes === size || bytes <= most) return { events: all, tooMany };
+  if (bytes === size || bytes <= most) return { events: all, tooMany, size, needs: bytes - size };
 
   const fit = await whatFits(news, new Set(ends), most - size, breathe);
   // When the file was nearly full before, this line is not the reason.
@@ -130,7 +137,8 @@ async function eventsOf(store: Store, ends: string[], most: number, signal: Abor
       : `With what is new on it the file events.jsonl in this store would be longer than ${writeSize(most)}. So many events are no ordinary work: look at who sent them.`;
   for (const end of ends) if (!fit.has(end)) tooMany.set(end, problem);
   bytes = size;
-  return { events: fit.size === 0 ? [] : await build([...fit]), tooMany };
+  const events = fit.size === 0 ? [] : await build([...fit]);
+  return { events, tooMany, size, needs: bytes - size };
 }
 
 export interface New {

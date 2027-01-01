@@ -1,7 +1,7 @@
 export { CheckpointError, type ErrorCode } from './errors.ts';
 export { FORMAT, NEWEST_FORMAT } from './form/types.ts';
 /** The version of this program, as in package.json. */
-export const VERSION = '0.1.12';
+export const VERSION = '0.1.13';
 export { countWords } from './form/check.ts';
 export { shown } from './form/shown.ts';
 export type * from './form/types.ts';

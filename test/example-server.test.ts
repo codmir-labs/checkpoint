@@ -17,6 +17,7 @@ interface Real {
   most: { count: number; bytes: number };
   rows: number;
   room: { lines: number; checkpoints: number; parents: number; bytes: number };
+  linesEach: number;
   addKey(key: string, project: string, person: string, write?: boolean): void;
   place(project: string, whose: string, person: string): Place;
   takeOut(project: string, id: string): number;
@@ -191,6 +192,32 @@ test('nobody gets a place so large that checkpoint does not read it', () => {
   }
   const { room } = new CheckpointServer(folder());
   assert.deepEqual([room.lines, room.checkpoints, room.parents], [10_000, 200_000, 1_000_000]);
+});
+
+test('one person makes only so many lines in the shared place, and the others go on', () => {
+  const { at, real, put } = scene();
+  real.linesEach = 2;
+  const one = [chain[0]!];
+  assert.equal(said(put(one)), '200');
+  assert.equal(said(put(one, { line: 'mail' })), '200');
+  const refused = put(one, { line: 'third' });
+  assert.deepEqual([said(refused), refused.body.message, refused.body.most], ['413 too-many-lines', 'You have made 2 lines here, and one person may make no more.', 2]);
+  // A line that is there goes on, also one of somebody else, and it stays theirs.
+  assert.equal(said(put([chain[1]!], { from: chain[0]!.id })), '200');
+  assert.equal(said(put(one, { line: 'third' }, osman)), '200');
+  assert.equal(said(put([chain[2]!], { from: chain[1]!.id }, osman)), '200');
+  assert.equal(said(put(one, { line: 'fourth' })), '413 too-many-lines');
+  assert.equal(said(put([chain[1]!], { line: 'third', from: chain[0]!.id })), '200');
+  assert.equal(said(put(one, { line: 'fourth' }, osman)), '200');
+  assert.equal(said(put(one, { line: 'fifth' }, osman)), '413 too-many-lines');
+  // In their own place nobody else is kept from anything.
+  for (const line of ['a', 'b', 'c']) assert.equal(said(put(one, { whose: 'own', line })), '200');
+  // It is still known after a new start, and no list says who made a line.
+  const later = scene(at);
+  later.real.linesEach = 2;
+  assert.equal(said(later.put(one, { line: 'sixth' })), '413 too-many-lines');
+  assert.deepEqual(Object.keys(later.get('?whose=shared').body.lines[0]), ['name', 'end', 'moved']);
+  assert.equal(new CheckpointServer(folder()).linesEach, 1000);
 });
 
 test('a list comes in pieces that stay the same while others push, and none is too long', () => {

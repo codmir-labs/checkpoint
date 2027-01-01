@@ -369,7 +369,7 @@ test('it waits when the server says that it was too often, and goes on', async (
 });
 
 test('an own checkpoint that everybody can read is named', async () => {
-  const { address, secret } = await start(without(['place.store({ line, end: to, at: now(), checkpoints: fresh });', "for (const one of new Set([place, this.place(project, 'shared', person)])) one.store({ line, end: to, at: now(), checkpoints: fresh });"]));
+  const { address, secret } = await start(without(['place.store({ line, end: to, at: now(), by: person, checkpoints: fresh });', "for (const one of new Set([place, this.place(project, 'shared', person)])) one.store({ line, end: to, at: now(), checkpoints: fresh });"]));
   const { out } = await tryAt(address, secret);
   assert.match(out, /^good-without-whose\n.*\n.*\n  It was for the own place, and everybody can read it\.\n$/m);
 });

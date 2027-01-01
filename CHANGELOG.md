@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.13 (not on npm yet)
+
+**Too much from one person in a shared place no longer ends `fetch` for everybody.** Until now it ended without moving one line, at each later call too, when a place had more than 10,000 lines or 200,000 rows, or when 2 GB of answers came that nobody can use. The form of the checkpoints and the files of a store stay as they are.
+
+- With more than 10,000 lines `fetch` goes on with those that the store knows, says how many others there are, and ends with 1. `pull --branch <line>` brings one of them. `fetch --json` has their number as `not_looked_at`, which is mostly 0.
+- When the list is longer than one call reads, the lines in the part that was read come. For what stands below, `fetch` goes from a checkpoint to its parents without the list. A line that needs thousands of checkpoints from there stays away, and is named with the reason.
+- After 2 GB the lines that are whole by then move, and the others are named. The line that `pull` is called for comes first, then those that the store knows, then the ones that need the least.
+- For programs: in these three cases `fetchFrom` and `pull` no longer throw. The lines that stayed away are `refused` with a `problem`.
+- Two `fetch` at once in one store no longer make `events.jsonl` longer than 256 MB together.
+- The small server in `examples/server` lets one person make 1,000 lines in the shared place and refuses the next one with `too-many-lines`. A server of your own needs no such limit, and `push` has a sentence for it.
+
 ## 0.1.12 (not on npm yet)
 
 **A store that somebody else made no longer holds up a command in any way that we know, and `verify` goes on behind what is broken.** The form of the checkpoints and the files of a store stay as they are.
