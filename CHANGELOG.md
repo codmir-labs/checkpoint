@@ -12,7 +12,7 @@
 - `blame` names the agent as the envelope does. git takes some signs out of a name, so `Bot <x> v1.` was `Bot x v1` there. When one of those envelopes does not keep the form, `blame` now names that checkpoint and gives nothing.
 - [`docs/FORMAT.md`](docs/FORMAT.md) has the lengths and rules that stood only in the schema or in the code, and says which command refuses what. Where it and [`docs/DECISIONS.md`](docs/DECISIONS.md) did not agree with the code or with each other, they do now.
 - [`docs/AGENTS.md`](docs/AGENTS.md) begins with one table of all agents, and has samples for Gemini CLI, Qwen Code, Droid and Devin CLI. They follow the documents of each agent, and nobody has tried them yet.
-- The stop hook asks nobody whose answer was broken off in Grok Build or Antigravity. With GitHub Copilot CLI it works from a folder below the project. Claude Code gets the brief also when `memory.md` is missing.
+- The stop hook asks nobody whose answer was broken off in Grok Build or Antigravity. With GitHub Copilot CLI it works from a folder below the project. Claude Code gets the brief also when `memory.md` is missing. Of two stop hooks at the same moment only one asks. Whoever uses the hook copies `ask-to-save.mjs` anew.
 
 ## 0.1.9 (not on npm yet)
 

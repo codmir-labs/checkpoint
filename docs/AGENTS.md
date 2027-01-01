@@ -139,7 +139,7 @@ The three take the same text, each in its own file: `.codex/hooks.json`, `.qwen/
 Written from its documentation on January 1, 2027, not tried.
 
 - [Copilot takes only JSON from a start hook](https://docs.github.com/en/copilot/reference/hooks-reference), so the second half of the command wraps the brief.
-- **Copilot also reads `.claude/settings.json`, but that file is not enough.** Its start hook prints text and no JSON, so Copilot gets no brief from it. Both hooks there need `CLAUDE_PROJECT_DIR`, which the documents of Copilot do not name. With both files you are asked once as a rule, because they go by the same clock.
+- **Copilot also reads `.claude/settings.json`, but that file is not enough.** Its start hook prints text and no JSON, so Copilot gets no brief from it. Both hooks there need `CLAUDE_PROJECT_DIR`, which the documents of Copilot do not name. With both files you are still asked only once, because they go by the same clock.
 - **Copilot's agent in the cloud runs this file too**, from the clone of your repository. There is no store there, so both hooks do nothing. Put `.checkpoint-hooks` into your git as well: without it the stop hook fails there.
 
 ## Gemini CLI

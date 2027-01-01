@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { save } from '../src/index.ts';
 import { cli, folder, newStore, program, run } from './help.ts';
 import { weeks } from './weeks.ts';
@@ -132,6 +132,47 @@ for (const { agent, stop, quiet, answer, text, from } of stops) {
     assert.deepEqual(await ask(here, at), {}, 'right after it asked');
   });
 }
+
+test('of two stop hooks that read the same time at the same moment, only one asks', async () => {
+  const { marks, cwd, ask } = await asker();
+  await ask({ session_id: 'one' });
+  age(marks, 31);
+  // Each hook waits after its look at the mark until the other has looked too.
+  const [met, wait] = [folder(), join(folder(), 'wait.mjs')];
+  writeFileSync(wait, `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const look = fs.lstatSync;
+    fs.lstatSync = (path, options) => {
+      const about = look(path, options);
+      if (!String(path).includes('checkpoint-asked-')) return about;
+      fs.writeFileSync(process.env.MET + '/' + process.pid, '');
+      for (const end = Date.now() + 20_000; fs.readdirSync(process.env.MET).length < 2; ) if (Date.now() > end) throw new Error('The other hook did not come.');
+      return about;
+    };
+    syncBuiltinESMExports();
+  `);
+  const hook = () => run(process.execPath, ['--import', pathToFileURL(wait).href, script], { cwd, input: JSON.stringify({ cwd, session_id: 'one' }), env: { TMPDIR: marks, TEMP: marks, TMP: marks, MET: met } });
+  const both = await Promise.all([hook(), hook()]);
+  assert.deepEqual(both.map(({ code, err }) => [code, err]), [[0, ''], [0, '']]);
+  assert.deepEqual(both.map(({ out }) => (JSON.parse(out) as Answer).decision ?? 'nothing').sort(), ['block', 'nothing']);
+  assert.deepEqual(await ask({ session_id: 'one' }), {}, 'right after one of them asked');
+});
+
+test('a stop hook that was ended before it could ask costs one question, and not all that follow', async () => {
+  const { marks, ask } = await asker();
+  const mark = join(marks, 'checkpoint-asked-one');
+  const [then, later] = [45, 31].map((minutes) => new Date(Date.now() - minutes * 60_000)) as [Date, Date];
+  await ask({ session_id: 'one' });
+  utimesSync(mark, then, then);
+  assert.equal((await ask({ session_id: 'one' })).decision, 'block');
+  // As if it had ended between its two steps: the file for this time is there, and the clock still stands.
+  utimesSync(mark, then, then);
+  assert.deepEqual(await ask({ session_id: 'one' }), {});
+  assert.ok(Date.now() - lstatSync(mark).mtimeMs < 60_000, 'the clock starts again');
+  utimesSync(mark, later, later);
+  assert.equal((await ask({ session_id: 'one' })).decision, 'block');
+});
 
 test('each session has its own clock, and no name of a session leads out of the folder', async () => {
   const { marks, ask } = await asker();

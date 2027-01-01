@@ -31,26 +31,34 @@ function isNoEnd() {
   return input.client_type === 'kimi_code_cli' && input.agent_id !== 'main';
 }
 
+/** Makes an empty file, and says whether it was this hook that made it. */
+function make(file) {
+  try {
+    closeSync(openSync(file, 'wx', 0o600));
+    return true;
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    return false;
+  }
+}
+
 function isTime() {
   // It goes on because it was asked just now. To ask again would never end.
   if (input.stop_hook_active || input.continuationActive || isNoEnd() || !existsSync(join(store, 'store.json'))) return false;
-  // An empty file for each session. Its time says when the agent was asked last.
+  // An empty file for each session, and one more for each question. The time of the first says when the agent was asked last.
   const mark = join(tmpdir(), `checkpoint-asked-${session}`);
   const about = lstatSync(mark, { throwIfNoEntry: false });
   if (!about) {
-    try {
-      closeSync(openSync(mark, 'wx', 0o600));
-    } catch (error) {
-      // Another hook was faster.
-      if (error.code !== 'EEXIST') throw error;
-    }
+    make(mark);
     return false;
   }
   // Others can write in this folder too. What is not an empty file of ours is not touched.
   if (!about.isFile() || about.size > 0 || (process.getuid && about.uid !== process.getuid())) return false;
   if (Date.now() - about.mtimeMs < MINUTES * 60_000) return false;
+  // Two hooks can read the same time at the same moment. Only the one that makes the file for this time asks.
+  const isFirst = make(`${mark}.${about.mtimeMs}`);
   lutimesSync(mark, new Date(), new Date());
-  return true;
+  return isFirst;
 }
 
 /**
