@@ -198,20 +198,21 @@ async function listMissing(store: Store, door: Door, remote: Remote, most: Limit
 
 /**
  * Looks for what stands below the part of the list that was read. The text of a checkpoint names its parents too, and
- * each server gives it, so the way goes on from one to the next without the list. All lines take their turns at it, and
- * a line that already needs a great part of the list is what made it too long, so nobody goes after that one.
+ * each server gives it, so the way goes on from one to the next without the list. The line that somebody waits for has
+ * the first turn alone. The others take their turns, and one that already needs a great part of the list is what made it
+ * too long, so nobody goes after that one.
  */
 async function askBelow(store: Store, door: Door, { lines, missing, lacks, far }: Missing, turnOf: (name: string) => number, most: Limits, during: (asked: number) => void): Promise<number> {
   let asked = 0;
   let named = 0;
   let bytes = 0;
-  for (const own of [true, false]) {
-    const all = lines.filter(({ name }) => turnOf(name) < 2 === own).map(({ end }) => end);
+  for (const turn of [0, 1, 2]) {
+    const all = lines.filter(({ name }) => turnOf(name) === turn).map(({ end }) => end);
     const lengths = lengthsOf(missing, inOrder(missing, all, new Map()));
     const ends = all.filter((end) => (lengths.get(end) ?? 0) <= most.rows / 10);
     const open = [...new Set([...ends, ...inOrder(missing, ends, new Map()).flatMap((id) => missing.get(id)!)])].filter((id) => far.has(id));
     // A long line below the list that nobody here knows would otherwise cost each later call thousands of requests in vain.
-    const room = own ? most.pages : asked + Math.floor((most.pages - asked) / 5);
+    const room = turn < 2 ? most.pages : asked + Math.floor((most.pages - asked) / 5);
     for (let at = 0; at < open.length && asked < room && named <= most.parents && bytes <= most.fetchBytes / 2; ) {
       const ids = open.slice(at, at + Math.min(AT_ONCE, room - asked));
       at += ids.length;

@@ -103,6 +103,24 @@ test('below the list the line that somebody waits for comes first, and then thos
   await sound(store);
 });
 
+test('below the list the line that somebody waits for shares its turn with no other one that came before', async () => {
+  const server = await smallServer(key);
+  server.rowsMost = 10;
+  const names = ['main', ...Array.from({ length: 12 }, (_, n) => `known-${n}`)];
+  const chains = new Map(names.map((name) => [name, chainOf(name, 1)]));
+  chains.forEach((chain, name) => putOnLine(server, name, chain));
+  const store = await storeAt(server);
+  await fetchFrom(store, quick);
+  // All of them go on, below a flood.
+  chains.forEach((chain, name) => putOnLine(server, name, goOn(chain, 12)));
+  putOnLine(server, 'flood', chainOf('flood', 60));
+  const few = at({ rows: 30, pages: 4 + 40 });
+  assert.equal(states(await fetchFrom(store, few))['main'], 'refused');
+  const { result, new_here } = await pull(store, { ...few, branch: 'main' });
+  assert.deepEqual([result, new_here], ['moved', 13]);
+  await sound(store);
+});
+
 test('the texts below the list have a limit for their bytes and for the parents that they name', async () => {
   for (const limits of [{ fetchBytes: 60_000 }, { parents: 40 }]) {
     const { server, store } = await deep();
