@@ -84,9 +84,16 @@ export function recordBytes(store: Store, id: string): Buffer | null {
   return readPlain(fileOf(store, id), `records/${id}.jsonl`);
 }
 
+const MOST_ROWS = 10_000_000;
+
 /** The text of a record, or null when the checkpoint has none. */
 export function recordText(store: Store, id: string): string | null {
-  return recordBytes(store, id)?.toString('utf8') ?? null;
+  const bytes = recordBytes(store, id);
+  if (bytes === null) return null;
+  // Node does not come back from a list of much more, and a file with so many line feeds takes no room in an archive.
+  let rows = 0;
+  for (let at = bytes.indexOf(10); at !== -1; at = bytes.indexOf(10, at + 1)) if (++rows > MOST_ROWS) throw new CheckpointError('STORE', `"records/${id}.jsonl" has more than ${MOST_ROWS / 1_000_000} million lines, and no more are read.`);
+  return bytes.toString('utf8');
 }
 
 export function countRows(store: Store, id: string): number | null {

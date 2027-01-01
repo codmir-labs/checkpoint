@@ -1,5 +1,5 @@
 import { CheckpointError } from '../errors.ts';
-import { readItems } from '../form/read.ts';
+import { itemOf } from '../form/read.ts';
 import type { Item } from '../form/types.ts';
 import { readMany } from '../git/objects.ts';
 import type { Store } from '../git/store.ts';
@@ -48,7 +48,7 @@ export async function lastWords(store: Store, entries: Entry[]): Promise<LastWor
       }
       const line = byItself(read);
       keep(line.length);
-      const item = readItems(`${line}\n`)[0]!;
+      const item = itemOf(line);
       said.set(line, { checkpoint: id, time: happened.to, offset, item, line });
       last.set(item.id, line);
       noteEnd(item, id, line);

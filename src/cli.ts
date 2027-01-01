@@ -65,8 +65,8 @@ interface Command {
 /** For people, and for a model that reads along. */
 const out = (text: string): void => void process.stdout.write(shown(text));
 const note = (text: string): void => void process.stderr.write(shown(text));
-/** For programs: every text as it is stored. */
-const data = (text: string): void => void process.stdout.write(text);
+/** For programs: every text as it is stored. JSON writes out the signs below U+0020 by itself, and a terminal obeys these too. */
+const data = (text: string): void => void process.stdout.write(text.replace(/[\u007f-\u009f]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`));
 const json = (value: unknown): void => data(`${JSON.stringify(value, null, 2)}\n`);
 
 function store(flags: Values): Store {

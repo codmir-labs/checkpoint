@@ -6,7 +6,7 @@ import { readMany } from './git/objects.ts';
 import { git, readRows } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { endOf } from './times.ts';
-import { remember } from './walk.ts';
+import { linesOf, remember } from './walk.ts';
 
 /** An open item with a date, as one checkpoint has it. */
 export interface Dated {
@@ -61,7 +61,7 @@ export class Dates {
   async readTo(tips: string[]): Promise<this> {
     if (tips.length === 0 || tips.join() === this.#tips) return this;
     const known = this.#tips === '' ? [] : this.#tips.split(',').map((id) => `^${id}`);
-    const out = await git(this.#store.dir, ['log', '-z', '--topo-order', '--reverse', '--format=tformat:%H%x00%P', ...tips, ...known, '--']);
+    const out = await git(this.#store.dir, ['log', '-z', '--topo-order', '--reverse', '--format=tformat:%H%x00%P', '--stdin', '--'], linesOf([...tips, ...known]));
     const commits = readRows(out, 2).map(([id, parents]): Commit => ({ id: id!, parents: parents!.split(' ').filter(Boolean) })).filter(({ id }) => !this.#seen.has(id));
     for (let at = 0; at < commits.length; at += this.#portion) await this.#take(commits.slice(at, at + this.#portion));
     this.#tips = tips.join();

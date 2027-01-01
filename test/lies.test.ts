@@ -234,7 +234,7 @@ test('a commit that is gone is named also when git has a list of all commits', a
   const store = await newStore();
   const [, gone, last] = await putSent(store, makeChain(3)) as [string, string, string];
   await unpack(store);
-  await gitText(store.dir, ['commit-graph', 'write', '--reachable']);
+  await gitText(store.dir, ['-c', 'core.commitGraph=true', 'commit-graph', 'write', '--reachable']);
   rmSync(fileOf(store, gone), { force: true });
   const found = await verify(store);
   assert.deepEqual([found.records.map(({ checkpoint }) => checkpoint), named(found)], [[last], [[gone, HIDDEN]]]);

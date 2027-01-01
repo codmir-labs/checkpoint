@@ -1,5 +1,5 @@
 import { CheckpointError } from './errors.ts';
-import { readEnvelope, readItems } from './form/read.ts';
+import { itemOf, readEnvelope, readItems } from './form/read.ts';
 import type { Checkpoint, Item } from './form/types.ts';
 import { readMany, type Blob } from './git/objects.ts';
 import { gitText } from './git/run.ts';
@@ -10,8 +10,13 @@ export interface Step {
   parentItems: Item[];
 }
 
-export async function listCommits(store: Store, tips: string[] = ['--all']): Promise<{ id: string; parents: string[] }[]> {
-  const text = await gitText(store.dir, ['rev-list', '--topo-order', '--reverse', '--parents', ...tips, '--']);
+/** For `--stdin`. */
+export const linesOf = (ids: string[]): string => ids.map((id) => `${id}\n`).join('');
+
+export async function listCommits(store: Store, tips: string[] = ['--branches', '--remotes']): Promise<{ id: string; parents: string[] }[]> {
+  // Ids go in beside the command: a store can have more branches than a command takes words.
+  const areIds = tips.every((tip) => /^\^?[0-9a-f]+$/.test(tip));
+  const text = await gitText(store.dir, ['rev-list', '--topo-order', '--reverse', '--parents', ...(areIds ? ['--stdin'] : tips), '--'], areIds ? linesOf(tips) : undefined);
   return text.split('\n').filter(Boolean).map((line) => {
     const [id, ...parents] = line.split(' ');
     return { id: id!, parents };
@@ -33,7 +38,7 @@ export async function* walk(store: Store, tips?: string[]): AsyncGenerator<Step>
     if (!value) throw new CheckpointError('FORM', 'The store holds a commit that is not a checkpoint; `checkpoint verify` names it.');
     return value;
   };
-  const readLine = remember((line) => readItems(`${line}\n`)[0]!, 10_000);
+  const readLine = remember(itemOf, 10_000);
   const read = remember((text) => readItems(text, readLine));
   for (const { id, parents } of commits) {
     const envelope = readEnvelope((await next()).text);
@@ -63,19 +68,20 @@ const LETTERS = 64 * 1024 * 1024;
 
 /** The same text comes again and again in a history. The last results are kept, by the text or by a shorter key. */
 export function remember<T>(read: (text: string) => T, size = 64): (text: string, key?: string) => T {
-  const kept = new Map<string, { value: T; letters: number }>();
-  let all = 0;
+  // In two halves, and the older one goes as a whole. To take the first one out of a Map again and again takes longer each time.
+  let [young, old] = [new Map<string, { value: T }>(), new Map<string, { value: T }>()];
+  let [letters, before] = [0, 0];
   return (text, key = text) => {
-    const old = kept.get(key);
-    if (old !== undefined) return old.value;
+    const found = young.get(key) ?? old.get(key);
+    if (found !== undefined) return found.value;
     const value = read(text);
-    kept.set(byItself(key), { value, letters: text.length });
-    all += text.length;
-    for (const [first, { letters }] of kept) {
-      if (kept.size <= size && all <= LETTERS) break;
-      kept.delete(first);
-      all -= letters;
+    if (young.size >= size / 2 || letters + text.length > LETTERS / 2) {
+      [young, old] = [new Map(), young];
+      [letters, before] = [0, letters];
     }
+    if (before + letters + text.length > LETTERS) [old, before] = [new Map(), 0];
+    young.set(byItself(key), { value });
+    letters += text.length;
     return value;
   };
 }

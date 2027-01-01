@@ -1,12 +1,30 @@
 import { constants } from 'node:buffer';
 import { spawn } from 'node:child_process';
+import { accessSync, constants as rights, statSync } from 'node:fs';
 import { devNull } from 'node:os';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { CheckpointError } from '../errors.ts';
 
 export interface Result {
   code: number;
   out: Buffer;
   err: string;
+}
+
+/** The folders of PATH that have a full name. An empty one or `.` would be the folder in which git starts, and that is the store. */
+const folders = (): string[] => (process.env['PATH'] ?? '').split(delimiter).filter((folder) => isAbsolute(folder));
+
+/** The program git with its full name. Left to the system, Windows would look for it in the store first. */
+function findGit(): string | undefined {
+  const names = process.platform === 'win32' ? ['git.exe', 'git.com'] : ['git'];
+  return folders().flatMap((folder) => names.map((name) => join(folder, name))).find((file) => {
+    try {
+      accessSync(file, rights.X_OK);
+      return statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** Only what git needs to start. Nothing of the user's own git settings, hooks or signing gets through. */
@@ -21,13 +39,15 @@ function cleanEnv(dir: string, extra: Record<string, string>): Record<string, st
     // A store can come from another computer. What it lacks is missing, and git does not get it from a place that the store names.
     GIT_NO_LAZY_FETCH: '1',
     GIT_ALLOW_PROTOCOL: '',
+    // A commit of some megabytes in the store can be gigabytes long, and git takes the memory for all of it before we see its length.
+    GIT_ALLOC_LIMIT: '600m',
     LC_ALL: 'C',
     TZ: 'UTC',
     ...extra,
   };
   for (const name of ['PATH', 'SystemRoot', 'TMPDIR', 'TEMP']) {
     const value = process.env[name];
-    if (value !== undefined) env[name] = value;
+    if (value !== undefined) env[name] = name === 'PATH' ? folders().join(delimiter) : value;
   }
   return env;
 }
@@ -51,6 +71,9 @@ const settings = [
   'core.warnAmbiguousRefs=false',
   // The form knows no other letters.
   'i18n.commitEncoding=UTF-8',
+  'i18n.logOutputEncoding=UTF-8',
+  // A list of all commits that git can keep beside them. It can say what they do not, and hides that one is gone.
+  'core.commitGraph=false',
   'core.quotePath=true',
   // While it packs, git looks into this file for what it must not make smaller.
   `core.attributesFile=${devNull}`,
@@ -81,12 +104,16 @@ export function checkGit(): Promise<void> {
 /** Runs git with a list of arguments, never through a shell. */
 export async function tryGit(dir: string, args: string[], input?: string | Buffer, env: Record<string, string> = {}): Promise<Result> {
   await checkGit();
-  return start(dir, [...settings, ...args], input, env);
+  const result = await start(dir, [...settings, ...args], input, env);
+  if (result.code !== 0 && /attempting to allocate \d+ over limit/.test(result.err)) throw new CheckpointError('STORE', 'A text in this store is too long for git to be read. `checkpoint verify` names it.');
+  return result;
 }
 
 function start(dir: string | undefined, args: string[], input: string | Buffer | undefined, env: Record<string, string>): Promise<Result> {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, { cwd: dir, env: cleanEnv(dir ?? devNull, env), stdio: ['pipe', 'pipe', 'pipe'] });
+    const program = findGit();
+    if (program === undefined) return reject(new CheckpointError('GIT', 'git could not be started. Is it installed?'));
+    const child = spawn(program, args, { cwd: dir, env: cleanEnv(dir ?? devNull, env), stdio: ['pipe', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let bytes = 0;

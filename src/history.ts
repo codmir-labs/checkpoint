@@ -4,6 +4,7 @@ import { branches, resolveRef } from './git/refs.ts';
 import { git, readRows } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { offsetIn, type Offset } from './times.ts';
+import { linesOf } from './walk.ts';
 
 export interface Entry extends Summary {
   id: string;
@@ -33,7 +34,7 @@ export async function graph(store: Store, options: { ref?: string; limit?: numbe
   const from = await tips(store, options.ref);
   if (from.length === 0) return [];
   const limit = options.limit === undefined ? [] : [`--max-count=${options.limit}`];
-  const out = await git(store.dir, ['log', '-z', '--date-order', '--date=raw', '--encoding=UTF-8', `--format=tformat:${FIELDS}`, ...limit, ...from, '--']);
+  const out = await git(store.dir, ['log', '-z', '--date-order', '--date=raw', '--encoding=UTF-8', `--format=tformat:${FIELDS}`, ...limit, '--stdin', '--'], linesOf(from));
   return readRows(out, 4).map(readEntry);
 }
 
@@ -51,7 +52,7 @@ export async function drawnLog(store: Store, options: { ref?: string; limit?: nu
   const limit = options.limit === undefined ? [] : [`--max-count=${options.limit}`];
   // The drawing goes line by line, so the message is asked for only as an id and looked up.
   const [out, entries] = await Promise.all([
-    git(store.dir, ['log', '--graph', '--date-order', '--color=never', '--format=tformat:%x01%H', ...limit, ...from, '--']),
+    git(store.dir, ['log', '--graph', '--date-order', '--color=never', '--format=tformat:%x01%H', ...limit, '--stdin', '--'], linesOf(from)),
     graph(store, options),
   ]);
   const byId = new Map(entries.map((entry) => [entry.id, entry]));

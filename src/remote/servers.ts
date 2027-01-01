@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { CheckpointError } from '../errors.ts';
 import { checkGit } from '../git/run.ts';
 import type { Store } from '../git/store.ts';
+import { parseJson } from '../json.ts';
 import { inTurn } from '../turn.ts';
 import { readAddress } from './address.ts';
 import { forgetEnds } from './ends.ts';
@@ -90,7 +91,7 @@ function readRemote(store: Store, name: string): Remote {
     const handle = openSync(fileOf(store, name), 'r');
     try {
       place = placeOf(handle);
-      value = JSON.parse(readFileSync(handle, 'utf8')) as typeof value;
+      value = parseJson(readFileSync(handle, 'utf8')) as typeof value;
     } finally {
       closeSync(handle);
     }

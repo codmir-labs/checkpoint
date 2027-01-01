@@ -4,6 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from './errors.ts';
 import { readObjects } from './git/objects.ts';
 import type { Store } from './git/store.ts';
+import { parseJson } from './json.ts';
 
 const FORMAT = 'checkpoint-reader/0.1';
 /** Words a minute, for English non-fiction (Brysbaert 2019). */
@@ -43,7 +44,7 @@ export function readReader(store: Store): Reader {
   }
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = parseJson(text);
   } catch {
     return refuse('is not valid JSON');
   }

@@ -13,12 +13,12 @@ test('each letter that nobody sees is written out, and what belongs to an emoji 
   for (let n = 0; n <= 0x10ffff; n++) {
     if (n >= 0xd800 && n <= 0xdfff) continue;
     const letter = String.fromCodePoint(n);
-    const unseen = (/\p{Default_Ignorable_Code_Point}/u.test(letter) && !joins(n)) || (n >= 0xfff9 && n <= 0xfffb);
+    const unseen = (/\p{Default_Ignorable_Code_Point}/u.test(letter) && !joins(n)) || (n >= 0xfff9 && n <= 0xfffb) || (n < 0x20 && n !== 9 && n !== 10) || (n >= 0x7f && n <= 0x9f);
     if (unseen) count++;
     if (shown(`a${letter}b`) !== `a${unseen ? code(n) : letter}b`) assert.fail(`${code(n)} ${unseen ? 'is not written out' : 'is written out'}`);
   }
   // Unicode has set aside places for letters that do not exist yet, so a new version does not change the number.
-  assert.equal(count, 4174 - 262 + 3);
+  assert.equal(count, 4174 - 262 + 3 + 63);
   for (const n of [0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x17b4, 0x180e, 0x200b, 0x200f, 0x2065, 0x206a, 0x3164, 0xfeff, 0xffa0, 0xfff9, 0x1bca0, 0x1d173, 0xe0001, 0xe0fff]) assert.equal(shown(`a${String.fromCodePoint(n)}`), `a${code(n)}`);
 
   const flag = (name: string): string => `\u{1f3f4}${tags(name)}\u{e007f}`;

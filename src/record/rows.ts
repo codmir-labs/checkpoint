@@ -3,6 +3,7 @@ import type { Filter } from '../filter/filter.ts';
 import { isRealTime } from '../form/check.ts';
 import { fault, storedFault } from '../form/schema.ts';
 import type { LeftOut, Span } from '../form/types.ts';
+import { parseJson } from '../json.ts';
 import { toUtc } from '../times.ts';
 
 /** One line of a record: what was asked, said, done or told at one moment. */
@@ -54,7 +55,7 @@ export function spanOf(record: string): Span {
 
 function parse(line: string, where: string): unknown {
   try {
-    return JSON.parse(line);
+    return parseJson(line);
   } catch {
     return refuse(`${where} is not valid JSON.`);
   }

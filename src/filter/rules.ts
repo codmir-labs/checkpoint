@@ -1,8 +1,10 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Script } from 'node:vm';
 import { CheckpointError } from '../errors.ts';
 import { DENSE } from '../form/letters.ts';
 import type { Store } from '../git/store.ts';
+import { parseJson } from '../json.ts';
 
 export interface Rule {
   name: string;
@@ -41,6 +43,44 @@ export function plain(text: string): string {
   return text.replace(MARKS, '$&\u034f').normalize('NFKC').replace(/[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu, '').replace(/\s+/gu, ' ');
 }
 
+/** The patterns that can take for ever on a short text, with the number of their rule. */
+const slow = new WeakMap<RegExp, number>();
+/** One that only repeats single letters a fixed number of times has no choice, so it tries one way. */
+const isQuick = (pattern: string): boolean => !/[*+?|]|\{\d+,|\)\{/.test(pattern.replace(/\\[^]|\(\?(?:[:=!]|<[=!])/g, (found) => (/^\\[\dk]/.test(found) ? '*' : '')));
+function noteSlow(rule: RegExp, number: number): RegExp {
+  if (!isQuick(rule.source)) slow.set(rule, number);
+  return rule;
+}
+
+/** What `guard` runs. Only the clock of `vm` stops a pattern that is at work. */
+const KEY = Symbol.for('codmir.checkpoint.guard');
+const guard = new Script(`globalThis[Symbol.for('codmir.checkpoint.guard')]()`);
+const SECONDS = 3;
+let inside = false;
+
+/**
+ * Does some work with the rules. A store from another computer brings rules of its own, and a pattern in them can try so
+ * many ways that it never ends. `letters` is how long the texts are: for long ones there is more time.
+ */
+export function inTime<T>(rules: RegExp[], letters: number, work: () => T): T {
+  if (inside || !rules.some((rule) => slow.has(rule))) return work();
+  let answer: { value: T } | undefined;
+  inside = true;
+  const place = globalThis as unknown as Record<symbol, unknown>;
+  place[KEY] = () => void (answer = { value: work() });
+  try {
+    guard.runInThisContext({ timeout: SECONDS * 1000 + Math.ceil(letters / 200) });
+    return answer!.value;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error;
+    const numbers = [...new Set(rules.flatMap((rule) => slow.get(rule) ?? []))];
+    throw new CheckpointError('RULES', `rules.json cannot be used, so nothing is written: a pattern takes more than ${SECONDS} seconds for one text. Look at rule number ${numbers.slice(0, 5).join(', ')}.`);
+  } finally {
+    inside = false;
+    delete place[KEY];
+  }
+}
+
 /** Errors here give the number of a rule and never its words. */
 export function compileRules(value: unknown): RegExp[] {
   const bad = (what: string): never => {
@@ -59,7 +99,7 @@ export function compileRules(value: unknown): RegExp[] {
     if (!isTexts(words) || !isTexts(patterns) || words.length + patterns.length === 0) return bad(`${which} needs a list of words or patterns`);
     if (words.some((word) => !/[\p{L}\p{N}]/u.test(plain(word)))) return bad(`${which} has a word without letters`);
     try {
-      return [...words.map(wordPattern), ...patterns.map((pattern) => new RegExp(pattern, 'iu'))];
+      return [...words.map(wordPattern), ...patterns.map((pattern) => noteSlow(new RegExp(pattern, 'iu'), index + 1))];
     } catch {
       return bad(`${which} has a pattern that is not a regular expression`);
     }
@@ -80,7 +120,7 @@ export function loadRules(store: Store): RegExp[] {
   }
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = parseJson(text);
   } catch {
     throw new CheckpointError('RULES', 'rules.json is not valid JSON, so nothing is written.');
   }

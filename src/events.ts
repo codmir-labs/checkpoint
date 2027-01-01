@@ -8,6 +8,7 @@ import { NO_TITLE, openFilter, type Filter } from './filter/filter.ts';
 import type { Counts, Envelope, Item, Span } from './form/types.ts';
 import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
+import { parseJson } from './json.ts';
 import { compareItems, countChanges, type Comparison } from './items/compare.ts';
 import { Dates } from './dates.ts';
 import { passedEvents, tryToTell } from './passed.ts';
@@ -130,22 +131,39 @@ function endsInALine(file: string): boolean {
 
 function parseEvent(line: string): CheckpointEvent | null {
   try {
-    const event = JSON.parse(line) as CheckpointEvent | null;
+    const event = parseJson(line) as CheckpointEvent | null;
     return typeof event?.id === 'string' ? event : null;
   } catch {
     return null; // A program that died while writing leaves half a line. The rebuild puts it right.
   }
 }
 
+const MOST_LINES = 2_000_000;
+const tooLong = (): CheckpointError => new CheckpointError('STORE', '"events.jsonl" in the store is too long to be read. Delete it, and `checkpoint events --rebuild` makes it anew from the history, without the handovers and the starts of branches.');
+
+/** One line after the other: a file with nothing but line feeds has more of them than fit into one list. */
+function eventsIn(text: string): CheckpointEvent[] {
+  const events: CheckpointEvent[] = [];
+  let lines = 0;
+  for (let at = 0, end = 0; at < text.length; at = end + 1) {
+    if (++lines > MOST_LINES) throw tooLong();
+    end = text.indexOf('\n', at);
+    if (end === -1) end = text.length;
+    const event = end === at ? null : parseEvent(text.slice(at, end));
+    if (event !== null) events.push(event);
+  }
+  return events;
+}
+
 export function readEvents(store: Store, since?: string): CheckpointEvent[] {
-  if (sizeOfEvents(store) > constants.MAX_STRING_LENGTH) throw new CheckpointError('STORE', '"events.jsonl" in the store is too long to be read. Delete it, and `checkpoint events --rebuild` makes it anew from the history, without the handovers and the starts of branches.');
+  if (sizeOfEvents(store) > constants.MAX_STRING_LENGTH) throw tooLong();
   let text = '';
   try {
     if (existsSync(fileOf(store))) text = readFileSync(fileOf(store), 'utf8');
   } catch {
     throw new CheckpointError('STORE', '"events.jsonl" in the store cannot be read. Look at its rights, and whether it is a file.');
   }
-  const events = text.split('\n').map(parseEvent).filter((event) => event !== null);
+  const events = eventsIn(text);
   if (since === undefined) return events;
   const at = events.findIndex((event) => event.id === since);
   if (at === -1) throw new CheckpointError('NOT_FOUND', 'There is no event with this id.');

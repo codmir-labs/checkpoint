@@ -9,6 +9,7 @@ import { itemFault } from './form/check.ts';
 import type { Item, LeftOut } from './form/types.ts';
 import type { Store } from './git/store.ts';
 import { graph } from './history.ts';
+import { parseJson } from './json.ts';
 import { recordText } from './record/files.ts';
 import { cleanRows, rowFault, type Row } from './record/rows.ts';
 import type { Offset } from './times.ts';
@@ -105,7 +106,7 @@ function readRecords(store: Store, ids: string[], count: (text: string) => Count
       const text = recordText(store, checkpoint);
       if (text === null) continue;
       // `save` checked every row. Here only those are checked again that will be shown.
-      const rows = JSON.parse(`[${text.trimEnd().replaceAll('\n', ',')}]`) as Row[];
+      const rows = text.trimEnd().split('\n').map(parseJson) as Row[];
       records.push({ checkpoint, rows, counted: rows.map((row) => count(row.text)) });
     } catch {
       broken++;

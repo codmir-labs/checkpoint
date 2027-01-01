@@ -1,6 +1,7 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, type Dirent, type Stats } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync, type Dirent, type Stats } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { CheckpointError } from '../errors.ts';
+import { parseJson } from '../json.ts';
 
 export interface Store {
   dir: string;
@@ -26,7 +27,7 @@ export function openStore(path: string): Store {
   }
   let about: { format?: unknown; id?: unknown } | null;
   try {
-    about = JSON.parse(text) as typeof about;
+    about = parseJson(text) as typeof about;
   } catch {
     throw new CheckpointError('STORE', 'The store cannot be opened: its file store.json is not valid JSON.');
   }
@@ -120,6 +121,16 @@ function checkConfig(dir: string, name: string): void {
   if (OTHER_REFS.test(text) || WORK_TREE.test(text)) throw new CheckpointError('STORE', `"${name}" in the store leads git to another folder, and that is not allowed.`);
 }
 
+/** `git worktree add` makes a folder for each, with the way back to the store. With another way git reads the branches of another folder. */
+function oddWorktree(dir: string): string | undefined {
+  if (!existsSync(join(dir, 'worktrees'))) return undefined;
+  const name = readdirSync(join(dir, 'worktrees')).find((one) => {
+    const file = join(dir, 'worktrees', one, 'commondir');
+    return existsSync(file) && (statSync(file).size > 10 || readFileSync(file, 'utf8').trim() !== '../..');
+  });
+  return name === undefined ? undefined : shownName(`worktrees/${name}/commondir`);
+}
+
 /** A store can come from another computer. It must not lead our writing to another place, nor git to another program. */
 function checkFiles(dir: string): void {
   for (const name of PIECES) if (checkPiece(dir, name) && name.startsWith('config')) checkConfig(dir, name);
@@ -135,7 +146,7 @@ function checkFiles(dir: string): void {
   // git writes the texts, the ends of the branches and what it notes about them in here. The others tell it or us what to read.
   for (const name of ['objects', 'refs', 'logs', 'worktrees', 'salts', 'servers']) checkBelow(dir, name);
   // As good as a link: git takes the objects and the branches from the folder that the first one names, and writes them there, and looks for texts in those of the second one.
-  const way = ['commondir', 'objects/info/alternates'].find((name) => existsSync(join(dir, name)));
+  const way = ['commondir', 'objects/info/alternates'].find((name) => existsSync(join(dir, name))) ?? oddWorktree(dir);
   if (way !== undefined) throw new CheckpointError('STORE', `"${way}" in the store leads git to another folder, and that is not allowed.`);
 }
 

@@ -14,7 +14,7 @@ import { readRecord } from './record/rows.ts';
 import { lookAtSeal, type RecordState } from './record/seal.ts';
 import { bytesProblem, lookAtCommit } from './remote/sent.ts';
 import type { Sealed } from './form/types.ts';
-import { FILES, makeChecker } from './whole.ts';
+import { FILES, isOfRules, makeChecker, type Checker } from './whole.ts';
 
 export interface Verified {
   ok: boolean;
@@ -29,7 +29,10 @@ export interface Verified {
 /** Looks whether the store is whole, every checkpoint keeps the form, and the filter finds nothing in it. */
 export async function verify(store: Store): Promise<Verified> {
   const problems: Verified['problems'] = [];
-  const fsckNow = (): ReturnType<typeof tryGit> => tryGit(store.dir, ['fsck', '--full', '--strict', '--no-dangling', '--no-progress']);
+  const fsckNow = (): ReturnType<typeof tryGit> => tryGit(store.dir, ['-c', 'core.commitGraph=true', 'fsck', '--full', '--strict', '--no-dangling', '--no-progress']).catch((error: unknown) => {
+    if (!(error instanceof CheckpointError) || error.code !== 'STORE') throw error;
+    return { code: 1, out: Buffer.alloc(0), err: `error: ${error.message.split('. ')[0]}` };
+  });
   let fsck = await fsckNow();
   // A save that packs the store takes away files that git has just listed. A real fault is still there at the next look.
   for (let tries = 0; tries < 2 && fsck.code !== 0; tries++) fsck = await fsckNow();
@@ -59,7 +62,18 @@ export async function verify(store: Store): Promise<Verified> {
   const tooLong = new Map<string, number>();
   const blobs = readMany(store, names, 500, (name, bytes) => void tooLong.set(name, bytes));
   const next = async (): Promise<Blob | null> => (await blobs.next()).value ?? null;
-  const check = makeChecker(tryTo(() => loadRules(store), [], problems));
+  let withRules = makeChecker(tryTo(() => loadRules(store), [], problems));
+  /** Rules that take too long are named once, and the rest is looked at without them. */
+  const check: Checker = (...about) => {
+    try {
+      return withRules(...about);
+    } catch (error) {
+      if (!isOfRules(error)) throw error;
+      problems.push({ checkpoint: null, problem: (error as CheckpointError).message });
+      withRules = makeChecker([]);
+      return withRules(...about);
+    }
+  };
   const events = tryTo(() => new Set(readEvents(store).map((event) => event.id)), null, problems);
   let withoutEvent = 0;
   const states: Verified['records'] = [];
@@ -191,7 +205,6 @@ function lookAtRecords(store: Store, names: string[], states: Map<string, Record
 
 /** Every parent before its children. */
 async function listPlaces(store: Store): Promise<Place[]> {
-  // git can keep a list of the commits beside them. With it `log` does not say that one is gone, and leaves out what came before it.
-  const out = await git(store.dir, ['-c', 'core.commitGraph=false', 'log', '-z', '--branches', '--topo-order', '--reverse', '--format=tformat:%H%x00%P%x00%T', '--']);
+  const out = await git(store.dir, ['log', '-z', '--branches', '--topo-order', '--reverse', '--format=tformat:%H%x00%P%x00%T', '--']);
   return readRows(out, 3).map(([id, parents, tree]) => ({ id: id!, parents: parents!.split(' ').filter(Boolean), tree: tree! }));
 }

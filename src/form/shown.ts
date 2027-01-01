@@ -2,6 +2,9 @@
 // so none is refused. Written as numbers, for the reason in letters.ts. Which letters nobody sees is taken from Unicode
 // all the same: nothing that is stored depends on it, and a list of our own would always miss one.
 
+/** The signs that a terminal obeys, all but the tab and the line feed. The name of a branch can have those from U+0080 on. */
+const OBEYED = '[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]';
+
 /** All that Unicode says is not drawn, and the three signs that hold a note between the lines, which many programs do not draw either. */
 const UNSEEN = '(?![\\u200c\\u200d\\p{Variation_Selector}])[\\p{Default_Ignorable_Code_Point}\\ufff9-\\ufffb]';
 
@@ -23,7 +26,7 @@ const WRITTEN = [
   `[\\u{1d173}\\u{1d175}\\u{1d177}\\u{1d179}]{1,4}(?=${NOTE})`,
   `(?<=${NOTE})[\\u{1d174}\\u{1d176}\\u{1d178}\\u{1d17a}]{1,4}`,
 ].join('|');
-const either = new RegExp(`(${WRITTEN})|${UNSEEN}`, 'gu');
+const either = new RegExp(`(${WRITTEN})|${UNSEEN}|${OBEYED}`, 'gu');
 
 /**
  * A text as a person or a model gets it: each letter that nobody sees is written out, like `<U+200F>`. Only for what is

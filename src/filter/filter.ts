@@ -1,7 +1,7 @@
 import { CheckpointError } from '../errors.ts';
 import type { LeftOut } from '../form/types.ts';
 import type { Store } from '../git/store.ts';
-import { loadRules, plain } from './rules.ts';
+import { inTime, loadRules, plain } from './rules.ts';
 import { looksLikeKey } from './shapes.ts';
 
 /** Takes out what shall stand nowhere, before anything is checked or written, and only counts it. */
@@ -39,7 +39,7 @@ export function makeFilter(rules: RegExp[]): Filter {
   function hit(text: string): keyof LeftOut | null {
     const flat = plain(text);
     if (looksLikeKey(flat)) return 'keys';
-    return rules.some((rule) => rule.test(flat) || rule.test(text)) ? 'rules' : null;
+    return inTime(rules, text.length, () => rules.some((rule) => rule.test(flat) || rule.test(text))) ? 'rules' : null;
   }
 
   function line<T>(text: string, instead: T): string | T {

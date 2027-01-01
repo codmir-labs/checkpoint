@@ -56,7 +56,7 @@ export function makeChecker(rules: RegExp[]): Checker {
       const found = items(text);
       if (text.split('\n').slice(0, -1).every((line) => lines(line).fault === null)) return found;
     } catch (error) {
-      if (!(error instanceof CheckpointError)) throw error;
+      if (!(error instanceof CheckpointError) || isOfRules(error)) throw error;
     }
     throw new CheckpointError('FORM', 'The items of the checkpoint before it do not keep the form, so nobody can tell what this one changed.');
   };
@@ -76,7 +76,7 @@ export function makeChecker(rules: RegExp[]): Checker {
       const found = count({ envelope: content.envelope }) + inState(state.text) + looks.reduce((all, look) => all + look.hits, 0);
       if (found > 0) problems.push({ kind: 'filter', problem: `The filter finds ${found} ${found === 1 ? 'piece' : 'pieces'} in it that should not be there.` });
     } catch (error) {
-      if (!(error instanceof CheckpointError)) throw error;
+      if (!(error instanceof CheckpointError) || isOfRules(error)) throw error;
       problems.push({ kind: 'form', problem: error.message });
     }
     return problems;
@@ -115,10 +115,14 @@ function filterOnce(rules: RegExp[], draft: object): LeftOut {
   const filter = makeFilter(rules);
   try {
     filter.draft(draft);
-  } catch {
+  } catch (error) {
+    if (isOfRules(error)) throw error;
     filter.leftOut.rules += 1; // the name of the branch
   }
   return filter.leftOut;
 }
+
+/** Rules that take too long are no fault of a checkpoint. */
+export const isOfRules = (error: unknown): boolean => error instanceof CheckpointError && error.code === 'RULES';
 
 const sum = ({ keys, rules }: LeftOut): number => keys + rules;
