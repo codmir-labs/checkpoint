@@ -155,6 +155,8 @@ const closedAgain = (text: string): Sent => changed(builtOn(third, closed), { 'i
 const takenBack = (text: string): Change => ({ 'items.jsonl': itemAt(0, (i) => Object.assign(i, { status: 'taken_back', reason: 'It was never true.' })), ...items(text) });
 /** A piece that looks random, and the word for a key so many letters behind it. */
 const near = (letters: number): Change => state(`The page has ${RANDOM}${' and'.repeat(9).slice(0, letters - 1)} token`);
+/** The word first: it begins so many letters before the piece. */
+const far = (letters: number): Change => state(`The token${' and'.repeat(15).slice(0, letters - 6)} ${RANDOM} stands on the page.`);
 
 export const cases: Record<string, Case> = {
   // Pushes that are right.
@@ -345,9 +347,10 @@ export const cases: Record<string, Case> = {
   'good-state-thai-marks': takes('1200 Thai letters, each with a mark: 600 words.', MARKS, state('\u0e01\u0e34'.repeat(1200))),
   'good-state-letters-between': takes('Chinese letters end the words beside them: 400 words and 400 letters.', 'Such letters end what stands beside them', state(Array(200).fill('a茶b茶').join(' '))),
   'good-text-hidden-letter': takes('U+200F in a title and in a text. Nobody sees it, and some languages need it.', 'Other letters that nobody sees are taken', { ...itsEnvelope((e) => (e.title = 'One \u200fTwo')), ...itsItem((i) => (i.text = 'One \u200fTwo.')) }),
-  'good-author-blanks': takes('Blanks around the name of the author.', 'Blanks around it are not looked at.', { commit: (text) => text.replace('author builder ', 'author  builder  ') }),
+  'good-author-blanks': takes('Blanks around the name of the author.', 'Blanks around it are not looked at', { commit: (text) => text.replace('author builder ', 'author  builder  ') }),
   'good-date-11-digits': takes('The longest date of a commit.', '`<seconds>` has at most 11 digits', date('99999999999')),
   'good-key-word-far-behind': takes('The word for a key ends one letter too far behind.', 'a word that is cut there does not count', near(21)),
+  'good-key-word-far-before': takes('The word for a key begins one letter too far before.', 'a word that is cut there does not count', far(61)),
   'good-key-two-paragraphs-on': takes('The word stands in one paragraph, and the rest two paragraphs further on.', NEXT, state(`The password for the shop is\n\nnow\n\n${word}`)),
   'good-key-title-and-line': takes('The word stands in the title and the rest in a line. These are not looked at together.', LINES, itsEnvelope((e) => Object.assign(e, { title: 'The password for the shop is', lines: [word] }))),
   'good-key-text-and-source': takes('The word stands in the text and the rest in a source of it.', '`id`, `text`, `quote`, `reason` and `who` together', itsItem((i) => Object.assign(i, { text: 'The new password', source: [word] }))),
@@ -359,6 +362,7 @@ export const cases: Record<string, Case> = {
   'key-in-source': refuses('One in a source of an item.', 'every text in it alone', itsItem((i) => (i.source = [`password: ${word}`])), 'secret'),
   'key-in-envelope-source': refuses('One in the source of the envelope.', 'and each text in `source`', itsEnvelope((e) => (e.source = { kind: 'chat', session: null, from: `password: ${word}`, to: null })), 'secret'),
   'key-word-behind': refuses('The word for a key ends just near enough.', '`long.after` letters behind it', near(20), 'secret'),
+  'key-word-before': refuses('The word for a key begins just near enough.', '`long.before` letters before it', far(60), 'secret'),
   'commit-counts-last-parent': refusesAll('A merge that counts against its second parent.', FIRST, [first, second, poorer, changed(merge, items('2 new, 0 changed, 0 closed, 0 taken back'))]),
   'commit-counts-taken-back': refuses('What was taken back is counted as closed.', TAKEN, takenBack('1 new, 0 changed, 1 closed, 0 taken back')),
   'commit-counts-closed-again': refusesAll('What was closed before is counted as closed again.', CLOSED, [first, closed, closedAgain('1 new, 0 changed, 1 closed, 0 taken back')]),

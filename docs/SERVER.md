@@ -29,6 +29,8 @@ The address is the whole path of the project's checkpoints. A server chooses it 
 - Each request has the key in its header: `Authorization: Bearer <key>`. A key is one line of 1 to 4096 visible ASCII letters. It stands for one person in one project, and a server needs to keep only its hash.
 - Only `https`. The program also takes `http` for `localhost`, `127.0.0.1` and `[::1]`.
 - **No redirect.** The program follows none, so that the key never gets to another host.
+- A parameter behind the `?` that this page does not name is passed over. In a push only the body counts, also when the address has a `whose`. What happens with a parameter that is there twice is the server's own choice.
+- Any other method than the one named for a door gets a `404`, like a door that is not there.
 - An answer that is no refusal has the status `200`. After a push `201` is taken as well.
 - Requests and answers are JSON in UTF-8, answers without compression. All times are UTC and end in `Z`.
 - An id is the id of the commit: 40 digits out of `0-9 a-f`.
@@ -147,12 +149,12 @@ The rows below a cursor stay the same when a new checkpoint comes in meanwhile, 
 | `to` | The new end. It is one of the `checkpoints`, or it is in this place already. It leads back to all `checkpoints`. |
 | `checkpoints` | What the server lacks, parents before their children, each id once. None to 50. The program knows only the ends of the lines, so some of these can be here already. That is no fault. |
 
-A field that is not in this table is a `bad-push`, and so is one in an entry of `checkpoints` beside `id`, `commit` and `files`. Go's `encoding/json` takes `WHOSE` for `whose`, so look at the names yourself.
+A field that is not in this table is a `bad-push`, and so is one in an entry of `checkpoints` beside `id`, `commit` and `files`. Go's `encoding/json` takes `WHOSE` for `whose`, so look at the names yourself. When a field of the request is there twice, either is right: the last one counts, or it is a `bad-push`.
 
 `commit` is what `git cat-file commit <id>` prints, to the byte, and `files` holds the three files of its tree as text. With this a server can work out all ids by itself:
 
 - The id of a file is the SHA-1 of `blob <length>\0` and its bytes. The length is in bytes.
-- The id of the tree is the SHA-1 of `tree <length>\0` and, for the three files in the order above, `100644 <name>\0` and the 20 bytes of the file's id. It has to be the one behind `tree` in `commit`.
+- The id of the tree is the SHA-1 of `tree <length>\0` and, for the three files in the order above, `100644 <name>\0` and the 20 bytes of the file's id. It has to be the one behind `tree` in `commit`. A `commit` that does not begin with such a line is a `bad-push`, and `not-whole` is right too.
 - The id of the checkpoint is the SHA-1 of `commit <length>\0` and the bytes of `commit`.
 
 Half of a surrogate pair, like `\ud800` alone in the JSON, has no bytes in UTF-8. A text with one is a `bad-push`. When its id does not fit either, `not-whole` is right too. Go puts U+FFFD in its place without a word, so look before you read the JSON.
@@ -162,6 +164,10 @@ Half of a surrogate pair, like `\ud800` alone in the JSON, has no bytes in UTF-8
 ### In which order a server looks
 
 **First at the key, before it reads the body:** `404` or `401` for one that is not valid, `403` for one that may not write. Otherwise anybody could fill its memory.
+
+**Then send the answer at once, and go on reading.** Throw away what still comes, up to some MB, and only then close. Whoever closes at once breaks the line of a program that is still sending, and that program may never see the answer. Name the length of the answer in `Content-Length`, because some programs wait for its end before they stop.
+
+Many libraries answer `Expect: 100-continue` by themselves, that of Node too. Then the whole body comes although the key is wrong. That is right as well, and whoever wants to spare it looks at the key before that.
 
 1. The form and the limits: `bad-push`, `too-many`, `too-large`. A body that is no JSON or no object, like `null`, is a `bad-push` too. So are `files` that are not exactly the three.
 2. The ids: `not-whole`. The form of each checkpoint: `bad-push`, with its id in `ids`. See [below](#the-form-of-a-checkpoint). For the shared place also whether a text [looks like a key](#what-looks-like-a-key): `secret`. When there are several faults in this step, the answer names any one of them.
@@ -191,7 +197,7 @@ What a server looks at in each one, by the rules of [`FORMAT.md`](FORMAT.md):
 - **The `format` is one of two**, and what is in the checkpoint says which one: `checkpoint/0.2` when an item has a `due` or the envelope has a `record`, otherwise `checkpoint/0.1`. The other pairing is a `bad-push`, either way.
 - A `due` stands right behind `valid_to`, and only in a task or a question. It is a minute in UTC with `:00Z` at its end, or a day with the offset of its clock: `2026-12-31Z` or `2026-12-31-08:00`. UTC is always `Z`, so there is no `+00:00` and no `-00:00`. No offset is more than `14:00`, in both directions, or has more than 59 minutes. A day alone, like `2026-12-31`, is a `bad-push`. The day exists, like every time, and there is no `24:00`. It is never `null`. It may lie in the past. It may stand in an item that ended.
 - A `record` stands last in the envelope. It has `rows`, a count, and `seal`, 64 digits out of `0-9 a-f`. It is never `null` either. A server cannot check it and need not: the record never comes to it.
-- What no schema says about times: each one exists, so there is no February 30 and no second 60. `happened.from` is not after `happened.to`.
+- What no schema says about times: each one exists, so there is no February 30 and no second 60. `happened.from` is not after `happened.to`. Compare the two as moments and not as texts: `09:00:00Z` comes before `09:00:00.500Z`, and as texts it is the other way round.
 - The `branch` in the envelope keeps the rules for [the name of a line](#two-places).
 - The state has at most [600 words](FORMAT.md#what-a-word-is). It may have line feeds and tabs, and no other control characters. It has no white space around it, and one line feed at its end. An empty one has nothing at all.
 - No other text has line feeds, tabs or other control characters, or white space around it. No text, and not the state either, has [characters that turn the direction](FORMAT.md#reading) or half of a surrogate pair.
@@ -210,16 +216,17 @@ What a server looks at in each one, by the rules of [`FORMAT.md`](FORMAT.md):
   committer checkpoint <checkpoint@checkpoint.invalid> <seconds> <offset>
   ```
 
-- `<name>` is one line of at least one letter, without control characters, without half of a surrogate pair, without the characters that turn the direction, U+2028 and U+2029, and without `<` and `>`. Blanks around it are not looked at. git takes some letters out of a name, so it can differ from `agent.name`: `Bot <x> v1.` becomes `Bot x v1`. Do not compare the two.
+- `<name>` is one line of at least one letter, without control characters, without half of a surrogate pair, without the characters that turn the direction, U+2028 and U+2029, and without `<` and `>`. Blanks around it are not looked at, and a name of blanks alone is taken too. git takes some letters out of a name, so it can differ from `agent.name`: `Bot <x> v1.` becomes `Bot x v1`. Do not compare the two.
 - `<seconds>` has at most 11 digits, no sign and no `0` in front. `0` alone is right. `<offset>` is a `+` or `-` and four digits. The program compares neither with the times in the envelope.
 - The parents in the envelope are those of the commit, in the same order, and none is there twice.
-- Behind an empty line comes [the message](FORMAT.md#the-commit). It says the same as the tree, also in its counts, which are those against the first parent. White space at its end does not count. Its line `Format:` is always `checkpoint/0.1`, also when the envelope says 0.2.
+- Behind an empty line comes [the message](FORMAT.md#the-commit). It says the same as the tree, also in its counts, which are those against the first parent. Its numbers are plain digits with no `0` in front, and `0` alone is right. White space at its end does not count. Its line `Format:` is always `checkpoint/0.1`, also when the envelope says 0.2.
 
 **The step from the first parent**, which is here or in the same push:
 
 - No item that was open or held there is gone without having been closed.
 - Nobody looks whether a closed item is gone from the next checkpoint, or whether the reason of a `superseded` one is `By <id>.`.
-- When the text of the first parent was taken out, nobody can look at what is gone and at the counts, and a server does without.
+- When the first parent is not here and does not stand before its child in the list, there is nothing to compare with here. Step 6 is for that, with `parent-missing`.
+- When the text of the first parent was taken out, nobody can look at what is gone and at the counts, and a server does without. The line `Items:` still has to be there in its form, with any numbers.
 
 ### The answer
 
@@ -320,6 +327,7 @@ It names each case where the answer is another, or where the server lets in what
 - the second page of a list. Let your server give 20 rows in an answer while you try, and `fetch` needs more than one;
 - two pushes at the same moment, and a push that is cut off halfway;
 - a key that may only read;
+- a refusal to a program that is still sending: 4 MB with a wrong key and `Connection: close`, some dozen times;
 - a fault of the server itself, and whether all is on the disk before the `200`;
 - a text that was taken out, a place that is full, an answer that gets too long, and a `429`;
 - most of the patterns for keys: a server with three of them and the part about what looks random passes;
@@ -343,6 +351,8 @@ Whoever runs the server does it there, by a way of the server's own: none of the
 
 **No text may hold up everybody.** The time of each pattern grows with the length of a text and no faster, also in an engine that tries one way after the other. So do not make them shorter. NFKC itself sorts the marks behind a letter, and in many programs that takes the square of their number: put a U+034F behind each 30 marks in a row (`\p{M}`, U+FF9E and U+FF9F) before it. It goes again with the letters that nobody sees.
 
+A state can have almost 4 MB, because a word has no longest, and NFKC makes up to eighteen letters of one. So do this look before steps 3 to 10 and not while they keep others out, and in a process of its own when your language does one thing at a time.
+
 **Then these steps**, and the first one that finds something ends it:
 
 1. A pattern of `first` matches: it is a key.
@@ -352,15 +362,16 @@ Whoever runs the server does it there, by a way of the server's own: none of the
 
 **What looks random** no pattern says. Any one of these is enough:
 
-- It is a UUID and nothing else, in small letters or capitals.
-- Cut at `-`, `_`, `.`, `/`, `=`, `+` and `~`, one of its parts has 16 letters or more, and in this part is a digit. Or in this part more than a quarter and less than three quarters are capitals, and nowhere stand five small letters in a row.
+- It is a UUID and nothing else, in small letters, capitals or both.
+- Cut at `-`, `_`, `.`, `/`, `=`, `+` and `~`, one of its parts has 16 letters or more, and one of them is a digit.
+- Cut in the same way, one of its parts has 16 letters or more, of which more than a quarter and less than three quarters are capitals, and nowhere in this part stand five small letters in a row.
 - It has 32 letters or more, with small ones, capitals and at least four digits.
 
 **In which texts** a filter looks, no pattern says either. A word like "token" can stand in one of them and the token in the next:
 
 - In the envelope: `branch`, `title`, `session`, `agent.name`, `agent.model`, each of `lines`, all `lines` together with a blank between them, and each text in `source`.
 - In each item: every text in it alone, and `id`, `text`, `quote`, `reason` and `who` together with a blank between them, without those that are `null`.
-- In the state: each line, each paragraph (what stands between empty lines, and a line with only white space is empty too), and each paragraph together with the next one.
+- In the state: each line, each paragraph (what stands between empty lines, and a line with only white space is empty too), and each paragraph together with the next one, with a blank between them.
 
 The program does not look at the name of the author in the commit. The words and patterns of a person's own rules never leave a computer, so no server can look for them.
 

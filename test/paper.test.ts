@@ -18,6 +18,7 @@ const [server, format] = [read('SERVER'), read('FORMAT')];
 const says = (paper: string, words: string): void => assert.ok(paper.includes(words), `The paper does not say: ${words}`);
 
 const ID = 'c'.repeat(40);
+const happened = (from: string, to: string): Change => ({ 'checkpoint.json': envelope((e) => (e.happened = { from, to })), commit: (text) => text.replace(/^Happened: .*/m, `Happened: ${from}/${to}`) });
 const refused: [paper: string, words: string, changes: Change[]][] = [
   [server, 'It has no `..`, and no part ends in `.` or `.lock`.', ['a..b', 'a./b', 'a.lock', 'HEAD', '-a', 'a//b', '.a'].map((branch) => ({ 'checkpoint.json': envelope((e) => (e.branch = branch)) }))],
   [server, 'It is not 40 to 64 digits out of `0-9 a-f` and nothing else', [40, 50, 64].map((many) => ({ 'checkpoint.json': envelope((e) => (e.branch = 'a'.repeat(many))) }))],
@@ -40,6 +41,9 @@ const refused: [paper: string, words: string, changes: Change[]][] = [
   [server, '`<offset>` is a `+` or `-` and four digits', ['0000', '+00:00', 'Z'].map((offset) => ({ commit: (text) => text.replace(/\+0000/, offset) }))],
   [server, 'The parents in the envelope are those of the commit, in the same order, and none is there twice.', [{ 'checkpoint.json': envelope((e) => (e.parents = [])) }, { 'checkpoint.json': envelope((e) => e.parents.push(e.parents[0])), commit: (text) => text.replace(/^(parent \S+\n)/m, '$1$1') }]],
   [server, 'also in its counts, which are those against the first parent', [{ commit: (text) => text.replace('1 new', '2 new') }]],
+  [server, 'Its numbers are plain digits with no `0` in front', [{ commit: (text) => text.replace('1 new', '01 new') }, { commit: (text) => text.replace('0 changed', '00 changed') }]],
+  [server, 'A `commit` that does not begin with such a line is a `bad-push`', [{ commit: (text) => text.replace(/^tree \S+\n/, '') }, { commit: () => '' }]],
+  [server, '`09:00:00Z` comes before `09:00:00.500Z`', [happened('2026-01-05T09:00:00.500Z', '2026-01-05T09:00:00Z')]],
   [server, 'No item that was open or held there is gone without having been closed.', [{ 'items.jsonl': (text) => `${text.split('\n')[1]}\n`, commit: (text) => text }]],
   [format, 'A letter is written as it is and never as `\\uXXXX`.', [{ 'items.jsonl': (text) => text.replaceAll('"Do', '"\\u0044o') }]],
   [format, 'No key is there twice.', [{ 'items.jsonl': (text) => text.replace('{"id"', '{"reason":null,"id"') }]],
@@ -49,7 +53,9 @@ const refused: [paper: string, words: string, changes: Change[]][] = [
   [format, 'and the first one behind the colon is a letter or digit', [{ 'items.jsonl': item((i) => (i.id = 'task:-a')) }]],
 ];
 const taken: [paper: string, words: string, changes: Change[]][] = [
-  [server, 'Blanks around it are not looked at.', [{ commit: (text) => text.replace('author builder', 'author  builder ') }]],
+  [server, 'Blanks around it are not looked at', [{ commit: (text) => text.replace('author builder', 'author  builder ') }]],
+  [server, 'and a name of blanks alone is taken too', [' ', '   '].map((name) => ({ commit: (text) => text.replace('author builder', `author ${name}`) }))],
+  [server, 'Compare the two as moments and not as texts', [happened('2026-01-05T09:00:00Z', '2026-01-05T09:00:00.500Z')]],
   [server, '`0` alone is right.', [{ commit: (text) => text.replace(/^(author .*>) \d+/m, '$1 0') }]],
   [server, 'whether the reason of a `superseded` one is `By <id>.`', [{ 'items.jsonl': item((i) => Object.assign(i, { status: 'superseded', valid_to: i.valid_from, reason: 'It is old.' })), commit: (text) => text.replace('1 new, 0 changed, 0 closed', '0 new, 0 changed, 1 closed') }]],
   [format, 'and the state may have them', [{ 'state.md': (text) => `a\u2028b\u2029c ${text}` }]],
@@ -186,11 +192,15 @@ test('the paper says what a filter takes for a paragraph and for random', () => 
   const [first] = makeChain(1) as [Sent];
   const finds = (state: string): boolean => 'problem' in makeLook()(remake(first, { 'state.md': `${state}\n` }), null);
   const uuid = ['1B4E28BA', '2FA1', '11D2', '883F', 'B9A761BDE3FB'].join('-');
-  says(server, 'It is a UUID and nothing else, in small letters or capitals.');
-  assert.deepEqual([finds(`The token is ${uuid}`), finds(`The token is ${uuid.toLowerCase()}`), finds(`The lamp is ${uuid}`)], [true, true, false]);
-  says(server, 'in this part is a digit. Or in this part more than a quarter');
+  says(server, 'It is a UUID and nothing else, in small letters, capitals or both.');
+  assert.deepEqual([uuid, uuid.toLowerCase(), uuid.replace('E', 'e')].map((one) => finds(`The token is ${one}`)), [true, true, true]);
+  assert.equal(finds(`The lamp is ${uuid}`), false);
+  says(server, 'one of its parts has 16 letters or more, and one of them is a digit.');
   const [letters, digits] = ['abcdefghijklmnopq', '12345'];
   assert.deepEqual([finds(`A token of the shop lies at ${letters}-${digits}`), finds(`A token of the shop lies at ${letters}${digits}`)], [false, true]);
+  says(server, 'nowhere in this part stand five small letters in a row');
+  const mixed = ['ABcdEFgh', 'IJklMNop'];
+  assert.deepEqual([mixed.join(''), `${mixed.join('')}-hello`, `${mixed.join('')}hello`].map((one) => finds(`A token of the shop lies at ${one}/and/so/on`)), [true, true, false]);
   says(server, 'a line with only white space is empty too');
   const apart = (blank: string): boolean => finds(['The token', 'x', uuid].join(blank));
   assert.deepEqual([apart('\n'), apart('\n\n'), apart('\n \t\n')], [true, false, false]);

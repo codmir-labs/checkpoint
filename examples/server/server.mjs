@@ -259,22 +259,29 @@ export class CheckpointServer {
     }
     const server = createServer(async (request, response) => {
       const asked = { method: request.method, url: request.url, authorization: request.headers.authorization };
-      const say = ({ status, body }) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      // Nobody without a key gets room in the memory here. Node passes over what they still send.
+      // With its length: some programs wait for the end of a refusal before they stop sending.
+      const say = ({ status, body }) => {
+        const text = JSON.stringify(body);
+        response.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) }).write(text);
+      };
+      // Nobody without a key gets room in the memory here. They have their answer at once, and what they still send is read
+      // and thrown away: a line that is closed meanwhile breaks, and then the answer is lost.
       const early = this.answer(asked);
-      if (early) return void say(early);
+      if (early) say(early);
       const parts = [];
       let size = 0;
       try {
         for await (const part of request) {
           size += part.length;
+          if (early && size > 4 * this.most.bytes) break;
           // What comes behind the limit is not kept, and one byte more says that there was too much.
-          if (size <= this.most.bytes + part.length) parts.push(part);
+          if (!early && size <= this.most.bytes + part.length) parts.push(part);
         }
       } catch {
         return; // The line broke.
       }
-      say(this.answer({ ...asked, body: Buffer.concat(parts) }));
+      if (!early) say(this.answer({ ...asked, body: Buffer.concat(parts) }));
+      response.end();
     });
     return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ server, addressOf: (project) => `http://127.0.0.1:${server.address().port}/api/v1/project/${project}/checkpoints` })));
   }

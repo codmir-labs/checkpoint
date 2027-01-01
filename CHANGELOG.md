@@ -10,11 +10,18 @@
 - No file of a checkpoint may have more than 64 MB. A larger one is named and not read, and `save` does not write one.
 - A folder as `events.jsonl`, a file as `records`, and a lock file that is a link to itself are named in one sentence. Until now `verify` said "Something went wrong inside checkpoint".
 
+**For whoever writes a server.**
+
+- The server of `examples/server` lets a refusal arrive. A program that closes the line after each request and was still sending a large push often saw a broken line in place of the `404` or `403`. `checkpoint` itself always got it. Whoever copied the server copies `server.mjs` anew.
+- [`docs/SERVER.md`](docs/SERVER.md) decides what it left open, each time as `examples/server` and `checkpoint` did it already: among others a field or a parameter that is there twice, other methods, what looks random, and the line `Items:` when the text of the parent was taken out. It says how to refuse a program that is still sending, and how large a state can get.
+- Two more made-up pushes in [`examples/cases/`](examples/cases/README.md) try how far before a key the word for it counts.
+
 **Smaller things.**
 
 - With Qwen Code and Gemini CLI the project need not be the root of a git repository any more. The stop hook in [`docs/AGENTS.md`](docs/AGENTS.md) goes by the folder that each of them names, and asks git only where none is named. Copy the command anew if your project lies below the root, or in no repository. It follows their documents and their source, and nobody has tried it in the agents yet.
 - The page says that Gemini CLI does not run the start hook again when it shortens a chat, so the brief does not come back there.
 - Of several `init` at the same moment the one that makes the store no longer leaves a folder `init.new.…` in it. It did no harm.
+- [`SECURITY.md`](SECURITY.md#other-accounts-of-your-computer) says that `verify` says nothing of a copy by `git clone --bare`, and how to close one.
 
 ## 0.1.11 (not on npm yet)
 

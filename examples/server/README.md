@@ -24,7 +24,7 @@ The server closes its folder to other accounts of the computer. It does not star
 
 ## What it is not good for
 
-- **Many people or long memories.** It holds everything in memory, 200 MB for each place at most, and does one thing after the other. It reads a push only from a key that may write, and keeps no more than 4 MB of each.
+- **Many people or long memories.** It holds everything in memory, 200 MB for each place at most, and does one thing after the other. It keeps a push only from a key that may write, and no more than 4 MB of each.
 - **Two of them on one folder.** Neither would see what the other one stored.
 - **The open net.** It listens on this computer only and speaks `http`. For others you need something before it that speaks `https` and says how often a key may ask.
 - **Secrets.** The files are not encrypted. Whoever can read the folder can read every checkpoint.

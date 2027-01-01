@@ -270,6 +270,23 @@ test('checkpoint pushes to it and pulls from it, by the commands of its page', a
   assert.equal((await cli(['push', '--store', here.dir])).out, 'home has all of main already.\n');
 });
 
+test('it does what the paper decides about an address, a field that is there twice and a parent without a text', () => {
+  const { real, get, send, put } = scene();
+  const paper = readFileSync(new URL('../../docs/SERVER.md', import.meta.url), 'utf8');
+  for (const words of ['does not name is passed over', 'Any other method than the one named for a door gets a `404`', 'the last one counts, or it is a `bad-push`', 'The line `Items:` still has to be there in its form, with any numbers.']) assert.ok(paper.includes(words), words);
+  const [one, two, three] = chain as [Sent, Sent, Sent, Sent];
+  assert.equal(said(put([one, two])), '200');
+  assert.equal(get('?whose=shared&color=red').body.total, 2);
+  for (const method of ['PUT', 'DELETE', 'HEAD']) assert.equal(said(real.answer({ method, url: BASE, authorization: `Bearer ${ingrid}` })), '404');
+  const body = (line: string): string => JSON.stringify({ line: 'x', from: null, to: one.id, checkpoints: [one] }).replace('"line":"x"', line);
+  assert.equal(said(real.answer({ method: 'POST', url: `${BASE}?whose=shared`, authorization: `Bearer ${ingrid}`, body: Buffer.from(body('"line":7,"line":"mine"')) })), '200');
+  assert.deepEqual([get('?whose=own').body.lines.length, get('?whose=shared').body.lines.length], [1, 1]);
+  assert.equal(said(send(body('"line":"mine","line":7'))), '422 bad-push');
+  assert.equal(real.takeOut('tea-shop', two.id), 1);
+  const count = (items: string): string => said(put([remake(three, {}, (text) => text.replace(/\nItems: .*/, items))], { line: `new${items.length}` }));
+  assert.deepEqual(['\nItems: 7 new, 7 changed, 0 closed, 0 taken back', '\nItems: 07 new, 7 changed, 0 closed, 0 taken back', ''].map(count), ['200', '422 bad-push', '422 bad-push']);
+});
+
 test('the key comes before the body', async () => {
   const { real } = scene();
   const { server } = await real.listen();
@@ -295,6 +312,39 @@ test('the key comes before the body', async () => {
   // Whoever sends all of it without a key hears the answer too, and no broken line.
   const response = await fetch(`http://127.0.0.1:${port}${BASE}`, { method: 'POST', headers: { authorization: 'Bearer no-key' }, body: 'x'.repeat(4_000_000) });
   assert.equal(response.status, 404);
+});
+
+test('a refusal arrives also where the program closes the line after one request', async () => {
+  const { real } = scene();
+  const { server } = await real.listen();
+  after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  // In a process of its own: beside the server in one process the answer always comes, also from a server that closes too early.
+  const program = `const { request } = require('node:http');
+    const [port, path, key] = process.argv.slice(1);
+    const headers = { authorization: 'Bearer ' + key, 'content-length': 4e6, connection: 'close' };
+    const send = () => new Promise((resolve) => request({ host: '127.0.0.1', port, path, method: 'POST', agent: false, headers }, (got) => (got.resume(), resolve(got.statusCode))).on('error', ({ code }) => resolve(code)).end(Buffer.alloc(4e6, 'x')));
+    (async () => { const all = new Set(); for (let tries = 0; tries < 40; tries++) all.add(await send()); console.log([...all].join()); })();`;
+  for (const [key, status] of [['no-key', '404'], [reader, '403']] as const) {
+    assert.equal((await run(process.execPath, ['-e', program, `${port}`, BASE, key])).out.trim(), status);
+  }
+});
+
+test('whoever sends without an end is not read without an end', async () => {
+  const { real } = scene();
+  const { server } = await real.listen();
+  after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const line = connect(port, '127.0.0.1');
+  let text = '';
+  line.on('data', (part) => (text += part)).on('error', () => undefined);
+  line.write(`POST ${BASE} HTTP/1.1\r\nhost: a\r\nauthorization: Bearer no-key\r\ncontent-length: 1000000000\r\n\r\n`);
+  const part = Buffer.alloc(1_000_000, 'x');
+  let sent = 0;
+  for (; sent < 100 && !line.destroyed; sent++) await new Promise<void>((resolve) => (line.once('close', resolve), line.write(part, () => resolve())));
+  line.destroy();
+  assert.match(text, /^HTTP\/1\.1 404 /);
+  assert.ok(sent >= 16 && sent < 100, `${sent} MB`);
 });
 
 test('six calls for a key at once give six keys, and a refused one leaves nothing', async () => {

@@ -125,12 +125,12 @@ test('each check that a server lacks is named by its cases', async () => {
   const { code, out, named } = await tryAt(address, secret);
   assert.equal(code, 1);
   const wanted = Object.entries(cases).filter(([name, { answer, fetch, push }]) => answer.code === 'secret' || answer.code === 'not-after-end' || (fetch === 'refuses' && answer.code === 'bad-push' && branchFault((push as Push).line.replace(LINE, name)) !== null));
-  assert.equal(wanted.length, 27);
+  assert.equal(wanted.length, 28);
   assert.deepEqual(named, wanted.map(([name]) => name).sort());
   assert.match(out, /^line-40-digits\n  It reads like an id\.\n  The paper: .*\n  It answers 200, and right is 422 bad-push\.\n  It lets this in, and `fetch` brings it to nobody: .*\n$/m);
   assert.match(out, /^key-known\n.*\n.*\n  It answers 200, and right is 422 secret\.\n  It lets this in, and `fetch` brings it to nobody: The filter finds .*\n$/m);
   assert.match(out, /^line-not-after-end\n.*\n.*\n  It answers 200, and right is 409 not-after-end\.\n$/m);
-  assert.match(out, /27 things are not as the paper says, out of \d+ cases\.\n$/);
+  assert.match(out, /28 things are not as the paper says, out of \d+ cases\.\n$/);
 });
 
 test('what a language does by itself is named too', async () => {
@@ -189,6 +189,7 @@ test('the paper names what no case finds', async () => {
   const faults: [says: string, old: string, now: string][] = [
     ['the second page of a list', 'older: at > 0 ? String(at) : null', 'older: null'],
     ['a key that may only read', 'if (!who.write) return', 'if (false) return'],
+    ['a refusal to a program that is still sending', 'if (early && size > 4 * this.most.bytes) break;', 'if (early) break;'],
     ['With `--second-key-file` it also tries whether your own place is closed to the key of another person', '`own-${person}`', "'own-all'"],
     ['a fault of the server itself', "return refuse(503, 'away', 'The server cannot store or read at the moment.');", 'return answer(500, {});'],
     ['a place that is full', 'if (!place.hasRoom(this.room, line, fresh))', 'if (false)'],

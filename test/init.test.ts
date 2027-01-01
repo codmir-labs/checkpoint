@@ -169,6 +169,17 @@ test('a link to nowhere in the place of the store is in the way', { skip: proces
   assert.equal(statSync(join(dir, 'real')).mode & 0o777, 0o700);
 });
 
+test('a folder into which its owner cannot look keeps no other one open', { skip: process.platform === 'win32' }, async () => {
+  const dir = left({ 'init.lock': lock(), 'rules.json': '', 'objects/': '', 'refs/': '' });
+  chmodSync(dir, 0o700);
+  chmodSync(join(dir, 'objects'), 0o600);
+  chmodSync(join(dir, 'refs'), 0o755);
+  // The administrator can look into it, and for the test it is as for everybody else.
+  const ran = await run(process.execPath, [...before("const { lstatSync: lstat } = fs; fs.lstatSync = (path, how) => (/objects.info$/.test(path) && !(fs.statSync(path.slice(0, -5)).mode & 0o100) ? no('EACCES') : lstat(path, how))"), cliFile, 'init', dir]);
+  assert.deepEqual([ran.code, ran.err], [0, '']);
+  for (const name of ['', 'objects', 'refs']) assert.equal(statSync(join(dir, name)).mode & 0o777, 0o700, name);
+});
+
 test('an init that is refused leaves the rights of the folder as they are', { skip: process.platform === 'win32' }, async () => {
   const dir = left({ 'notes.txt': 'Mine.\n' });
   chmodSync(dir, 0o755);

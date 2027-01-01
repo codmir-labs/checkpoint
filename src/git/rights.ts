@@ -35,7 +35,7 @@ export function hasOpenPiece(dir: string): boolean {
       return about !== undefined && !about.isSymbolicLink() && (about.mode & 0o077) !== 0;
     });
   } catch {
-    // It is not for us to look into, and `init` says why.
+    // Its owner may have no right to look into it either, and closing it gives that back. When it is not ours, `init` says why.
     return true;
   }
 }

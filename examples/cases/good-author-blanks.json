@@ -1,6 +1,6 @@
 {
   "what": "Blanks around the name of the author.",
-  "rule": "Blanks around it are not looked at.",
+  "rule": "Blanks around it are not looked at",
   "push": {
     "whose": "shared",
     "line": "<line>",

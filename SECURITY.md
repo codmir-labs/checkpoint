@@ -105,11 +105,13 @@ The next section says who can open the store on your own computer.
 
 On Linux and macOS `init` closes the folder of a new store to every other account but the administrator. A folder that it makes is closed from its first moment on. One that was there before is closed, and then looked into: when something in it is a link, belongs to another account or is a folder that no `init` makes, `init` refuses. When it cannot close the folder, because that belongs to somebody else or the disk knows no rights, it makes the store and says that others can open it. That also holds for a folder of somebody else in which you call `init` as the administrator.
 
-**A store can be open all the same.** One of a version before 0.1.7 may be, and 0.1.7 could take over a folder in which another account had put something. An owner can open one again too: `chmod`, `git init --shared` in the store, and a copy by `git clone --bare` take the rights that the system or you give. `checkpoint verify` says when a store is open, with the command that closes it:
+**A store can be open all the same.** One of a version before 0.1.7 may be, and 0.1.7 could take over a folder in which another account had put something. An owner can open one again too: `chmod` does it, and so does `git init --bare --shared` in the store. `checkpoint verify` says when a store is open, with the command that closes it:
 
 ```sh
 chmod -R go= .checkpoint
 ```
+
+A copy by `git clone --bare` gets the rights that the system gives to new files, so others can often read it. For `checkpoint` it is no store, and `verify` says nothing of it. Close it in the same way: `chmod -R go= <folder>`.
 
 `save` says it too, once a day at most and beside its answer, and with `--json` only as `open_to_others` in the answer. Is the store open on purpose, then make an empty file `open-on-purpose` in it: `save` stays quiet, and `verify` says only that the file is there. Where others can write in the store, one of them can make it too, so look at that line.
 
