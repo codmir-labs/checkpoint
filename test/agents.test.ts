@@ -21,6 +21,13 @@ interface Hook {
   hooks?: Hook[];
 }
 
+/** The hooks of the page, in the order Claude Code, Codex, Copilot. */
+const settings = [...page.matchAll(/^```json\n([\s\S]*?)^```/gm)].map(([, text]) => JSON.parse(text!) as { hooks: Record<string, Hook[]> });
+const commandOf = (entry: Hook): string => {
+  const { command, bash } = entry.hooks?.[0] ?? entry;
+  return (command ?? bash)!;
+};
+
 /** A project with a store, a place for the marks, and a call of the stop script that gives its answer. It runs in another folder than the agent. */
 async function asker(): Promise<{ marks: string; cwd: string; ask(input: object): Promise<Answer> }> {
   const [marks, cwd] = [folder(), folder()];
@@ -144,7 +151,7 @@ test('the lines for the agent give a draft that save takes, and the call that sa
 });
 
 test('the lines and the brief together stay below what Claude Code takes from a hook', async () => {
-  const words = /memory\.md\\" && checkpoint brief --words (\d+)"/.exec(page)![1]!;
+  const words = /memory\.md\\" && checkpoint brief --words (\d+) /.exec(page)![1]!;
   const store = await newStore();
   for (const one of weeks(3)) await save(store, one, { changes: true });
   const { out } = await cli(['brief', '--words', words, '--store', store.dir]);
@@ -152,8 +159,12 @@ test('the lines and the brief together stay below what Claude Code takes from a 
   assert.ok(out.length + readFileSync(join(root, 'examples/agents/memory.md'), 'utf8').length < 10_000);
 });
 
+test('the README has the same hooks for Claude Code as the page', () => {
+  const [, text] = /^```json\n(\{\n  "hooks"[\s\S]*?)^```/m.exec(readFileSync(join(root, 'README.md'), 'utf8'))!;
+  assert.deepEqual((JSON.parse(text!) as { hooks: unknown }).hooks, settings[0]!.hooks);
+});
+
 test('the hooks of the page are JSON, and their commands give what each agent wants', async () => {
-  const settings = [...page.matchAll(/^```json\n([\s\S]*?)^```/gm)].map(([, text]) => JSON.parse(text!) as { hooks: Record<string, Hook[]> });
   assert.deepEqual(settings.map(({ hooks }) => Object.keys(hooks)), [['SessionStart', 'Stop'], ['SessionStart', 'Stop'], ['sessionStart', 'agentStop']]);
   const cwd = folder();
   await run('git', ['init', '--quiet'], { cwd });
@@ -165,15 +176,54 @@ test('the hooks of the page are JSON, and their commands give what each agent wa
   const texts: string[] = [];
   for (const { hooks } of settings) {
     for (const [name, [entry]] of Object.entries(hooks)) {
-      const { command, bash } = entry!.hooks?.[0] ?? entry!;
-      const { code, out, err } = await run('sh', ['-c', (command ?? bash)!], { cwd, env, input: '{"session_id": "one"}' });
+      const { code, out, err } = await run('sh', ['-c', commandOf(entry!)], { cwd, env, input: '{"session_id": "one"}' });
       assert.deepEqual([code, err], [0, ''], name);
       if (/stop/i.test(name)) assert.deepEqual(JSON.parse(out), {});
-      else texts.push(bash === undefined ? out : (JSON.parse(out) as { additionalContext: string }).additionalContext);
+      else texts.push(name === 'SessionStart' ? out : (JSON.parse(out) as { additionalContext: string }).additionalContext);
     }
   }
   assert.equal(texts.length, 3);
   for (const text of texts) assert.match(text, /^# Notes from the work so far[\s\S]*It says "stop"\./m);
   // Only Claude Code gets the lines from the hook.
   assert.deepEqual(texts.map((text) => text.startsWith('## Memory between sessions')), [true, false, false]);
+});
+
+test('without a store, or without the program, the hooks are quiet', { skip: process.platform === 'win32' }, async () => {
+  const lines = readFileSync(join(root, 'examples/agents/memory.md'), 'utf8');
+  // A folder in which a shell finds node, git and cat, and no checkpoint.
+  const tools = folder();
+  for (const name of ['node', 'git', 'cat']) symlinkSync((await run('sh', ['-c', `command -v ${name}`])).out.trim(), join(tools, name));
+  const sh = (await run('sh', ['-c', 'command -v sh'])).out.trim();
+  for (const without of ['store', 'program']) {
+    const cwd = folder();
+    await run('git', ['init', '--quiet'], { cwd });
+    if (without === 'program') await cli(['init'], { cwd });
+    mkdirSync(join(cwd, '.checkpoint-hooks'));
+    await run('cp', [script, join(root, 'examples/agents/memory.md'), join(cwd, '.checkpoint-hooks')]);
+    const PATH = without === 'program' ? tools : `${dirname(program())}${delimiter}${tools}`;
+    const outs: string[] = [];
+    for (const { hooks } of settings) {
+      for (const [name, [entry]] of Object.entries(hooks)) {
+        const { code, out, err } = await run(sh, ['-c', commandOf(entry!)], { cwd, env: { PATH, CLAUDE_PROJECT_DIR: cwd, TMPDIR: folder() }, input: '{"session_id": "one"}' });
+        assert.deepEqual([code, err], [0, ''], `${name} without the ${without}`);
+        outs.push(out);
+      }
+    }
+    // The lines say what the agent does then, and Copilot gets its JSON.
+    assert.deepEqual(outs, [lines, '{}\n', '', '{}\n', '{"additionalContext":""}\n', '{}\n']);
+  }
+});
+
+test('the question names the fields of what a person decided, and a draft with them is saved as their words', async () => {
+  const { marks, cwd, ask } = await asker();
+  await ask({ session_id: 'one' });
+  age(marks, 31);
+  const { reason } = await ask({ session_id: 'one' });
+  const sure = /as who, their exact words as "quote", and "sure": "(\w+)"/.exec(reason!)![1];
+  assert.equal(sure, 'said');
+  const item = { id: 'decision:plain-text', text: 'Mails are plain text.', who: 'Ingrid', quote: 'No pictures please.', sure, reason: 'Pictures land in the spam folder.' };
+  assert.equal((await cli(['save', '--changes'], { cwd, input: JSON.stringify({ envelope: { title: 'First', agent: { name: 'builder' } }, state: 'It stands.', items: [item] }) })).code, 0);
+  assert.match((await cli(['brief'], { cwd })).out, /Ingrid, \d{4}-\d\d-\d\d: "No pictures please\."/);
+  // It is asked after each half hour of work, so it stays short.
+  assert.ok(reason!.split(' ').length <= 115);
 });

@@ -5,6 +5,8 @@ import * as print from './cli/print.ts';
 import * as told from './cli/server.ts';
 import { USAGE } from './cli/usage.ts';
 import { shown } from './form/shown.ts';
+import { foreignPiece, isOfAnother, isOnPurpose, isTimeToSay, writeForeign, writeOpen } from './git/rights.ts';
+import { shownName } from './git/store.ts';
 import * as checkpoint from './index.ts';
 import { CheckpointError, type Store } from './index.ts';
 import { spanOf } from './record/rows.ts';
@@ -127,9 +129,9 @@ const agent = (flags: Values): { agent?: { name: string } } => (flags.agent === 
 const given = <K extends string, V>(key: K, value: V | undefined): { [key in K]?: V } => (value === undefined ? {} : ({ [key]: value } as { [key in K]?: V }));
 
 /** Tells what was written. The checkpoint is there by now, so nothing in here may fail because of a server. */
-async function said(flags: Values, where: Store, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'kept' | 'still_taken_back' | 'still_superseded'>>): Promise<void> {
+async function said(flags: Values, where: Store, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'kept' | 'still_taken_back' | 'still_superseded'>>, more: object = {}): Promise<void> {
   const large = await checkpoint.tooLargeToPush(where, value.id).catch(() => null);
-  if (flags.json) return json({ ...value, ...(large && { too_large_to_push: { bytes: large.bytes, most: large.most } }) });
+  if (flags.json) return json({ ...value, ...more, ...(large && { too_large_to_push: { bytes: large.bytes, most: large.most } }) });
   out(`Saved ${print.short(value.id)} on ${value.branch}: ${value.title} (${print.writeShortCounts(value.counts)})\n`);
   if (value.kept) out(`${value.kept} ${value.kept === 1 ? 'item was' : 'items were'} not in the list and still ${value.kept === 1 ? 'holds' : 'hold'}, so ${value.kept === 1 ? 'it was' : 'they were'} kept.\n`);
   out(print.writeStillTakenBack(value.still_taken_back ?? []));
@@ -148,7 +150,7 @@ const commands: Record<string, Command> = {
       const open = checkpoint.isOpenToOthers(made);
       if (flags.json) json({ store: made.dir, id: made.id, open_to_others: open });
       else out(`Made a store in ${folder ?? flags.store ?? process.env['CHECKPOINT_STORE'] ?? checkpoint.STORE_NAME}.\n`);
-      if (open) note('Other accounts on this computer can open this store: its folder could not be closed to them. Nothing is wrong with the store, but keep nothing private in it.\n');
+      if (open) note(`Other accounts on this computer can open this store: its folder ${isOfAnother(made) ? 'belongs to one of them' : 'could not be closed to them'}. Nothing is wrong with the store, but keep nothing private in it.\n`);
     },
   },
   save: {
@@ -168,7 +170,10 @@ const commands: Record<string, Command> = {
       const saved = await checkpoint.save(where, written ?? readInput(file), { changes, seal: !flags['no-seal'], ...given('branch', flags.branch), ...given('record', record) });
       // Before the answer, because a reader that closes the pipe ends the program.
       if (flags['delete-draft']) deleteDraft(file!);
-      await said(flags, where, saved);
+      const open = checkpoint.isOpenToOthers(where) && !isOnPurpose(where);
+      // With --json it stands in the answer and nowhere else: whoever reads both channels as one still gets JSON.
+      await said(flags, where, saved, open ? { open_to_others: true } : {});
+      if (open && !flags.json && isTimeToSay(where)) note(writeOpen(where));
     },
   },
   log: {
@@ -349,9 +354,14 @@ const commands: Record<string, Command> = {
     words: [0, 0],
     flags: [],
     async run(_, flags) {
-      const found = await checkpoint.verify(store(flags));
-      if (flags.json) json(found);
+      const where = store(flags);
+      const found = await checkpoint.verify(where);
+      const [open, piece] = [checkpoint.isOpenToOthers(where), foreignPiece(where)];
+      // No fault: the store is whole, and the exit code says only that.
+      if (flags.json) json({ ...found, open_to_others: open || piece !== null });
       else {
+        if (open && !isOnPurpose(where)) out(writeOpen(where));
+        if (piece !== null && !isOnPurpose(where)) out(writeForeign(where, shownName(piece)));
         out(found.problems.map(({ checkpoint: id, problem }) => `${id ? `${print.short(id)}  ` : ''}${problem}\n`).join(''));
         out(print.writeRecordStates(found.records));
         if (found.without_event > 0) out(`${print.many(found.without_event, 'checkpoint')} ${found.without_event === 1 ? 'has' : 'have'} no event. \`checkpoint events --rebuild\` adds what is missing.\n`);

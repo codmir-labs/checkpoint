@@ -163,8 +163,10 @@ test('the example server answers a push as the paper says', async () => {
   assert.deepEqual([ask('POST', '', { ...push, more: 1 }), ask('POST', '', odd({ more: 1 }))], ['422 bad-push', '422 bad-push']);
   says(server, 'So are `files` that are not exactly the three.');
   assert.equal(ask('POST', '', odd({ files: { ...a.files, 'run.sh': '' } })), '422 bad-push');
-  says(server, 'A text with one is refused, as `not-whole` or as `bad-push`.');
-  for (const half of [{ commit: `${a.commit}\ud800` }, { files: { ...a.files, 'state.md': 'a\ud800\n' } }, remake(a, { 'state.md': 'a\ud800\n' })]) assert.match(ask('POST', '', odd(half)), /^422 (not-whole|bad-push) /);
+  says(server, 'A text with one is a `bad-push`. When its id does not fit either, `not-whole` is right too.');
+  const half = remake(a, { 'state.md': 'a\ud800\n' });
+  assert.equal(ask('POST', '', { ...push, to: half.id, checkpoints: [half] }), `422 bad-push ${half.id}`);
+  for (const one of [{ commit: `${a.commit}\ud800` }, { files: { ...a.files, 'state.md': 'a\ud800\n' } }]) assert.match(ask('POST', '', odd(one)), /^422 (not-whole|bad-push) /);
   assert.equal(ask('POST', '', push), '200');
   says(server, 'and `ids` names the child');
   assert.equal(ask('POST', '', { ...push, from: a.id, to: c.id, checkpoints: [c] }), `422 parent-missing ${c.id}`);
@@ -174,7 +176,7 @@ test('the example server answers a push as the paper says', async () => {
   assert.deepEqual([ask('POST', '', { ...push, from: a.id, to: b.id, checkpoints: [b] }), ask('POST', '', push)], ['200', '200']);
   assert.deepEqual([ask('GET', ''), ask('GET', '?whose=own'), ask('GET', '?whose=shared')], ['200', '200', '200']);
   assert.equal(real.place('tea-shop', 'own', 'ingrid').all.size, 2);
-  says(server, 'A cursor that the server did not give is a `404`.');
+  says(server, 'A cursor that cannot be one of the server\'s is a `404`.');
   for (const cursor of ['x', '-1', '3', '1.5']) assert.equal(ask('GET', `?older=${cursor}`), '404', cursor);
   says(server, 'and without `line` for `main`');
   assert.equal(ask('GET', '/brief'), '200');

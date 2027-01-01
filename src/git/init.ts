@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { accessSync, chmodSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { accessSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from '../errors.ts';
+import { closeToOthers, hasOpenFolder, isForeign, isOpenToOthers } from './rights.ts';
 import { checkGit, git } from './run.ts';
 import { STORE_FORMAT, type Store } from './store.ts';
 
@@ -61,10 +62,14 @@ export async function initStore(path: string): Promise<Store> {
     let began = false;
     try {
       if (isMade(dir)) throw isThere();
-      mkdirSync(dir, { recursive: true });
+      makeFolder(dir);
       accessSync(dir, constants.W_OK);
+      if (isOpenToOthers({ dir }) || hasOpenFolder(dir)) {
+        // What is refused here keeps its rights. But others can still put something in, so only the look behind this one counts.
+        lookAt(dir);
+        closeToOthers(dir);
+      }
       lookAt(dir);
-      closeToOthers(dir);
       mkdirSync(own);
       began = true;
       return await makeStore(dir, own);
@@ -90,17 +95,19 @@ function inWords(error: unknown): unknown {
   return error;
 }
 
-/** A checkpoint holds what people said. Git's files take the rights of the umask, so the folder around them lets nobody else in. */
-function closeToOthers(dir: string): void {
-  try {
-    chmodSync(dir, 0o700);
-  } catch {
-    // The folder is somebody else's, or the disk knows no rights. The store works there too, and `isOpenToOthers` says so.
+/** A new folder is closed from its first moment on. Those above it get the rights that the system gives. */
+function makeFolder(dir: string): void {
+  for (const above of [false, true]) {
+    try {
+      mkdirSync(dir, { mode: 0o700 });
+      return;
+    } catch (error) {
+      if (statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
+      if (above || codeOf(error) !== 'ENOENT') throw error;
+      mkdirSync(dirname(dir), { recursive: true });
+    }
   }
 }
-
-/** Whether other accounts of this computer have a right to the folder of a store. On Windows the rights are others, and nobody looks. */
-export const isOpenToOthers = ({ dir }: Store): boolean => process.platform !== 'win32' && (statSync(dir).mode & 0o077) !== 0;
 
 function clear(own: string): void {
   try {
@@ -122,8 +129,13 @@ function lookAt(dir: string): void {
 function isLeft(dir: string, entry: Dirent, fromInit: boolean): boolean {
   const { name } = entry;
   const file = join(dir, name);
+  const isOurs = (place: string): true => {
+    if (isForeign(dir, place)) throw new CheckpointError('EXISTS', 'The store cannot be made here: something in this folder belongs to another account, which could read along. Take a new folder.');
+    return true;
+  };
+  isOurs(file);
   if (entry.isDirectory()) {
-    return (OWN.test(name) && isOwn(file)) || (fromInit && ['objects', 'refs'].includes(name) && readdirSync(file, { recursive: true, withFileTypes: true }).every((inside) => inside.isDirectory()));
+    return (OWN.test(name) && isOwn(file)) || (fromInit && ['objects', 'refs'].includes(name) && readdirSync(file, { recursive: true, withFileTypes: true }).every((inside) => inside.isDirectory() && isOurs(join(inside.parentPath, inside.name))));
   }
   if (!entry.isFile() && !entry.isSymbolicLink()) return false;
   const text = read(file, entry.isFile() ? undefined : (one) => readlinkSync(one));
@@ -163,7 +175,7 @@ async function makeStore(dir: string, own: string): Promise<Store> {
   writeFileSync(join(own, 'store.json'), `${JSON.stringify({ format: STORE_FORMAT, id })}\n`);
   await git(own, ['init', '--quiet', '--bare', '--template=', '--initial-branch=main', '--object-format=sha1', '--ref-format=files']);
   for (const name of Object.keys(OURS)) putInPlace(dir, own, name);
-  for (const name of FOLDERS) mkdirSync(join(dir, name), { recursive: true });
+  for (const name of FOLDERS) mkdirSync(join(dir, name), { recursive: true, mode: 0o700 });
   for (const name of ['HEAD', 'config']) putInPlace(dir, own, name);
   await takeAway(dir, own);
   if (!putInPlace(dir, own, 'store.json')) throw isThere();

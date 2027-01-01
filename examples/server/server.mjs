@@ -1,9 +1,9 @@
 // A small server for docs/SERVER.md: one process, files on a disk. README.md says how to start it and what it is not good for.
 // Needs `npm run build` first.
 import { createHash, randomBytes } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { branchFault, compareItems, countWords, makeLook, PUSH_BYTES, PUSH_MOST } from '../../dist/index.js';
@@ -28,10 +28,47 @@ function writeWhole(folder, name, value) {
   const part = join(folder, `${name}.part`);
   writeFileSync(part, JSON.stringify(value), { mode: 0o600, flush: true });
   renameSync(part, join(folder, name));
+  forceFolder(folder);
+}
+
+function forceFolder(folder) {
   if (process.platform === 'win32') return;
   const about = openSync(folder, 'r');
   fsyncSync(about);
   closeSync(about);
+}
+
+/** When the computer goes down in the middle of `writeWhole`, a file with all its texts is left that nobody reads. One in `_keys` can be of a call that is at work just now. */
+function clearParts(folder, before = Infinity) {
+  const old = readdirSync(folder).filter((name) => name.endsWith('.part') && (lstatSync(join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0) < before);
+  for (const name of old) rmSync(join(folder, name), { force: true });
+  if (old.length > 0) forceFolder(folder);
+}
+const foldersIn = (folder) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => join(folder, name)) : []);
+
+/**
+ * A new folder is closed from its first moment on, and one that others can only read is closed now. Where others can write,
+ * one of them may have put a key of their own there, or stand in a folder and read along, and closing it would not help.
+ */
+function closeFolder(folder) {
+  if (!existsSync(folder)) {
+    mkdirSync(dirname(folder), { recursive: true });
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+  }
+  // On Windows the rights are others, and nobody looks.
+  const myself = process.geteuid?.();
+  if (myself === undefined) return;
+  const { uid, mode } = statSync(folder);
+  if (uid !== myself) throw new Error('The folder of the server belongs to another account of this computer. Take one of your own.');
+  const isWritable = 'Other accounts of this computer can write in the folder of the server. Close it with `chmod -R go=` and start again. What is theirs in it is refused then too.';
+  if ((mode & 0o022) !== 0) throw new Error(isWritable);
+  if ((mode & 0o077) !== 0) chmodSync(folder, 0o700);
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    const about = lstatSync(join(entry.parentPath, entry.name), { throwIfNoEntry: false });
+    if (about && (about.uid !== myself || about.isSymbolicLink())) throw new Error('In the folder of the server is a link, or something that belongs to another account of this computer. Take a new one.');
+    // Who stands in there already can go on, also when the folder around it is closed.
+    if (about?.isDirectory() && (about.mode & 0o022) !== 0) throw new Error(isWritable);
+  }
 }
 
 /** Own or shared, of one project. Each push is one file, so it is stored whole or not at all. */
@@ -100,6 +137,7 @@ export class CheckpointServer {
   #places = new Map();
 
   constructor(folder) {
+    closeFolder(folder);
     this.#folder = folder;
   }
 
@@ -215,6 +253,10 @@ export class CheckpointServer {
 
   /** Listens on this computer only. Gives the address of a project, and the server to close it. */
   listen(port = 0) {
+    for (const project of foldersIn(this.#folder)) {
+      if (project === join(this.#folder, KEYS)) clearParts(project, Date.now() - 60_000);
+      else foldersIn(project).forEach((place) => clearParts(place));
+    }
     const server = createServer(async (request, response) => {
       const asked = { method: request.method, url: request.url, authorization: request.headers.authorization };
       const say = ({ status, body }) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -240,9 +282,8 @@ export class CheckpointServer {
   /** Takes the text of a checkpoint out of all places of a project. Its id, its parents and its place in the list stay. Gives in how many places it was. */
   takeOut(project, id) {
     let places = 0;
-    const at = join(this.#folder, project);
-    for (const name of existsSync(at) ? readdirSync(at) : []) {
-      const folder = join(at, name);
+    for (const folder of foldersIn(join(this.#folder, project))) {
+      clearParts(folder);
       for (const file of readdirSync(folder).filter((one) => /^\d{8}\.json$/.test(one))) {
         const push = readJson(join(folder, file));
         if (!push.checkpoints.some((one) => one.id === id && one.files)) continue;

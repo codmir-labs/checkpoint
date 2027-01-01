@@ -10,9 +10,11 @@ With Claude Code the start hook brings the lines too, so they arrive each time. 
 
 | | Tried? |
 | --- | --- |
-| Claude Code | Yes, with version 2.1.354. [What we saw](#what-we-saw). |
+| Claude Code | Only `claude -p`, with version 2.1.354 and the model Sonnet 5.6. [What we saw](#what-we-saw). |
 | Codex CLI, GitHub Copilot CLI | **No.** The setup follows their documents, read on 31 December 2026. |
 | The others | **No.** Only what their documents say. |
+
+The sessions that we saw had one model. They do not show that a different model can go on.
 
 Make a store in the folder of your project first: `checkpoint init`.
 
@@ -21,13 +23,25 @@ Then copy the two files of [`examples/agents/`](../examples/agents) into a folde
 - [`memory.md`](../examples/agents/memory.md) has the lines. Change them as you like.
 - [`ask-to-save.mjs`](../examples/agents/ask-to-save.mjs) is the stop hook. It is for all three agents below and needs only Node.
 
-An agent that starts on a fresh computer each time, as many do in the cloud, finds no store there.
+## Where there is no store
+
+The git of your code ignores `.checkpoint`. So a clone, a worktree and a fresh computer in the cloud come without it. There `checkpoint brief` ends with the code 1 and says "There is no store here", the start hook gives the lines and no brief, and the stop hook asks nothing.
+
+- **A worktree inside your project** finds your store, because Checkpoint also looks in the folders above. By its documents `claude --worktree` makes its worktrees there, in `.claude/worktrees/`. Whether Claude Code may then write a draft into the store of the main folder we have not tried.
+- **A worktree beside your project** does not find it. Name the store before you start the agent: `export CHECKPOINT_STORE=/path/to/your-project/.checkpoint`. The commands, the stop hook and the lines for the agent go by it.
+- **Another computer** needs `checkpoint init`. The store is empty then. With a server, [`checkpoint pull`](COMMANDS.md#on-several-computers) fills it.
+- `.checkpoint-hooks` and the settings have to be there too. Put them into the git of your code if worktrees and clones shall have them.
+- Do not copy `.checkpoint` into a worktree, and do not name it in `.worktreeinclude`. The copy would be a second memory, and what is saved in one is not in the other.
+
+The start hook is as quiet about a store that cannot be read, or where there is no program `checkpoint`. The lines tell the agent to run `checkpoint brief` by itself when none stands there, and so it hears the reason. We tried the commands of this section in a shell, and none of it with an agent.
 
 ## The stop hook
 
-An agent stops after each answer. When 30 minutes have gone by since its first stop, or since it was asked last, the script lets it go on once and asks it to save what is new. It never asks twice in a row, and never where there is no store, for example in the copy of a colleague.
+**It waits 30 minutes before it asks.** That is no fault. An agent stops after each answer, and the script runs each time. At the first stop of a session it only starts its clock. At the first stop after 30 minutes it asks the agent to save what is new, lets it go on once, and starts the clock again. So a session with one answer, or a shorter one, is never asked.
 
-It does not ask in the first 30 minutes, or in the middle of one long answer. When somebody closes the window, it does not ask either. There only the lines help.
+It never asks twice in a row. It goes by its own clock and does not look when the last save was, so it can ask right after one. It does not ask in the middle of one long answer, when somebody closes the window, or where there is no store. In the first two cases only the lines help.
+
+To have it ask sooner, change `MINUTES` in your copy of `ask-to-save.mjs`.
 
 The hook that runs at the end of a session is no place to save: the model cannot answer there any more, and only the model can write the draft.
 
@@ -39,7 +53,7 @@ The hook that runs at the end of a session is no place to save: the model cannot
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/memory.md\" && checkpoint brief --words 900", "timeout": 30 }] }
+      { "hooks": [{ "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/memory.md\" && checkpoint brief --words 900 2>/dev/null || true", "timeout": 30 }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10 }] }
@@ -59,11 +73,12 @@ The hook that runs at the end of a session is no place to save: the model cannot
 }
 ```
 
+- The start hook gives the lines of `memory.md` and the brief. The brief goes to Claude Code, and Claude Code sends it to its model. Checkpoint itself sends nothing there.
 - The hooks and the `allow` part count once you have accepted the folder in Claude Code. `claude -p` never asks for that: there the hooks run anyway, and the `allow` part is ignored. Give the same rules with `--allowedTools`.
 - What the rules allow: [by the documents](https://code.claude.com/docs/en/permissions#compound-commands) each part of a joined command needs a rule of its own, so `checkpoint save x && rm y` is not covered. For `$(...)` inside a command we did not find it said, and we tried none of this. `save` may read any file as a draft or a record, and with `--delete-draft` it deletes the one draft that it has saved. The `Edit` rule covers only files with such a name in `.checkpoint`.
 - By its documents the start hook also runs after `/clear` and after the chat was shortened, so the lines and the brief come back.
 - **Why 900 words:** Claude Code takes at most 10,000 characters from a hook. When the text is longer, the model gets only the first 2,000 and the name of a file with the rest. The lines and the brief of the made-up day have about 6,200 together, and nothing is left out. With a made-up memory of 21 days and 617 items they have about 7,400, and about 9,900 when the picture is as long as it may be, in long words. Longer words or addresses can go above the limit. Take fewer words when that happens.
-- **With `CLAUDE.md` in place of the hook:** put the lines there and take `checkpoint brief --words 1200` alone as the start hook. Claude Code reads `AGENTS.md` by itself only from version 2.1.277 on, and only where no `CLAUDE.md` or `CLAUDE.local.md` is in the folder or in one above it. Where there is one, put the line `@AGENTS.md` into a `CLAUDE.md`. And it reads none of them in a folder that nobody has accepted, and says nothing about it: start `claude` there once and accept it.
+- **With `CLAUDE.md` in place of the hook:** put the lines there and take `checkpoint brief --words 1200 2>/dev/null || true` alone as the start hook. Claude Code reads `AGENTS.md` by itself only from version 2.1.277 on, and only where no `CLAUDE.md` or `CLAUDE.local.md` is in the folder or in one above it. Where there is one, put the line `@AGENTS.md` into a `CLAUDE.md`. And it reads none of them in a folder that nobody has accepted, and says nothing about it: start `claude` there once and accept it.
 
 ## Codex CLI
 
@@ -73,7 +88,7 @@ Put the lines of `memory.md` into `AGENTS.md`, and this into `.codex/hooks.json`
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "checkpoint brief --words 1200", "timeout": 30 }] }
+      { "hooks": [{ "type": "command", "command": "checkpoint brief --words 1200 2>/dev/null || true", "timeout": 30 }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.checkpoint-hooks/ask-to-save.mjs\"", "timeout": 10 }] }
@@ -93,7 +108,7 @@ Put the lines of `memory.md` into `AGENTS.md`, and this into `.github/hooks/chec
   "version": 1,
   "hooks": {
     "sessionStart": [
-      { "type": "command", "bash": "checkpoint brief --words 1200 | node -p 'JSON.stringify({ additionalContext: require(\"fs\").readFileSync(0, \"utf8\") })'", "timeoutSec": 30 }
+      { "type": "command", "bash": "checkpoint brief --words 1200 2>/dev/null | node -p 'JSON.stringify({ additionalContext: require(\"fs\").readFileSync(0, \"utf8\") })'", "timeoutSec": 30 }
     ],
     "agentStop": [
       { "type": "command", "bash": "node .checkpoint-hooks/ask-to-save.mjs", "timeoutSec": 10 }
@@ -122,12 +137,13 @@ Nine sessions of `claude -p` with the model Sonnet 5.6, in a made-up tea shop, i
 - The second one was asked what had been decided and why. It answered right from the brief. Then it did the next piece of work and saved by itself again: the task that waited was closed, and a new decision was there.
 - Both still deleted the draft with `rm`. A third session did the first piece of work again in a new folder with `--delete-draft`, and without a right to `rm`: it saved by itself at the first try, and the draft was gone.
 - The stop hook did not ask in any of them, because 30 minutes were not over. So nothing but the lines made the agent save.
+- So these three show that the lines and the brief worked with this model. They do not show the stop hook at work, and they do not show a handover to a different model.
 
 **In the six sessions before, with the lines only in `AGENTS.md` or `CLAUDE.md`:**
 
 - Claude Code never loaded the file, because nobody had accepted the folder. In an accepted one it knew the file at once. A whole piece of work there we have not tried.
 - In three sessions the agent opened the file by itself while it looked around, and saved. In the two others that had work to save, nothing was saved until the stop hook asked.
-- The stop hook has to name the form. When it only said "save", the agent guessed the fields one by one until its turns were used up. With the form in the question it saved, after one refused draft, but left a finished task open and a decision standing that no longer held. So we added to the question what a new item needs and how a task ends. These sentences we did not try with a model. To see the hook at work we set its clock back by 31 minutes.
+- The stop hook has to name the form. When it only said "save", the agent guessed the fields one by one until its turns were used up. With the form in the question it saved, after one refused draft, but left a finished task open and a decision standing that no longer held. So we added to the question what a new item needs and how a task ends. Later somebody followed this page, and a decision of a person was saved as one that the agent had concluded, so the question now names `quote` and `sure` too. These sentences we did not try with a model. To see the hook at work we set its clock back by 31 minutes.
 
 **The draft goes through a file,** because `claude -p` refused the JSON as a `<<'END'` in the command line: it could not check it.
 

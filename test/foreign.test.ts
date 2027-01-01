@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { tryGit } from '../src/git/run.ts';
 import { blame, brief, openStore, save, show, verify, type Item, type Store } from '../src/index.ts';
@@ -35,14 +35,40 @@ test('the settings of a store cannot make git start a program or write less care
   for (const [name, value] of Object.entries(wanted)) assert.equal((await tryGit(store.dir, ['config', '--get', name])).out.toString(), `${value}\n`, name);
 });
 
-test('a link in place of a file, or a section that names hooks, is refused', async () => {
-  for (const name of ['events.jsonl', 'records', 'rules.json', 'config']) {
-    const { dir } = await newStore();
-    if (name === 'records') mkdirSync(join(dir, name));
-    renameSync(join(dir, name), `${dir}-${name}`);
-    symlinkSync(`${dir}-${name}`, join(dir, name));
+test('a link in place of a piece, or a section that names hooks, is refused', async () => {
+  const whole = await newStore();
+  await save(whole, draft('First', [task('a')]), { record: [{ n: 1, time: '2026-03-02T09:52:10Z', kind: 'asked', text: 'Take 3.90.' }] });
+  const part = readdirSync(join(whole.dir, 'objects')).find((name) => name.length === 2)!;
+  const files = ['store.json', 'events.jsonl', 'rules.json', 'HEAD', 'config', 'packed-refs', 'reader.json'];
+  const folders = ['records', 'salts', 'servers', 'objects', `objects/${part}`, 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags', 'refs/remotes', 'logs'];
+  for (const name of [...files, ...folders]) {
+    const dir = join(folder(), 'store');
+    cpSync(whole.dir, dir, { recursive: true });
+    const other = `${dir}-other`;
+    if (existsSync(join(dir, name))) renameSync(join(dir, name), other);
+    else if (files.includes(name)) writeFileSync(other, '');
+    else mkdirSync(other);
+    symlinkSync(other, join(dir, name));
     const { code, message } = await refusal(() => openStore(dir));
     assert.deepEqual([code, message], ['STORE', `"${name}" in the store is a link, and that is not allowed.`]);
+  }
+  // git makes folders for the parts of a name, and a link in there would lead the writing out as well.
+  for (const name of ['refs/heads/mail', 'refs/heads/shop/mail', 'refs/remotes/home/own', 'logs/refs', 'objects/info/alternates', 'objects/pack/a.pack', 'salts/a', 'servers/home.json']) {
+    const dir = join(folder(), 'store');
+    cpSync(whole.dir, dir, { recursive: true });
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    symlinkSync(folder(), join(dir, name));
+    assert.equal((await refusal(() => openStore(dir))).message, `"${name}" in the store is a link, and that is not allowed.`);
+  }
+  // A link to the whole store is a way to it, and a link that is no piece of it stays what it is.
+  symlinkSync(whole.dir, `${whole.dir}-link`);
+  symlinkSync(join(folder(), 'draft.json'), join(whole.dir, 'draft-mine.json'));
+  assert.equal((await save(openStore(`${whole.dir}-link`), draft('Second', [task('b')]), { changes: true })).title, 'Second');
+  // git follows these files like a link.
+  for (const name of ['commondir', 'objects/info/alternates']) {
+    writeFileSync(join(whole.dir, name), '../other\n');
+    assert.equal((await refusal(() => openStore(whole.dir))).message, `"${name}" in the store leads git to another folder, and that is not allowed.`);
+    rmSync(join(whole.dir, name));
   }
   for (const section of ['[hook "a"]\n\tevent = none', '[include]\n\tpath = none', '[includeIf "gitdir:x"]\n\tpath = none']) {
     const { dir } = await newStore();

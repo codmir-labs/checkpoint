@@ -22,7 +22,7 @@
         "files": {
           "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Long 1\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"bb994f67d842754ca189571a7a79c666a64c7ec8\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:01:00Z\",\n    \"to\": \"2026-01-05T09:01:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:01:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
           "items.jsonl": "{\"id\":\"task:long-0000\",\"kind\":\"task\",\"text\":\"Do 0.\",\"status\":\"open\",\"who\":\"builder\",\"changed_by\":null,\"quote\":null,\"valid_from\":\"2026-01-05T09:00:00Z\",\"valid_to\":null,\"supersedes\":[],\"contradicts\":[],\"source\":[],\"sure\":\"inferred\",\"reason\":null}\n{\"id\":\"task:long-0001\",\"kind\":\"task\",\"text\":\"Do 1.\",\"status\":\"open\",\"who\":\"builder\",\"changed_by\":null,\"quote\":null,\"valid_from\":\"2026-01-05T09:01:00Z\",\"valid_to\":null,\"supersedes\":[],\"contradicts\":[],\"source\":[],\"sure\":\"inferred\",\"reason\":null}\n",
-          "state.md": "The crede~~ntials for the shop are here, on the page of the shop: q7Rk2vXw9Lm4Tz8Bn3Yc6Hd5\n"
+          "state.md": "The crede~~ntials for the shop are here, on the page of the shop: q7Rk2vXw9Lm4~~Tz8Bn3Yc6Hd5\n"
         }
       }
     ]

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { initStore, openStore, save, verify } from '../src/index.ts';
 import { checkGit } from '../src/git/run.ts';
-import { cli, cliFile, draft, folder, refusal, run, task } from './help.ts';
+import { before, cli, cliFile, draft, folder, notOurs, refusal, run, task } from './help.ts';
 
 const NAMES = ['.gitignore', 'HEAD', 'config', 'events.jsonl', 'objects', 'objects/info', 'objects/pack', 'refs', 'refs/heads', 'refs/tags', 'rules.json', 'store.json'];
 const HEAD = 'ref: refs/heads/main\n';
@@ -35,8 +35,6 @@ const look = (dir: string): unknown[] => names(dir).map((name) => {
   return [name, about.mode, about.mtimeMs, about.isFile() ? readFileSync(join(dir, name), 'utf8') : about.isSymbolicLink() ? readlinkSync(join(dir, name)) : ''];
 });
 
-/** What a process does first, so that it finds a file system that can do less. */
-const before = (steps: string): string[] => ['--import', `data:text/javascript,${encodeURIComponent(`import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const no = (code) => { throw Object.assign(new Error('Not here.'), { code }); }; ${steps}; syncBuiltinESMExports();`)}`];
 const NO_LINKS = "fs.linkSync = () => no('EPERM')";
 
 test('a new store holds what git makes and our files, and nothing else', async () => {
@@ -60,6 +58,7 @@ test('a new store belongs to one account, whatever the system lets others read',
       const ran = await run('sh', ['-c', `umask ${umask}; exec "$0" "$@"`, process.execPath, cliFile, 'init', name], { cwd: dir });
       assert.equal(ran.code, 0, ran.err);
       assert.equal(statSync(join(dir, name)).mode & 0o777, 0o700, `${name} with ${umask}`);
+      for (const inside of ['objects', 'objects/pack', 'refs/heads']) assert.equal(statSync(join(dir, name, inside)).mode & 0o777, 0o700, `${name}/${inside} with ${umask}`);
     }
     // Only the store is closed, not the folder that had to be made for it.
     assert.equal(statSync(join(dir, 'new')).mode & 0o777, 0o777 & ~parseInt(umask, 8));
@@ -71,14 +70,22 @@ test('a new store belongs to one account, whatever the system lets others read',
 });
 
 test('a store that cannot be closed is made, and init says that others can open it', { skip: process.platform === 'win32' }, async () => {
-  // The folder is somebody else's, or the disk takes the call and knows no rights.
-  for (const steps of ["fs.chmodSync = () => no('EPERM')", 'fs.chmodSync = () => {}']) {
+  const cases: [steps: string, mode: number, says: RegExp][] = [
+    // The folder is somebody else's, or the disk takes the call and knows no rights.
+    ["fs.chmodSync = () => no('EPERM')", 0o777, /its folder could not be closed to them\./],
+    ['fs.chmodSync = () => {}', 0o777, /its folder could not be closed to them\./],
+    // Somebody with all rights closes it, and its owner can open it again at any time. All in it is the owner's too, as on a disk without rights.
+    [notOurs('() => true'), 0o700, /its folder belongs to one of them\./],
+  ];
+  for (const [steps, mode, says] of cases) {
     for (const flags of [[], ['--json']]) {
-      const dir = folder();
+      // With a piece that an init left: where all belongs to the owner of the folder, that one is no stranger.
+      const dir = left({ 'rules.json': RULES });
       chmodSync(dir, 0o777);
       const { code, out, err } = await run(process.execPath, [...before(steps), cliFile, 'init', dir, ...flags]);
-      assert.deepEqual([code, statSync(dir).mode & 0o777], [0, 0o777]);
+      assert.deepEqual([code, statSync(dir).mode & 0o777], [0, mode]);
       assert.match(err, /^Other accounts on this computer can open this store: [^\n]+\n$/);
+      assert.match(err, says);
       if (flags.length > 0) assert.equal((JSON.parse(out) as { open_to_others: boolean }).open_to_others, true);
       assert.equal((await verify(openStore(dir))).ok, true);
     }
@@ -86,6 +93,64 @@ test('a store that cannot be closed is made, and init says that others can open 
   const closed = await cli(['init', join(folder(), 'store'), '--json']);
   assert.equal((JSON.parse(closed.out) as { open_to_others: boolean }).open_to_others, false);
   assert.equal((await cli(['init', join(folder(), 'store')])).err, '');
+});
+
+test('a new folder is closed from its first moment on, and one that was there before the last look into it', { skip: process.platform === 'win32' }, async () => {
+  // Writes down the rights of the store each time when something is made in it or looked up.
+  const watch = "const seen = []; for (const name of ['readdirSync', 'mkdirSync', 'linkSync', 'writeFileSync']) { const real = fs[name]; fs[name] = (...how) => { const gives = real(...how); if (fs.existsSync(process.env.DIR)) seen.push(name + ' ' + (fs.statSync(process.env.DIR).mode & 0o777).toString(8)); return gives; }; } process.on('exit', () => console.log(seen.join('\\n')))";
+  for (const there of [false, true]) {
+    const dir = join(folder(), 'store');
+    if (there) mkdirSync(dir);
+    if (there) chmodSync(dir, 0o777);
+    const { code, out } = await run('sh', ['-c', 'umask 000; exec "$0" "$@"', process.execPath, ...before(watch), cliFile, 'init', dir], { env: { DIR: dir } });
+    assert.equal(code, 0);
+    const seen = out.trim().split('\n').slice(1);
+    // The folder was there and open: one look, which can only refuse.
+    assert.deepEqual(seen.filter((line) => !line.endsWith(' 700')), there ? ['readdirSync 777'] : []);
+    assert.ok(seen.indexOf('readdirSync 700') > seen.indexOf('readdirSync 777'));
+  }
+});
+
+test('a piece of another account is no piece of a store', { skip: process.platform === 'win32' }, async () => {
+  const pieces = { 'rules.json': RULES, 'events.jsonl': '', 'objects/pack/': '', 'refs/heads/': '', [`${OWN}/HEAD`]: HEAD };
+  for (const theirs of ['rules.json', 'events.jsonl', 'objects', 'objects/pack', 'refs', 'refs/heads', OWN]) {
+    for (const mode of [0o777, 0o700]) {
+      const dir = left(pieces);
+      chmodSync(dir, mode);
+      const ran = await run(process.execPath, [...before(notOurs(`(path) => path.endsWith(${JSON.stringify(`/${theirs}`)})`)), cliFile, 'init', dir]);
+      assert.deepEqual([ran.code, ran.err], [1, 'The store cannot be made here: something in this folder belongs to another account, which could read along. Take a new folder.\n'], theirs);
+      assert.deepEqual([statSync(dir).mode & 0o777, existsSync(join(dir, 'store.json'))], [mode, false]);
+    }
+  }
+});
+
+test('what comes into an open folder before it is closed is looked at too', { skip: process.platform === 'win32' }, async () => {
+  const dir = folder();
+  chmodSync(dir, 0o777);
+  // Somebody is faster than the closing.
+  const ran = await run(process.execPath, [...before("const { chmodSync: change } = fs; fs.chmodSync = (path, mode) => { fs.symlinkSync('/elsewhere', `${path}/objects`); fs.chmodSync = change; change(path, mode); }"), cliFile, 'init', dir]);
+  assert.deepEqual([ran.code, ran.err], [1, `${FULL}\n`]);
+});
+
+test('the folders that a killed init left are closed, also when the one around them was closed by hand', { skip: process.platform === 'win32' }, async () => {
+  for (const around of [0o777, 0o700]) {
+    const dir = left({ 'rules.json': RULES, 'objects/pack/': '', 'refs/heads/': '' });
+    for (const name of ['objects', 'objects/pack', 'refs', 'refs/heads']) chmodSync(join(dir, name), 0o777);
+    chmodSync(dir, around);
+    await initStore(dir);
+    for (const name of ['', 'objects', 'objects/pack', 'refs', 'refs/heads']) assert.equal(statSync(join(dir, name)).mode & 0o777, 0o700, name);
+  }
+});
+
+test('a link to nowhere in the place of the store is in the way', { skip: process.platform === 'win32' }, async () => {
+  const dir = folder();
+  symlinkSync('nowhere', join(dir, 'store'));
+  assert.equal((await refusal(initStore(join(dir, 'store')))).message, 'The store cannot be made here: a file is in the way of the folder.');
+  // One that leads to a folder is a way to it, and the folder is closed.
+  mkdirSync(join(dir, 'real'), { mode: 0o755 });
+  symlinkSync('real', join(dir, 'link'));
+  await save(await initStore(join(dir, 'link')), draft('First'));
+  assert.equal(statSync(join(dir, 'real')).mode & 0o777, 0o700);
 });
 
 test('an init that is refused leaves the rights of the folder as they are', { skip: process.platform === 'win32' }, async () => {
@@ -331,6 +396,7 @@ test('eight at once, with hard links and without, in a new folder and on what ot
     for (const links of [true, false]) {
       for (const files of [null, half]) {
         const dir = files ? left(files) : join(folder(), 'store');
+        if (files) chmodSync(dir, 0o755);
         const all = await Promise.all(Array.from({ length: 8 }, async () => {
           const ran = await run(process.execPath, [...(links ? [] : before(NO_LINKS)), cliFile, 'init', dir]);
           if (ran.code === 0) await save(openStore(dir), draft('First', [task('tea')]));

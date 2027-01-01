@@ -6,7 +6,7 @@ import { loadRules } from './filter/rules.ts';
 import { fault } from './form/schema.ts';
 import { readMany, type Blob } from './git/objects.ts';
 import { git, readRows, tryGit } from './git/run.ts';
-import type { Store } from './git/store.ts';
+import { shownName, type Store } from './git/store.ts';
 import { loadReader } from './reader.ts';
 import { recordAge, recordNames, recordText } from './record/files.ts';
 import { readRecord } from './record/rows.ts';
@@ -87,9 +87,6 @@ function lookForLocks(store: Store): Verified['problems'] {
     });
   return files('').map((file) => ({ checkpoint: null, problem: `The lock file "${shownName(file)}" is older than a minute and can stop every save and every \`seen\`. If no program is using the store, delete it.` }));
 }
-
-/** A store can come from another computer, and the name of a file is printed on a terminal. */
-const shownName = (file: string): string => file.replace(/[^\x20-\x7e]/g, '?');
 
 /** One that does not keep the form has none that counts, and is named for that. */
 function sealIn(envelope: string | undefined): Sealed | undefined {

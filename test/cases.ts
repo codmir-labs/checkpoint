@@ -51,6 +51,8 @@ export interface Case {
   body?: string;
   /** Blanks behind the body make it so long. */
   bytes?: number;
+  /** Another letter than a blank for that. */
+  fill?: string;
   /** No push: what stands behind the address. */
   get?: string;
   answer: { status: number; code?: string; already?: boolean; end?: string | null };
@@ -61,8 +63,10 @@ export interface Case {
 export const LINE = '<line>';
 /** Stands inside a key or before it, and is taken out before the case is sent. So no program that looks for keys finds one in the files. */
 const CUT = '~~';
+/** Looks random to the filter, and to every other program that looks for keys. */
+export const RANDOM = ['q7Rk2vXw9Lm4', 'Tz8Bn3Yc6Hd5'].join('');
 export function textOf(one: Case): string {
-  const text = JSON.stringify(one, null, 2).replace(/ghp_|password|credentials/g, (all) => `${all.slice(0, all.length / 2)}${CUT}${all.slice(all.length / 2)}`);
+  const text = JSON.stringify(one, null, 2).replace(new RegExp(`ghp_|password|credentials|${RANDOM}`, 'g'), (all) => `${all.slice(0, all.length / 2)}${CUT}${all.slice(all.length / 2)}`);
   // Nobody would see these in the file.
   return `${text.replace(/[\u200b\u202e\ufeff]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16)}`)}\n`;
 }
@@ -114,9 +118,12 @@ const afterClosed = changed(builtOn(third, closed), { 'items.jsonl': (text) => t
 const FORM = 'The envelope and each item keep [the schema]';
 const EDGES = 'It has no white space around it, and one line feed at its end.';
 const INNER = 'No other text has line feeds, tabs or other control characters, or white space around it.';
+const UNKNOWN = 'A field that is not in this table is a `bad-push`';
+const HTML = 'a < b & c > d';
 const KEY = '`fetch` refuses each checkpoint in which the program\'s own filter finds a key, in both places.';
 const token = ['gh', 'p_', 'aB3dE6gH9k'.repeat(4).slice(0, 36)].join('');
 const word = ['x1y2', 'z3w4'].join('');
+const half = changed(second, { 'state.md': words('One \ud800.') });
 const inOwn = changed(second, { 'state.md': words(`The password: ${word}`) });
 
 export const cases: Record<string, Case> = {
@@ -157,6 +164,9 @@ export const cases: Record<string, Case> = {
   'good-line-39-digits': goodLine('39 digits are the name of a line.', 'b'.repeat(39), 'It is not 40 to 64 digits'),
   'good-line-65-digits': goodLine('65 digits too.', 'b'.repeat(65), 'It is not 40 to 64 digits'),
   'good-line-100-letters': goodLine('The longest name.', 'x'.repeat(100), 'It has 1 to 100 letters'),
+  'good-html-letters': takes('`<`, `>` and `&` stand in a text as they are.', 'A letter is written as it is and never as `\\uXXXX`.', { 'checkpoint.json': envelope((e) => (e.title = HTML)), 'items.jsonl': item((i) => (i.text = HTML)) }),
+  'good-line-and-below': { ...good('A line has the name of another one, and a part more.', '`a` and `a/b` are two lines', [first, second], { line: `${LINE}/y` }), before: [push([first])] },
+  'good-line-capitals': { ...good('Two names that differ only in a capital are two lines.', 'so are `Main` and `main`', [first, second], { line: `${LINE}/main` }), before: [push([first], { line: `${LINE}/Main` })] },
   'good-line-parts': goodLine('A name in parts, with every sign that it may have.', 'Team/7a_b.c-/d', 'in parts between `/`'),
 
   // The request.
@@ -174,6 +184,15 @@ export const cases: Record<string, Case> = {
   'request-get-other-whose': { what: 'The list of a place that does not exist.', rule: 'and a `404` everywhere else', get: '?whose=all', answer: { status: 404 } },
   'request-get-no-such-id': { what: 'The files of a checkpoint that is not there.', rule: '`404` when it is not in this place', get: `/${'0'.repeat(40)}/files?whose=shared`, answer: { status: 404 } },
 
+  'request-unknown-field': request('A field that no push has.', UNKNOWN, { more: 1 }),
+  'request-capital-field': request('`WHOSE` in place of `whose`.', UNKNOWN, { whose: undefined, WHOSE: 'shared' }),
+  'request-capital-field-beside': request('`WHOSE` beside `whose`.', UNKNOWN, { WHOSE: 'shared' }),
+  'request-whose-null': request('`null` is no place.', 'Left out it means `own`, and `null` is a `bad-push`.', { whose: null }),
+  'request-without-from': request('Without the end that the sender saw.', 'It is never left out.', { from: undefined }),
+  // The ids are those of U+FFFD, as a language works them out that puts it there without a word.
+  'request-half-pair': request('Half of a surrogate pair in the state.', 'A text with one is a `bad-push`.', { to: half.id, checkpoints: [first, half] }),
+  'request-deep': { what: '100,000 brackets, one in the other.', rule: 'A body that is no JSON or no object, like `null`, is a `bad-push` too.', body: '[', bytes: 100_000, fill: '[', answer: bad },
+
   // The name of a line.
   'line-head': badLine('HEAD is no line.', 'HEAD', 'It is not `HEAD`.'),
   'line-two-dots': badLine('Two dots stand between two names.', 'a..b', 'It has no `..`'),
@@ -182,6 +201,7 @@ export const cases: Record<string, Case> = {
   'line-empty-part': badLine('Nothing between two `/`.', 'a//b', 'in parts between `/`'),
   'line-strange-letter': badLine('A letter that no name has.', 'té', 'Each part is a letter or digit out of `A-Z a-z 0-9`'),
   'line-begins-with-dash': badLine('It looks like an option.', '-a', 'Each part is a letter or digit out of `A-Z a-z 0-9`'),
+  'line-line-feed-last': badLine('A line feed behind the name.', `${LINE}\n`, 'Each part is a letter or digit out of `A-Z a-z 0-9`'),
   'line-101-letters': badLine('One letter too many.', 'y'.repeat(101), 'It has 1 to 100 letters'),
   'line-40-digits': badLine('It reads like an id.', 'c'.repeat(40), 'It is not 40 to 64 digits'),
   'line-64-digits': badLine('It reads like a longer id.', 'c'.repeat(64), 'It is not 40 to 64 digits'),
@@ -205,6 +225,7 @@ export const cases: Record<string, Case> = {
   'form-state-turned': refuses('A letter that turns the direction of the text.', 'characters that turn the direction', { 'state.md': words('One \u202eTwo.') }),
   'form-text-line-feed': refuses('A line feed in the text of an item.', INNER, { 'items.jsonl': item((i) => (i.text = 'One.\nTwo.')) }),
   'form-text-blank-last': refuses('A blank behind the text of an item.', INNER, { 'items.jsonl': item((i) => (i.text = 'One. ')) }),
+  'form-text-line-feed-last': refuses('A line feed behind the text of an item.', INNER, { 'items.jsonl': item((i) => (i.text = 'Do 1.\n')) }),
   'form-text-501-letters': refuses('A text that is too long.', FORM, { 'items.jsonl': item((i) => (i.text = 'x'.repeat(501))) }),
   'form-unknown-field': refuses('A field that no item has.', 'An unknown field is an error', { 'items.jsonl': item((i) => (i.more = 1)) }),
   'form-unknown-status': refuses('A status that is none.', FORM, { 'items.jsonl': item((i) => (i.status = 'later')) }),
@@ -259,7 +280,9 @@ export const cases: Record<string, Case> = {
   'key-in-two-texts': refuses('The word stands in one text of the item and the key in the next.', 'together with a blank between them', { 'items.jsonl': item((i) => Object.assign(i, { text: 'The new password', quote: word })) }, 'secret'),
   'key-hidden-letter': refuses('A letter that nobody sees stands inside.', 'then without the letters that nobody sees', { 'state.md': words(`It runs with ${token.replace('B3', 'B\u200b3')} now.`) }, 'secret'),
   'key-wide-letters': refuses('It is written with wide letters.', "Unicode's form NFKC", { 'state.md': words(`The password： ${word.replace('x', 'ｘ')}`) }, 'secret'),
-  'key-random': refuses('Letters that look random, near a word for a key.', 'that looks random is a key', { 'state.md': words(`The credentials for the shop are here, on the page of the shop: ${['q7Rk2vXw9', 'Lm4Tz8Bn3Yc6Hd5'].join('')}`) }, 'secret'),
+  'key-random': refuses('Letters that look random, near a word for a key.', 'that looks random is a key', { 'state.md': words(`The credentials for the shop are here, on the page of the shop: ${RANDOM}`) }, 'secret'),
+  'key-long-random': refuses('The same letters, and no pattern says so.', 'that looks random is a key', { 'state.md': words(`The key of the shop lies beside ${RANDOM} for now.`) }, 'secret'),
+  'key-behind-a-letter': refuses('A known key right behind a letter that is not ASCII.', '`\\b` know only ASCII', { 'state.md': words(`It runs with 茶${token} now.`) }, 'secret'),
   'key-in-own': { ...request('In the own place a server does not look for keys. `fetch` does.', 'Only in the shared place.', { whose: 'own', to: inOwn.id, checkpoints: [first, inOwn] }, { status: 200, already: false, end: inOwn.id }), fetch: 'refuses' },
 
   // The order in which a server looks.

@@ -43,6 +43,7 @@ A rule finds more than `grep`: also the words with a line break, two blanks, a `
 
 ```sh
 mv .checkpoint .checkpoint-old
+chmod -R go= .checkpoint-old
 checkpoint init
 cp .checkpoint-old/rules.json .checkpoint/rules.json
 checkpoint show --json --store .checkpoint-old | jq '{
@@ -60,7 +61,7 @@ checkpoint verify
 checkpoint brief
 ```
 
-When all is well, delete the old store. This cannot be undone:
+Until now the private text is still on your disk: in the old store, and in the draft beside it that you made in step 3. When all is well, delete both with the folder in which they are. This cannot be undone:
 
 ```sh
 rm -rf .checkpoint-old
@@ -83,10 +84,11 @@ rm -rf .checkpoint-old
 
 ## A store from another computer
 
-Its settings cannot make our calls of git start a program or fetch something. What the store lacks is reported as missing. A store with a link in place of one of its files, or with hooks or an include in its config, is refused. This holds for `checkpoint` and not for a `git` that you run in the store yourself.
+Its settings cannot make our calls of git start a program or fetch something. What the store lacks is reported as missing. A store is refused when one of its own files or folders is a link, or something inside `refs/`, `logs/`, `salts/`, `servers/`, `objects/info/` or `objects/pack/`. So is one with hooks or an include in its config, or with a file `commondir` or `objects/info/alternates`, which sends git to another folder. Not looked at is whether a single text of git, a file in `objects/` with two letters before it, is a link: `verify` looks at what stands in it and not where it lies. A record that is a link is named by `verify`. A link to the whole store is not: it is a way to the store that you chose, and what counts is the folder to which it leads. This holds for `checkpoint` and not for a `git` that you run in the store yourself.
 
 ## A server
 
+- `examples/server/` closes its folder in the same way. It does not start, and makes no key, when others can write in the folder, when that belongs to another account, or when something in it does, is a link, or is a folder in which others can write. When the computer goes down while it writes, a text can be left in a file that ends with `.part`. The next start deletes it, and so does taking out a text of that project.
 - `checkpoint push` is the only command that sends something, and it says before how many checkpoints go where and who can read them there. No other command talks to a server, except `fetch` and `pull`.
 - Your key stays in your own file. The store has the path. The key is in no message and no argument, and it goes only to the address that you gave: no redirect is followed, and `http` is for this computer only. When Node is set to send `http` through a proxy, the call is refused before the key is read, unless your settings leave out this computer. `https` stays closed on its way through a proxy.
 - A server can read all that you push to it. It is not encrypted for you.
@@ -97,6 +99,31 @@ Its settings cannot make our calls of git start a program or fetch something. Wh
 
 The records, `salts/`, `rules.json`, `reader.json`, `events.jsonl` and `servers/` are files beside the git data, and no push and no clone takes them along. Only the seal of a record and the number of its rows are in the checkpoint and go with it: they say that there was a record and how long it was, and nothing of what stands in it. `save --no-seal` keeps that back too. Whoever copies the whole folder copies them too. The date of a commit does travel, and with it the offset of a clock from UTC, which says roughly where somebody lives. So does the day of a `due`, which names its clock. [`docs/COMMANDS.md`](docs/COMMANDS.md#dates-and-clocks) says how to keep it out. The records are readable for their owner only, and they are not encrypted.
 
-On your own computer `init` closes the folder of a new store to every other account. When it cannot, because the folder belongs to somebody else or the disk knows no rights, it makes the store and says that others can open it. A store of a version before 0.1.7 may be open: `chmod 700 .checkpoint` closes it. A store is not made for two accounts of one computer: some of its files are for their owner only. Give each account a store of its own, and bring them together over a server of yours. On Windows the rights are those of the folder above.
+The next section says who can open the store on your own computer.
+
+## Other accounts of your computer
+
+On Linux and macOS `init` closes the folder of a new store to every other account but the administrator. A folder that it makes is closed from its first moment on. One that was there before is closed, and then looked into: when something in it is a link or belongs to another account, `init` refuses. When it cannot close the folder, because that belongs to somebody else or the disk knows no rights, it makes the store and says that others can open it. That also holds for a folder of somebody else in which you call `init` as the administrator.
+
+**A store can be open all the same.** One of a version before 0.1.7 may be, and 0.1.7 could take over a folder in which another account had put something. An owner can open one again too: `chmod`, `git init --shared` in the store, and a copy by `git clone --bare` take the rights that the system or you give. `checkpoint verify` says when a store is open, with the command that closes it:
+
+```sh
+chmod -R go= .checkpoint
+```
+
+`save` says it too, once a day at most and beside its answer, and with `--json` only as `open_to_others` in the answer. Is the store open on purpose, then make an empty file `open-on-purpose` in it, and both stay quiet.
+
+**What closing does not do:**
+
+- It takes back nothing that somebody has read or copied.
+- Who already watches a folder of the store goes on seeing the names of new files there, and not what stands in them.
+- Who already had a file open goes on reading it, and `events.jsonl` grows: it gets the title of each new checkpoint and a few lines of what is new in it. `checkpoint events --rebuild` afterwards makes a new file, which they do not have. The same holds for a folder in which an older `init` was broken off while it was open.
+- With `chmod 700 .checkpoint` alone, as we wrote for 0.1.7, who already stands in a folder inside goes on reading there, new checkpoints too. That is what the `-R` is for, and nothing says so afterwards: `verify` looks at the folder of the store and not at those inside.
+- What another account put into the store stays theirs, and they can read along there. `verify` looks through the whole store and names the first such piece. A copy is all yours: `(umask 077; cp -R .checkpoint .checkpoint-new)`, then put it in the place of the old one. When `.checkpoint` is a link, copy the folder to which it leads. The copy does not know your servers any more: call `checkpoint remote remove` and `remote add` for each.
+- On a disk that knows no rights the command changes nothing. There an empty `open-on-purpose` is for you.
+
+Nobody looks at the folders above the store. Who can write in one of them can put another folder in the place of yours. On a Mac nobody looks at an access list (`ls -le`) either. We tried all this on Linux with a second account, and not on a Mac or on a network drive. On Windows the rights are those of the folder above.
+
+A store is not made for two accounts of one computer: some of its files are for their owner only. Give each account a store of its own, and bring them together over a server of yours.
 
 A store is as private as the work it is about. Read it before you give it to somebody.

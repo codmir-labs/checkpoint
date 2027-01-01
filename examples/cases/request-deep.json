@@ -1,0 +1,11 @@
+{
+  "what": "100,000 brackets, one in the other.",
+  "rule": "A body that is no JSON or no object, like `null`, is a `bad-push` too.",
+  "body": "[",
+  "bytes": 100000,
+  "fill": "[",
+  "answer": {
+    "status": 422,
+    "code": "bad-push"
+  }
+}

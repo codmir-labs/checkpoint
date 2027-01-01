@@ -283,6 +283,8 @@ What could have gone another way, and why it went this way, one line each.
 - **The server in `examples/server/` is the one of the tests.** A second one that only the tests knew had let things in that the paper forbids, and nobody saw it. What a server can do wrong on purpose is a line in front of it, in `test/small-server.ts`. It uses the program's own look at a checkpoint, so it says nothing about whether the paper is enough to write one: for that stand the sentences in `test/paper.test.ts`.
 - It lies outside of the package, and `makeLook` is in it, for whoever writes a server in JavaScript.
 - **The cases in `examples/cases/` are files** and not only a test of ours, so that a server in any language can have them among its own tests. A key in them is cut in two, because the ids are those of the whole text and a public folder should set off nobody's alarm. What `fetch` does with each one stands in the file, and a test holds it against the real `fetch`.
+- **Half of a surrogate pair is a `bad-push`.** A server finds it while it reads, before it can work out an id. The small server works out the ids first and says `not-whole` when one does not fit either. That is right too, as with every push that has two faults.
+- **`try-server.mjs --own`** sends the same cases to the own place, and no others. Cases of their own for it would be a second list that nobody holds against the first.
 
 ## Reading a chat
 
@@ -299,6 +301,7 @@ What could have gone another way, and why it went this way, one line each.
 ## Hooks for agents
 
 - The stop script is an example to copy and not a command, because what the programs of the agents give to a hook can change without us. It is written for Node and not for a shell with `jq`: who has Checkpoint has Node.
+- The start hooks end with 0 whatever `brief` says, because the settings of a project go to people who have no store or no Checkpoint. So a broken store is not named there. The lines send the agent to `brief`, and that names it.
 - It tells when it asked last by the time of an empty file in the folder for temporary files, and does not look when the last save was. So it can ask although the agent has just saved. Then the agent has nothing new and ends.
 - For Claude Code the start hook brings the lines for the agent, and not `CLAUDE.md`: that file is read only in a folder that somebody has accepted, and nothing says when it was not.
 - The draft goes through a file in `.checkpoint/`, with a name of its own for each session, because `claude -p` refused a `<<'END'` with JSON in it, and because git ignores that folder.
@@ -319,6 +322,11 @@ What could have gone another way, and why it went this way, one line each.
 - `save` waits for the packing: a program that goes on in the background after the command has ended would surprise whoever copies or deletes the store. When it fails, nothing is said, because the checkpoint is saved and the next `save` tries again. A merge and `take-back` pack too.
 - Old packs are joined only when they are about as large as what comes in. So the store never has many packs, and a large one is seldom written anew.
 - git writes each checkpoint and its branch through to the disk (`core.fsync`), because git by itself does not do that for loose files, and a checkpoint that was reported as saved could be gone after the computer went down.
-- git starts no other program and gets nothing from another repository when we call it: a store can come from another computer, with settings of its own. A store with a link in place of a file, or with hooks or an include in its config, is refused.
+- git starts no other program and gets nothing from another repository when we call it: a store can come from another computer, with settings of its own. A store with a link in place of a file or a folder of its own, with hooks or an include in its config, or with a file that sends git to another folder (`commondir`, `objects/info/alternates`) is refused. [`SECURITY.md`](../SECURITY.md#a-store-from-another-computer) says where links are looked for.
+- A link to the whole store is allowed, also for `init`: whoever calls the command names that way, and may keep the store on another disk. The rights that count are those of the folder behind it.
+- `init` looks twice into a folder that is open: once so that a refusal leaves its rights alone, and once when it is closed, because until then others can put something in. It does not open the folder again when only the second look refuses: another `init` may have made its store there by then.
+- What belongs neither to us nor to the owner of the folder is of another account. We do not compare with ourselves alone, because on a disk without rights everything has one owner, also what we make.
+- That a store is open is no fault for `verify`, because the store is whole and programs go by its exit code. `save` says it on the channel for errors, once for each store and day, and with `--json` only in the answer: an agent may read both channels as one and has to get JSON. `brief` and the others stay quiet, because what they print goes to a model.
+- An empty file in the store keeps that quiet, and not a flag or a variable: it is about this one store, and holds for each program that saves in it.
 - A lock file that a killed git left behind is named by `save` and `verify` and never deleted by us: git writes no name into it, so nobody can tell from outside whether its program is dead or only paused, and a paused one that goes on would write over somebody else.
 - The store holds a `.gitignore` with `*`, so it does not show up in the code repository around it.

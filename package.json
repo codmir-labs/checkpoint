@@ -1,8 +1,8 @@
 {
   "name": "@codmir/checkpoint",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
-  "description": "Saves what an AI agent did, decided and learned, in a form that another model can go on from.",
+  "description": "Keeps what an AI agent did, decided and learned, so that the next session can read it.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/codmir-labs/checkpoint#readme",
   "repository": {

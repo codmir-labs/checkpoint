@@ -6,8 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { addRemote, fetchFrom, pull, push, type Sent } from '../src/index.ts';
-import { cases, LINE, textOf } from './cases.ts';
+import { addRemote, branchFault, fetchFrom, pull, push, type Sent } from '../src/index.ts';
+import { cases, LINE, RANDOM, textOf } from './cases.ts';
 import { cli, folder, newStore, run, SLOWER } from './help.ts';
 import { keyFile, madeUpKey, smallServer } from './small-server.ts';
 import { key, putOnLine, quick, saveMany, storeAt } from './two-computers.ts';
@@ -34,6 +34,7 @@ test('the files are those of the tests, each beside a sentence of the papers', (
     assert.deepEqual(JSON.parse(text.replaceAll('~~', '')), JSON.parse(JSON.stringify(one)), name);
     // Nothing in the files looks like a key to a program that looks for them.
     assert.doesNotMatch(text, /ghp_|password|credentials/);
+    assert.equal(text.includes(RANDOM), false, name);
   }
 });
 
@@ -80,7 +81,7 @@ async function tryAt(address: string, secret: string, ...more: string[]): Promis
   assert.equal(`${ran.out}${ran.err}`.includes(secret), false);
   assert.deepEqual(readdirSync(temp), []);
   // Each call has names of its own.
-  return { ...ran, err: ran.err.replace(/try-[0-9a-f]{8}/, 'try-*'), named: ran.out.split('\n').filter((line) => Object.hasOwn(cases, line)) };
+  return { ...ran, err: ran.err.replace(/try-[0-9a-f]{8}/, 'try-*'), named: ran.out.split('\n').filter((line) => Object.hasOwn(cases, line)).sort() };
 }
 async function start(file: URL): Promise<{ address: string; secret: string }> {
   const { CheckpointServer } = (await import(file.href)) as { CheckpointServer: new (folder: string) => Real };
@@ -118,13 +119,89 @@ test('each check that a server lacks is named by its cases', async () => {
   const { address, secret } = await start(file);
   const { code, out, named } = await tryAt(address, secret);
   assert.equal(code, 1);
-  const wanted = Object.entries(cases).filter(([, { answer, fetch, push }]) => answer.code === 'secret' || answer.code === 'not-after-end' || (fetch === 'refuses' && answer.code === 'bad-push' && !(push as Push).line.includes(LINE)));
-  assert.equal(wanted.length, 19);
+  const wanted = Object.entries(cases).filter(([name, { answer, fetch, push }]) => answer.code === 'secret' || answer.code === 'not-after-end' || (fetch === 'refuses' && answer.code === 'bad-push' && branchFault((push as Push).line.replace(LINE, name)) !== null));
+  assert.equal(wanted.length, 22);
   assert.deepEqual(named, wanted.map(([name]) => name).sort());
   assert.match(out, /^line-40-digits\n  It reads like an id\.\n  The paper: .*\n  It answers 200, and right is 422 bad-push\.\n  It lets this in, and `fetch` brings it to nobody: .*\n$/m);
   assert.match(out, /^key-known\n.*\n.*\n  It answers 200, and right is 422 secret\.\n  It lets this in, and `fetch` brings it to nobody: The filter finds .*\n$/m);
   assert.match(out, /^line-not-after-end\n.*\n.*\n  It answers 200, and right is 409 not-after-end\.\n$/m);
-  assert.match(out, /19 things are not as the paper says, out of \d+ cases\.\n$/);
+  assert.match(out, /22 things are not as the paper says, out of \d+ cases\.\n$/);
+});
+
+test('what a language does by itself is named too', async () => {
+  const file = without(
+    // Go: an unknown field, one in capitals, half of a surrogate pair, and `<` as a number. Python: what is left out reads like null, and `$` is also before a last line feed.
+    ["push = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));", "push = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body), (_, value) => (typeof value === 'string' ? value.toWellFormed() : value));\n    if (isObject(push)) push = Object.fromEntries(Object.entries(push).map(([name, value]) => [name.toLowerCase(), value]));"],
+    [' || Object.keys(push).some((key) => !FIELDS.includes(key))', ''],
+    ["const { whose = 'own', line, from, to, checkpoints } = push;", "const { line, from = null, to, checkpoints } = push;\n  const whose = push.whose ?? 'own';"],
+    ['branchFault(line) !== null', "branchFault(String(line).replace(/\\n$/, '')) !== null"],
+    ["if (found.kind === 'form')", "if (found.kind === 'form' || /[<>&]/.test(sent.files['items.jsonl']))"],
+    // And a database without regard to case, lines that are files, and a stack that is too short.
+    ['place.store({ line,', "if ([...place.lines.keys()].some((name) => line !== name && (line.startsWith(`${name}/`) || line.toLowerCase() === name.toLowerCase()))) throw new Error('made up');\n    place.store({ line,"],
+    ['  let push;\n', "  let push;\n  if (body.toString('latin1').startsWith('[[')) throw new Error('made up');\n"],
+  );
+  const { address, secret } = await start(file);
+  const { code, out, named } = await tryAt(address, secret);
+  assert.equal(code, 1);
+  assert.deepEqual(named, ['good-html-letters', 'good-line-and-below', 'good-line-capitals', 'line-line-feed-last', 'request-capital-field', 'request-capital-field-beside', 'request-deep', 'request-half-pair', 'request-unknown-field', 'request-whose-null', 'request-without-from'].sort(), out);
+  assert.match(out, /^request-deep\n.*\n.*\n  It answers 503 away, and right is 422 bad-push\.\n$/m);
+});
+
+test('the paper names what no case finds', async () => {
+  const faults: [says: string, old: string, now: string][] = [
+    ['the second page of a list', 'older: at > 0 ? String(at) : null', 'older: null'],
+    ['the keys of other people and those that may only read', 'if (!who.write) return', 'if (false) return'],
+    ['the keys of other people and those that may only read', '`own-${person}`', "'own-all'"],
+    ['a fault of the server itself', "return refuse(503, 'away', 'The server cannot store or read at the moment.');", 'return answer(500, {});'],
+    ['a place that is full', 'if (!place.hasRoom(this.room, line, fresh))', 'if (false)'],
+  ];
+  const paper = read('docs/SERVER.md');
+  for (const [says] of faults) assert.ok(paper.includes(says), says);
+  const { address, secret } = await start(without(...faults.map(([, old, now]): [string, string] => [old, now])));
+  assert.deepEqual((await tryAt(address, secret)).named, []);
+});
+
+test('two cases find what the other keys do not', () => {
+  const { first, then } = JSON.parse(read('schema/keys-0.1.json')) as Record<'first' | 'then', { pattern: string; flags: string }[]>;
+  const state = (name: string): string => (cases[name]!.push as Push).checkpoints.at(-1)!.files['state.md'];
+  const match = (name: string, all = [...first, ...then], word = '\\b'): number => all.filter(({ pattern, flags }) => new RegExp(pattern.replaceAll('\\b', word), flags).test(state(name))).length;
+  // Only the part about what looks random is left for it.
+  assert.deepEqual([match('key-long-random'), match('key-random')], [0, 1]);
+  // In many engines a `\b` knows more letters than those of ASCII.
+  const wide = '(?:(?<=[\\p{L}\\w])(?![\\p{L}\\w])|(?<![\\p{L}\\w])(?=[\\p{L}\\w]))';
+  const inUnicode = first.map(({ pattern }) => ({ pattern, flags: 'u' }));
+  assert.deepEqual(['key-known', 'key-behind-a-letter'].map((name) => [match(name, inUnicode), match(name, inUnicode, wide)]), [[1, 1], [1, 0]]);
+});
+
+test('a server that has only the own place is tried with --own', async () => {
+  const noShared: [string, string][] = [
+    ["!['own', 'shared'].includes(whose)) return nothing();", "whose !== 'own') return nothing();"],
+    ['    const place = this.place(project, whose, person);\n    const added', "    if (whose === 'shared') return nothing();\n    const place = this.place(project, whose, person);\n    const added"],
+  ];
+  const { address, secret } = await start(without(...noShared));
+  const refused = await tryAt(address, secret);
+  assert.deepEqual([refused.code, refused.out], [2, '']);
+  assert.match(refused.err, /^Nothing was sent, .* A server that has only the own place is tried with --own\.\n$/);
+  const some = Object.values(cases).filter(({ answer }) => answer.code !== 'secret').length;
+  const last = 'This was the own place only. The cases for keys wait until there is a shared one.\n';
+  for (let n = 0; n < 2; n++) {
+    const { code, out, err } = await tryAt(address, secret, '--own');
+    assert.deepEqual([code, out], [0, `All ${some} cases are as the paper says.\n${last}`]);
+    assert.match(err, /^\d+ made-up requests go to this server now, all to your own place\. .* names the line try-\*\/key-in-own, /s);
+    assert.doesNotMatch(err, /shared/);
+  }
+  // What it says about the number of lines is so.
+  const server = await smallServer(key);
+  const { err } = await tryAt(server.address, key, '--own');
+  const { lines, all } = server.place('own', key);
+  assert.ok(err.includes(`It keeps ${lines.size} lines with ${all.size} checkpoints there.`), err);
+  assert.equal(server.place('shared', key).lines.size, 0);
+  // And it finds there what it finds in the shared place.
+  const bad = await start(without(...noShared, ["if (found.kind === 'form')", "if (found.kind === 'form!')"], ["!['own', 'shared'].includes(whose) || ", '']));
+  const { named, out } = await tryAt(bad.address, bad.secret, '--own');
+  const wanted = Object.entries(cases).filter(([name, { answer, push }]) => name === 'request-other-whose' || name === 'request-whose-null' || name === 'request-half-pair' || (/^(form|commit|step)-/.test(name) && push && answer.code === 'bad-push'));
+  assert.deepEqual(named, wanted.map(([name]) => name).sort());
+  assert.match(out, /^form-state-bell\n.*\n.*\n  It answers 200, and right is 422 bad-push\.\n  It lets this in, and `fetch` brings it to nobody: .*\n$/m);
 });
 
 test('it names what a server refuses, forgets or shows to everybody, and an answer that is not whole', async () => {

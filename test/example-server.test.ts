@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync, linkSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { addRemote, fetchFrom, pull, push, save, startBranch, verify, type Item, type Sent } from '../src/index.ts';
-import { cli, draft, folder, newStore, run, task } from './help.ts';
+import { before, cli, draft, folder, newStore, notOurs, run, task } from './help.ts';
 import { madeUpKey, type Place } from './small-server.ts';
 import { makeChain, quick, remake, saveMany } from './two-computers.ts';
 
@@ -354,5 +354,62 @@ test('a file is written beside the old one, so nobody finds half of it', () => {
   assert.equal(real.takeOut('tea-shop', chain[0]!.id), 1);
   assert.equal(readFileSync(old, 'utf8'), before);
   assert.notEqual(readFileSync(stored, 'utf8'), before);
+  assert.deepEqual(readdirSync(join(at, 'tea-shop/shared')), ['00000001.json']);
+});
+
+test('its folder is closed from the beginning, and it does not work in one that others can write in', { skip: process.platform === 'win32' }, async () => {
+  const at = folder();
+  const call = (name: string, steps = ''): ReturnType<typeof run> =>
+    run('sh', ['-c', 'umask 000; exec "$0" "$@"', process.execPath, ...(steps ? before(steps) : []), fileURLToPath(file), join(at, name), 'key', 'tea-shop', 'ingrid', join(at, `key-${name.replace('/', '-')}`)]);
+  const mode = (name: string): number => statSync(join(at, name)).mode & 0o777;
+  // A new one, and one that others could only read.
+  mkdirSync(join(at, 'read'));
+  chmodSync(join(at, 'read'), 0o755);
+  for (const name of ['new/server', 'read']) assert.deepEqual([(await call(name)).err, mode(name)], ['', 0o700], name);
+  for (const rights of [0o777, 0o770, 0o702]) {
+    const name = `write-${rights}`;
+    mkdirSync(join(at, name));
+    chmodSync(join(at, name), rights);
+    const { code, err } = await call(name);
+    assert.equal(code, 1);
+    assert.match(err, /^Other accounts of this computer can write in the folder of the server\. Close it with `chmod -R go=` and start again\./);
+    assert.deepEqual([mode(name), readdirSync(join(at, name)), existsSync(join(at, `key-${name}`))], [rights, [], false]);
+  }
+  // The same when it starts, and when it takes a text out.
+  for (const words of [[], ['take-out', 'tea-shop', 'a'.repeat(40)]]) assert.equal((await run(process.execPath, [fileURLToPath(file), join(at, 'write-511'), ...words])).code, 1);
+  assert.match((await call('read', notOurs("(path) => path.endsWith('/read')"))).err, /^The folder of the server belongs to another account/);
+});
+
+test('what another account put into its folder is refused, also when the folder is closed by now', { skip: process.platform === 'win32' }, async () => {
+  const { at } = scene();
+  const call = (steps: string): ReturnType<typeof run> => run(process.execPath, [...before(steps), fileURLToPath(file), at, 'take-out', 'tea-shop', 'a'.repeat(40)]);
+  const says = 'In the folder of the server is a link, or something that belongs to another account of this computer. Take a new one.\n';
+  assert.equal((await call('')).code, 0);
+  const [key] = readdirSync(join(at, '_keys'));
+  for (const name of ['_keys', key]) assert.deepEqual([(await call(notOurs(`(path) => path.endsWith('/${name}')`))).err], [says], name);
+  chmodSync(join(at, '_keys'), 0o777);
+  assert.match((await call('')).err, /^Other accounts of this computer can write in the folder of the server\./);
+  chmodSync(join(at, '_keys'), 0o700);
+  symlinkSync(folder(), join(at, 'other-shop'));
+  assert.equal((await call('')).err, says);
+});
+
+test('what was being written when the computer went down is cleared by the start and with the text', async () => {
+  const { at, put, real } = scene();
+  put(chain.slice(0, 1));
+  const [part, young, old] = [join(at, 'tea-shop/shared/00000002.json.part'), join(at, '_keys/one.json.part'), join(at, '_keys/two.json.part')];
+  // Also when the id was never stored: the file that would have held it is the one that is left.
+  writeFileSync(part, 'A text.');
+  assert.equal(real.takeOut('tea-shop', chain[1]!.id), 0);
+  assert.equal(existsSync(part), false);
+  for (const name of [part, young, old]) writeFileSync(name, 'A text.');
+  const before = new Date(Date.now() - 120_000);
+  utimesSync(old, before, before);
+  // A file of the system in between is no project.
+  writeFileSync(join(at, '.DS_Store'), '');
+  const { server } = await new CheckpointServer(at).listen();
+  after(() => server.close());
+  // A call that makes a key can be at work while the server starts.
+  assert.deepEqual([part, young, old].map((name) => existsSync(name)), [false, true, false]);
   assert.deepEqual(readdirSync(join(at, 'tea-shop/shared')), ['00000001.json']);
 });

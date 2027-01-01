@@ -1,0 +1,35 @@
+{
+  "what": "A known key right behind a letter that is not ASCII.",
+  "rule": "`\\b` know only ASCII",
+  "push": {
+    "whose": "shared",
+    "line": "<line>",
+    "from": null,
+    "to": "7d47d02a2d78d9dbabdc55be45ba80aef8212e26",
+    "checkpoints": [
+      {
+        "id": "bb994f67d842754ca189571a7a79c666a64c7ec8",
+        "commit": "tree 5792aa03e6ce8572f71ed65bbbe78af034897e3d\nauthor builder <agent@checkpoint.invalid> 1767603600 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603600 +0000\n\nLong 0\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:00:00Z/2026-01-05T09:00:00Z\nRecorded: 2026-01-05T09:00:00Z\nItems: 1 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Long 0\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:00:00Z\",\n    \"to\": \"2026-01-05T09:00:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:00:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "{\"id\":\"task:long-0000\",\"kind\":\"task\",\"text\":\"Do 0.\",\"status\":\"open\",\"who\":\"builder\",\"changed_by\":null,\"quote\":null,\"valid_from\":\"2026-01-05T09:00:00Z\",\"valid_to\":null,\"supersedes\":[],\"contradicts\":[],\"source\":[],\"sure\":\"inferred\",\"reason\":null}\n",
+          "state.md": "Step 0.\n"
+        }
+      },
+      {
+        "id": "7d47d02a2d78d9dbabdc55be45ba80aef8212e26",
+        "commit": "tree 1e22febb4b47eeb1467faa8b3dc99c9c38cdb7e1\nparent bb994f67d842754ca189571a7a79c666a64c7ec8\nauthor builder <agent@checkpoint.invalid> 1767603660 +0000\ncommitter checkpoint <checkpoint@checkpoint.invalid> 1767603660 +0000\n\nLong 1\n\nFormat: checkpoint/0.1\nBranch: main\nHappened: 2026-01-05T09:01:00Z/2026-01-05T09:01:00Z\nRecorded: 2026-01-05T09:01:00Z\nItems: 1 new, 0 changed, 0 closed, 0 taken back\n",
+        "files": {
+          "checkpoint.json": "{\n  \"format\": \"checkpoint/0.1\",\n  \"title\": \"Long 1\",\n  \"lines\": [],\n  \"branch\": \"main\",\n  \"parents\": [\n    \"bb994f67d842754ca189571a7a79c666a64c7ec8\"\n  ],\n  \"agent\": {\n    \"name\": \"builder\",\n    \"model\": null\n  },\n  \"session\": null,\n  \"happened\": {\n    \"from\": \"2026-01-05T09:01:00Z\",\n    \"to\": \"2026-01-05T09:01:00Z\"\n  },\n  \"recorded\": \"2026-01-05T09:01:00Z\",\n  \"time\": {},\n  \"use\": {},\n  \"source\": null,\n  \"left_out\": {\n    \"keys\": 0,\n    \"rules\": 0\n  }\n}\n",
+          "items.jsonl": "{\"id\":\"task:long-0000\",\"kind\":\"task\",\"text\":\"Do 0.\",\"status\":\"open\",\"who\":\"builder\",\"changed_by\":null,\"quote\":null,\"valid_from\":\"2026-01-05T09:00:00Z\",\"valid_to\":null,\"supersedes\":[],\"contradicts\":[],\"source\":[],\"sure\":\"inferred\",\"reason\":null}\n{\"id\":\"task:long-0001\",\"kind\":\"task\",\"text\":\"Do 1.\",\"status\":\"open\",\"who\":\"builder\",\"changed_by\":null,\"quote\":null,\"valid_from\":\"2026-01-05T09:01:00Z\",\"valid_to\":null,\"supersedes\":[],\"contradicts\":[],\"source\":[],\"sure\":\"inferred\",\"reason\":null}\n",
+          "state.md": "It runs with 茶gh~~p_aB3dE6gH9kaB3dE6gH9kaB3dE6gH9kaB3dE6 now.\n"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "status": 422,
+    "code": "secret"
+  },
+  "fetch": "refuses"
+}

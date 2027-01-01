@@ -26,6 +26,8 @@ Four files and three folders lie beside the git data. They are not part of any c
 | `salts/` | What the seals of the records were made with, one file for each: see [The seal](#the-seal). Not there until a record is sealed. |
 | `servers/` | The servers that the store talks to, one file for each: see [The servers](#the-servers). Not there until one is added. |
 
+An empty file `open-on-purpose` is made by the owner and says that the store may be open to other accounts, so nobody has to be told. `open.said.<day>` is there when `save` has said on that day that it is open. Every program can pass over both.
+
 For a moment there can be `events.writing`: whoever adds the events of what came from a server, builds them anew or takes a server away holds this file and gives it a new time each second. One that nobody has touched for five seconds was left by a program that was killed, and the next one takes it over.
 
 ## The tree of a checkpoint

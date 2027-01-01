@@ -49,12 +49,15 @@ function question() {
   const name = `draft-${session.slice(0, 60)}.json`;
   const draft = store === join(here, '.checkpoint') ? `.checkpoint/${name}` : `'${join(store, name).replaceAll("'", "'\\''")}'`;
   // The form stands here too: an agent that has not read its instructions, or lost them when its chat was shortened, guesses it one field after the other.
-  const form = '{"envelope": {"title": "...", "agent": {"name": "..."}}, "state": "the whole picture as it is now", "items": [{"id": "task:some-name", "text": "...", "who": "..."}]}';
+  const form = '{"envelope": {"title": "...", "agent": {"name": "..."}}, "state": "the whole picture now", "items": [{"id": "task:some-name", "text": "...", "who": "..."}]}';
   return (
-    'Before you stop: if something was decided, done, learned or left open since the last checkpoint, save it. ' +
-    `Write a draft like ${form} into the file ${draft}, with only the items that are new or changed. ` +
-    'A new item needs an id, a text and a who, and a decision also a reason. A task that ended needs only its id and "status": "done". ' +
-    `Then run \`checkpoint save --changes --delete-draft ${draft}\`, which deletes the file when it is saved. ` +
+    'Before you stop: save what was decided, done, learned or left open since the last checkpoint. ' +
+    `Write a draft like ${form} into the file ${draft}, with only new or changed items. ` +
+    'A new item needs id, text and who, a decision also a reason. ' +
+    // Without these two fields the brief says that the agent concluded it.
+    'A decision of a person has their name as who, their exact words as "quote", and "sure": "said". ' +
+    'An ended task needs only id and "status": "done". ' +
+    `Then run \`checkpoint save --changes --delete-draft ${draft}\`, which deletes the file. ` +
     'If nothing is new, save nothing. Then end.'
   );
 }

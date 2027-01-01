@@ -107,6 +107,8 @@ test('a record that is not here is no fault and never called changed', async () 
   const { store, id } = await sealed();
   const clone = join(folder(), 'other');
   cpSync(store.dir, clone, { recursive: true });
+  // Node gives the copy the rights of the system, and `verify` would say that it is open.
+  chmodSync(clone, 0o700);
   for (const part of ['records', 'salts']) rmSync(join(clone, part), { recursive: true });
   const there = openStore(clone);
   assert.deepEqual([(await verify(there)).ok, await stateOf(there, id)], [true, 'not on this computer']);

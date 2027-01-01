@@ -1,11 +1,12 @@
 export { CheckpointError, type ErrorCode } from './errors.ts';
 export { FORMAT, NEWEST_FORMAT } from './form/types.ts';
 /** The version of this program, as in package.json. */
-export const VERSION = '0.1.7';
+export const VERSION = '0.1.8';
 export { countWords } from './form/check.ts';
 export { shown } from './form/shown.ts';
 export type * from './form/types.ts';
-export { initStore, isOpenToOthers } from './git/init.ts';
+export { initStore } from './git/init.ts';
+export { isOpenToOthers } from './git/rights.ts';
 export { openStore, findStore, STORE_NAME, type Store } from './git/store.ts';
 export { branches, resolveRef } from './git/refs.ts';
 export { save, type SaveOptions, type Saved } from './save.ts';

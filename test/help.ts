@@ -77,3 +77,9 @@ export async function verified(store: Store): Promise<Omit<Verified, 'records'>>
   const { records: _, ...rest } = await verify(store);
   return rest;
 }
+
+/** What a process does first, so that it finds a file system that can do less. */
+export const before = (steps: string): string[] => ['--import', `data:text/javascript,${encodeURIComponent(`import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const no = (code) => { throw Object.assign(new Error('Not here.'), { code }); }; ${steps}; syncBuiltinESMExports();`)}`];
+/** The system says that these files belong to another account: a test has only one. */
+export const notOurs = (which: string): string =>
+  `const { statSync: stat, lstatSync: lstat } = fs; const as = (how) => (path, more) => { const about = how(path, more); if (about && (${which})(String(path))) about.uid += 1; return about; }; fs.statSync = as(stat); fs.lstatSync = as(lstat)`;

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.8 (not on npm yet)
+
+**Who can open a store on your computer is looked at more closely.** The form of the checkpoints and the files of a store stay as they are. [`SECURITY.md`](SECURITY.md#other-accounts-of-your-computer) says what this does and what it does not. Call `checkpoint verify` once in each store that you have: it names one whose folder is open, and the first thing in it that another account put there. And where you closed a store with `chmod 700 .checkpoint`, as 0.1.7 said, run `chmod -R go= .checkpoint` too: somebody who was in a folder inside could go on reading there.
+
+- `init` makes a new folder closed from its first moment on. One that was there before is closed, with the folders in it, and then looked into, and something of another account in it is refused.
+- A store in the folder of another account counts as open, also when its rights are closed: `init` says so, `init --json` has it in `open_to_others`, and for a program `isOpenToOthers` does.
+- `verify` says when a store is open, with the command that closes it, and when another account put something into it, at any depth. `verify --json` has `open_to_others`. `ok` and the exit code do not change with it. `save` says it at most once a day on the channel for errors, and with `--json` only in its answer. An empty file `open-on-purpose` in the store keeps both quiet.
+- A link in place of one of the own files or folders of a store is refused, `objects` among them, and so are links in `refs`, `logs`, `salts`, `servers`, `objects/info` and `objects/pack`. So is a file `commondir` or `objects/info/alternates`, with which git takes texts from another folder. A link to the whole store works as before.
+- `examples/server/` closes its folder, and does not work in one that others can write in or that holds something of another account. What was left half written when the computer went down is deleted by the next start, and when a text is taken out.
+- The [first page](README.md) begins with the setup for Claude Code, and says what each hook does, when none asks, where a store is not found, and what we have not shown. [`docs/AGENTS.md`](docs/AGENTS.md#where-there-is-no-store) has a part on worktrees, clones and other computers.
+- The start hooks of [`docs/AGENTS.md`](docs/AGENTS.md) are quiet where there is no store or no `checkpoint`. The question of the stop hook names `quote` and `sure`, so that what a person decided is saved as their words. The lines for the agent say where its draft goes when `CHECKPOINT_STORE` is set. Copy all of them anew if you use them.
+
+**Somebody who writes a server finds the first one at the top of [`docs/SERVER.md`](docs/SERVER.md):** three doors and the own place are enough. What is for a shared place, for a page or for another program than `checkpoint` stands behind it.
+
+- The page says what was missing: an empty place answers `200` and no `404`, whoever runs the server can read everything, `a` and `a/b` are two lines and so are `Main` and `main`, a fault of the server's own is a `503`, and how a list gets its order.
+- It decides one thing that it had left open: half of a surrogate pair is a `bad-push`. `not-whole` is right only when the id does not fit either.
+- `examples/cases/` has 14 new cases, for what Go, Python, a database or git refs do by themselves, and for a key that only the last step of the filter finds. A case can have a `fill`. The page names what no case tries.
+- `node examples/try-server.mjs … --own` tries a server that has only the own place.
+- `try-server.mjs` goes on when a server lets in a push with a `whose` that does not exist. Until now it ended there with an error of its own.
+- The readme of `examples/server/` says what that server lacks.
+
 ## 0.1.7 (not on npm yet)
 
 **A checkpoint can say until when something is promised, and hold a seal of its record.** One that does either has the form `checkpoint/0.2`. Every other one stays the same to the byte, and so does every store of 0.1.x.
