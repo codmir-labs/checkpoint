@@ -28,6 +28,14 @@ export function readCommit(sent: Pick<Sent, 'id' | 'commit'>): Commit | null {
   return { id: sent.id, tree, parents: [...parents!.matchAll(/[0-9a-f]{40}/g)].map(([id]) => id), message: message! };
 }
 
+/** What the text of a commit says, or what is wrong with its first lines. `verify` asks this too. */
+export function lookAtCommit(sent: Pick<Sent, 'id' | 'commit'>): Commit | Problem {
+  const commit = readCommit(sent);
+  if (!commit) return { kind: 'form', problem: 'The first lines of its commit are not those of a checkpoint.' };
+  if (sent.commit.split('\n\n')[0]!.match(DATES)?.length !== 2) return { kind: 'form', problem: 'Its commit has a date that no checkpoint can have.' };
+  return commit;
+}
+
 /**
  * The same look on the way out and on the way in, and the same as that of `verify`. The ids are worked out from the
  * texts themselves: the id of a commit covers its tree, and that the three files.
@@ -36,9 +44,8 @@ export function makeLook(rules: RegExp[] = []): LookAtSent {
   const check = makeChecker(rules);
   return (sent, before) => {
     if (objectId('commit', Buffer.from(sent.commit)) !== sent.id) return { kind: 'whole', problem: 'Its text and its id do not belong together.' };
-    const commit = readCommit(sent);
-    if (!commit) return { kind: 'form', problem: 'The first lines of its commit are not those of a checkpoint.' };
-    if (sent.commit.split('\n\n')[0]!.match(DATES)?.length !== 2) return { kind: 'form', problem: 'Its commit has a date that no checkpoint can have.' };
+    const commit = lookAtCommit(sent);
+    if ('problem' in commit) return commit;
     const { 'checkpoint.json': envelope, 'items.jsonl': items, 'state.md': state } = sent.files;
     const blobs: Looked['blobs'] = [blobId(envelope), blobId(items), blobId(state)];
     const [problem] = check(commit, [{ id: blobs[0], text: envelope }, { id: blobs[1], text: items }, { id: blobs[2], text: state }], before);

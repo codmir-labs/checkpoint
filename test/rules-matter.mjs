@@ -256,6 +256,7 @@ const rules = [
   { rule: 'A number is exact.', file: 'src/form/schema.ts', old: 'value > (rule as number) ?', now: 'value > 9e99 ?', tests: ['large-numbers', 'lies'] },
   { rule: 'What a store holds stays readable.', file: 'src/form/schema.ts', old: 'Math.min(part, Number.MAX_SAFE_INTEGER)', now: 'part', tests: ['large-numbers'] },
   { rule: 'Its rows too.', file: 'src/record/rows.ts', old: 'storedFault((one) => rowFault(one, where), row)', now: 'rowFault(row, where)', tests: ['large-numbers'] },
+  { rule: 'verify looks at the head of a commit as push does.', file: 'src/verify.ts', old: "if ('problem' in read) fail(read.problem);", now: '', tests: ['lies'] },
   { rule: 'And verify names such a row.', file: 'src/verify.ts', old: 'if (text) readRecord(text);', now: 'if (text) readRecord(text, () => null);', tests: ['large-numbers'] },
   { rule: 'Rows are found with a large number.', file: 'src/find.ts', old: "storedFault((one) => rowFault(one, 'A row'), row))", now: "rowFault(row, 'A row'))", tests: ['large-numbers'] },
   { rule: 'And it is shown as unread.', file: 'src/unread.ts', old: 'storedFault(envelopeFault, envelope)', now: 'envelopeFault(envelope)', tests: ['large-numbers'] },

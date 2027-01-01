@@ -3,14 +3,14 @@ import fs, { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'nod
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
+import { fetchFrom, makeLook, merge, pull, push, readEvents, save, show, startBranch, takeBack, verify, type Item, type Limits, type Pulled, type Store } from '../src/index.ts';
 import { writePulled } from '../src/cli/server.ts';
 import { tryGit } from '../src/git/run.ts';
 import { LIMITS } from '../src/remote/ask.ts';
 import { readList, type Sent } from '../src/remote/wire.ts';
-import { cli, draft, refusal, task, verified } from './help.ts';
+import { cli, draft, newStore, refusal, task, verified } from './help.ts';
 import { madeUpKey, smallServer, type SmallServer, type Trouble } from './small-server.ts';
-import { endAt, key, longStore, makeChain, own, putOnLine, quick, remake, saveMany, storeAt } from './two-computers.ts';
+import { endAt, key, longStore, makeChain, own, putOnLine, putSent, quick, remake, saveMany, storeAt } from './two-computers.ts';
 
 /** All that a store holds, to see that a lie left nothing behind. */
 async function inside(store: Store): Promise<string> {
@@ -115,6 +115,38 @@ test('a checkpoint whose id is right and whose content is not is refused by the 
     const { lines } = await fetchFrom(store, quick);
     assert.equal(lines[0]!.problem === 'Its commit has a date that no checkpoint can have.', what.startsWith('a date'), what);
   }));
+});
+
+test('verify names the head of a commit that push would refuse, with the same words', async () => {
+  const [root, next] = makeChain(2) as [Sent, Sent];
+  const first = 'The first lines of its commit are not those of a checkpoint.';
+  const heads: [what: string, change: (commit: string) => string, problem: string][] = [
+    ['another writer', (commit) => commit.replace('<agent@', '<me@'), first],
+    ['another committer', (commit) => commit.replace('committer checkpoint', 'committer somebody'), first],
+    ['an encoding', (commit) => commit.replace('\n\n', '\nencoding latin1\n\n'), first],
+    ['letters that a terminal obeys', (commit) => commit.replace('author builder', 'author \u001b[31mbuilder'), first],
+    ['a date behind all years of the form', (commit) => commit.replace(/^(committer .*>) \d+/m, '$1 100000000000'), 'Its commit has a date that no checkpoint can have.'],
+  ];
+  await Promise.all(heads.map(async ([what, change, problem]) => {
+    const store = await storeAt(await smallServer(key));
+    const odd = remake(next, {}, change);
+    await putSent(store, [root, odd]);
+    assert.deepEqual((await verify(store)).problems, [{ checkpoint: odd.id, problem }], what);
+    assert.equal((await refusal(push(store, quick))).message, `The checkpoint ${odd.id.slice(0, 10)} does not leave this computer, and nothing was sent. ${problem} \`checkpoint verify\` shows all of them.`, what);
+  }));
+});
+
+test('what save, merge, both and take-back write has a head that verify takes, whatever the agent is called', async () => {
+  const store = await newStore();
+  const agent = (name: string): { agent: { name: string; model: null } } => ({ agent: { name, model: null } });
+  await save(store, draft('First', [task('a'), task('b')], agent('Bot <x> v1.')));
+  await startBranch(store, 'side');
+  await save(store, draft('Ours', [task('a', 'Ours.')], agent('<>')), { changes: true });
+  await save(store, draft('Theirs', [task('a', 'Theirs.')], { ...agent('"Ada"'), recorded: '2026-03-02T09:00:00-08:00' }), { changes: true, branch: 'side' });
+  assert.equal((await merge(store, 'side', { take: 'both' })).result, 'merged');
+  await takeBack(store, 'task:b', { reason: 'Nobody asked for it.' });
+  const { checkpoints, problems } = await verify(store);
+  assert.deepEqual([checkpoints, problems], [5, []]);
 });
 
 test('white space at the end of a commit message says nothing: whatever takes such a checkpoint also shows it', async () => {

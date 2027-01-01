@@ -11,6 +11,7 @@ import { loadReader } from './reader.ts';
 import { recordAge, recordNames, recordText } from './record/files.ts';
 import { readRecord } from './record/rows.ts';
 import { lookAtSeal, type RecordState } from './record/seal.ts';
+import { lookAtCommit } from './remote/sent.ts';
 import type { Sealed } from './form/types.ts';
 import { FILES, makeChecker, type Commit } from './whole.ts';
 
@@ -46,7 +47,7 @@ export async function verify(store: Store): Promise<Verified> {
     return { ok: false, checkpoints: 0, problems, without_event: 0, records: [] };
   }
 
-  const names = commits.flatMap(({ id, parents }) => [...FILES.map((file) => `${id}:${file}`), `${parents[0] ?? id}:items.jsonl`]);
+  const names = commits.flatMap(({ id, parents }) => [id, ...FILES.map((file) => `${id}:${file}`), `${parents[0] ?? id}:items.jsonl`]);
   const blobs = readMany(store, names);
   const next = async (): Promise<Blob | null> => (await blobs.next()).value ?? null;
   const check = makeChecker(loadRules(store));
@@ -55,15 +56,18 @@ export async function verify(store: Store): Promise<Verified> {
   const states: Verified['records'] = [];
 
   for (const commit of commits) {
-    const [envelope, list, state, before] = [await next(), await next(), await next(), await next()];
+    const [own, envelope, list, state, before] = [await next(), await next(), await next(), await next(), await next()];
     const fail = (problem: string): void => void problems.push({ checkpoint: commit.id, problem });
     if (!events.has(`${commit.id}:${commit.parents.length > 1 ? 'merged' : 'saved'}`)) withoutEvent++;
     states.push({ checkpoint: commit.id, record: lookAtSeal(store, commit.id, sealIn(envelope?.text)) });
-    if (!envelope || !list || !state) {
+    if (!own || !envelope || !list || !state) {
       fail('One of the three files is missing.');
       continue;
     }
-    for (const problem of check(commit, [envelope, list, state], before?.text ?? null)) fail(problem.problem);
+    // The text of the commit itself, as it would leave the computer. git log shows neither its mail addresses nor what else stands in its head.
+    const read = lookAtCommit({ id: commit.id, commit: own.text });
+    if ('problem' in read) fail(read.problem);
+    for (const problem of check('problem' in read ? commit : read, [envelope, list, state], before?.text ?? null)) fail(problem.problem);
   }
   await loadReader(store).catch((error: unknown) => {
     if (!(error instanceof CheckpointError)) throw error;
