@@ -43,6 +43,9 @@ export interface Unread {
   text: string;
 }
 
+/** The two titles that `merge` gives by itself. */
+const OWN_TITLE = /^Merge (?:\S+ into \S+|what others saved on \S+)$/;
+
 type Told = 'new' | 'changed' | 'closed' | 'taken_back';
 
 /** What a person has not read yet on a branch, made to be read by a person. */
@@ -73,7 +76,7 @@ export async function unread(store: Store, options: { branch?: string } = {}): P
     const { title, agent, happened, recorded, lines, left_out } = envelope;
     const told = await brought(store, items, before, parents);
     // One that somebody gave a title of its own says something, also without an item.
-    if (parents.length > 1 && [...lines, ...Object.values(told).flat()].length + left_out.keys + left_out.rules === 0 && /^Merge \S+ into \S+$/.test(title)) emptyMerges++;
+    if (parents.length > 1 && [...lines, ...Object.values(told).flat()].length + left_out.keys + left_out.rules === 0 && OWN_TITLE.test(title)) emptyMerges++;
     else checkpoints.push({ id, title, branch: envelope.branch, agent: agent.name, happened, recorded, offset, lines, ...told, left_out });
   }
   const { state } = await loadCheckpoint(store, tip);

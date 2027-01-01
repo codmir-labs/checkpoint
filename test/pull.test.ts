@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchFrom, log, merge, pull, push, readEvents, rebuildEvents, removeRemote, resolveRef, save, show, startBranch, verify } from '../src/index.ts';
+import { fetchFrom, log, merge, pull, push, readEvents, rebuildEvents, removeRemote, resolveRef, save, show, startBranch, unread, verify } from '../src/index.ts';
 import { cli, draft, refusal, task } from './help.ts';
 import { smallServer } from './small-server.ts';
 import { endAt, key, longStore, own, quick, saveMany, storeAt, tip } from './two-computers.ts';
@@ -102,6 +102,23 @@ test('both sides changed one item: the merge with the name of the server says so
   assert.match(state, /^B\.[^]*From the branch main:\n\nA\./);
   assert.equal((await push(b, quick)).result, 'sent');
   assert.equal((await pull(a, quick)).result, 'moved');
+});
+
+test('after a pull, a merge that only brings two computers together is none to read', async () => {
+  const server = await smallServer(key);
+  const [a, b] = [await storeAt(server), await storeAt(server)];
+  await saveMany(a, 1, 'root');
+  await push(a, quick);
+  await pull(b, quick);
+  await saveMany(a, 1, 'a');
+  await push(a, quick);
+  await saveMany(b, 1, 'b');
+  assert.equal((await pull(b, quick)).result, 'apart');
+  assert.equal((await merge(b, 'home:main')).result, 'merged');
+  assert.equal((await show(b)).envelope.title, 'Merge what others saved on main');
+  const { checkpoints, empty_merges, text } = await unread(b);
+  assert.deepEqual([checkpoints.map(({ title }) => title).toSorted(), empty_merges], [['a 1', 'b 1', 'root 1'], 1]);
+  assert.doesNotMatch(text, /what others saved/);
 });
 
 test('a save between fetch and the move of the branch is not lost', async () => {
