@@ -402,6 +402,22 @@ test('a git that outlives its init writes nothing into the next store', { skip: 
   assert.deepEqual(look(dir), was);
 });
 
+test('a file that a git puts into its moved folder behind the look goes too', { skip: process.platform === 'win32' }, async () => {
+  const [tools, dir] = [folder(), join(folder(), 'store')];
+  // It has begun when its folder is moved, and writes while that is taken away. Its way there is the folder it stands in: that one moves along.
+  writeFileSync(join(tools, 'git'), `#!/bin/sh\n[ "$1" = --version ] && echo "git version 2.45.0" && exit\necho > "${tools}/began"\nwhile [ ! -e "${tools}/go" ]; do sleep 0.02; done\necho > tAb3dE9\necho > "${tools}/wrote"\n`);
+  chmodSync(join(tools, 'git'), 0o755);
+  const slow = run(process.execPath, [cliFile, 'init', dir], { env: { PATH: `${tools}${delimiter}${process.env['PATH']}` } });
+  while (!existsSync(join(tools, 'began'))) await wait(10);
+  // The steps of Node, with a pause between the look and the taking away.
+  const pause = "const { rmSync: remove } = fs; const { TOOLS } = process.env; let first = true; fs.rmSync = (own, how) => { if (first) { first = false; const moved = `${own}/${fs.readdirSync(own).find((name) => name.startsWith('init.new.'))}`; for (const name of fs.readdirSync(moved)) remove(`${moved}/${name}`, { recursive: true }); fs.writeFileSync(`${TOOLS}/go`, ''); while (!fs.existsSync(`${TOOLS}/wrote`)); fs.rmdirSync(moved); } remove(own, how); }";
+  const fast = await run(process.execPath, [...before(pause), cliFile, 'init', dir], { env: { TOOLS: tools } });
+  assert.deepEqual([fast.code, fast.err, existsSync(join(tools, 'wrote'))], [0, '', true]);
+  const late = await slow;
+  assert.deepEqual([late.code, late.err], [1, `${THERE}\n`]);
+  assert.deepEqual(names(dir), NAMES);
+});
+
 test('whoever is always too late stops after a while', async () => {
   // Its own folder is gone each time as soon as it was made.
   const ran = await run(process.execPath, [...before("const { mkdirSync: mkdir } = fs; fs.mkdirSync = (path, how) => (`${path}`.includes('init.new.') ? undefined : mkdir(path, how))"), cliFile, 'init', join(folder(), 'store')]);
