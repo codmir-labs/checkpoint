@@ -93,7 +93,7 @@ Its settings cannot make our calls of git start a program or fetch something. Wh
 - Your key stays in your own file. The store has the path. The key is in no message and no argument, and it goes only to the address that you gave: no redirect is followed, and `http` is for this computer only. When Node is set to send `http` through a proxy, the call is refused before the key is read, unless your settings leave out this computer. `https` stays closed on its way through a proxy.
 - A server can read all that you push to it. It is not encrypted for you.
 - What is in the shared place can be read by everybody in the project, with the whole history of the branch. There is no command that takes it back.
-- What comes from a server is looked at like with `checkpoint verify` before it is stored. One that does not pass is not stored, and neither is what is built on it. The look proves that it is whole and what its id says. It does not prove who wrote it: a name in a checkpoint is only a text, and the shared place holds what others wrote. Read it before a model of yours goes on with it.
+- What comes from a server is looked at like with `checkpoint verify` before it is stored. One that does not pass is not stored, and neither is what is built on it. The look proves that it is whole and what its id says. It does not prove who wrote it: a name in a checkpoint is only a text, and the shared place holds what others wrote. Whoever runs the server can put one into your own place too, also a rule with the name of a person and a quote that they never said, and `pull` brings it into the next brief. Read what came before a model of yours goes on with it.
 
 ## What does not travel
 

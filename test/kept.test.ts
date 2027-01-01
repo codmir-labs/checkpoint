@@ -133,7 +133,7 @@ exec '${real}' "$@"
 test('a program that calls the library can stop a call too, also before it begins', async () => {
   const { server, store } = await scene(20);
   const stop = new AbortController();
-  const { code } = await refusal(fetchFrom(store, { ...quick, signal: stop.signal, during: () => stop.abort() }));
+  const { code } = await refusal(fetchFrom(store, { ...quick, signal: stop.signal, during: ({ kind }) => void (kind === 'far' && stop.abort()) }));
   assert.equal(code, 'STOPPED');
   assert.ok((await here(store)) >= 6);
   const asked = server.seen.length;

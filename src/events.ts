@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -92,6 +93,7 @@ export function otherEvent(store: Store, type: 'branch.started' | 'handover.made
 }
 
 const fileOf = (store: Store): string => join(store.dir, 'events.jsonl');
+export const sizeOfEvents = (store: Store): number => statSync(fileOf(store), { throwIfNoEntry: false })?.size ?? 0;
 const writeEvents = (events: CheckpointEvent[]): string => events.map((event) => `${JSON.stringify(event)}\n`).join('');
 
 /** One write at the end of the file, so the lines of two writers do not mix. */
@@ -131,6 +133,7 @@ function parseEvent(line: string): CheckpointEvent | null {
 }
 
 export function readEvents(store: Store, since?: string): CheckpointEvent[] {
+  if (sizeOfEvents(store) > constants.MAX_STRING_LENGTH) throw new CheckpointError('STORE', '"events.jsonl" in the store is too long to be read. Delete it, and `checkpoint events --rebuild` makes it anew from the history, without the handovers and the starts of branches.');
   let text = '';
   try {
     if (existsSync(fileOf(store))) text = readFileSync(fileOf(store), 'utf8');

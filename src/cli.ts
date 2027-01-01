@@ -137,6 +137,21 @@ function onStop(): AbortSignal {
 /** Only for a person who looks on: beside the answer, and not when a program reads. */
 const during = (flags: Values): Pick<checkpoint.FetchOptions, 'during'> => (process.stderr.isTTY && !flags.json ? { during: told.makeTeller(note) } : {});
 
+/** The same for a call that a slow server can hold for long. Without a terminal it says at least every half a minute that it is at work. */
+async function keeping<T>(flags: Values, work: (more: Pick<checkpoint.FetchOptions, 'during'>) => Promise<T>): Promise<T> {
+  if (flags.json) return work({});
+  const [teller, keeper] = [during(flags).during, told.makeKeeper(note)];
+  const both = (news: checkpoint.News): void => {
+    teller?.(news);
+    keeper.during(news);
+  };
+  try {
+    return await work({ during: both });
+  } finally {
+    keeper.stop();
+  }
+}
+
 /** The exit code when the agent has to wait. No fault has it: 1 is a refusal, 2 is wrong use. */
 const WAIT = 3;
 
@@ -431,7 +446,7 @@ const commands: Record<string, Command> = {
     words: [0, 1],
     flags: ['shared'],
     async run([remote], flags) {
-      const fetched = await checkpoint.fetchFrom(store(flags), { ...given('remote', remote), shared: flags.shared ?? false, signal: onStop(), ...during(flags) });
+      const fetched = await keeping(flags, (more) => checkpoint.fetchFrom(store(flags), { ...given('remote', remote), shared: flags.shared ?? false, signal: onStop(), ...more }));
       if (flags.json) json(fetched);
       else {
         out(told.writeFetched(fetched));
@@ -444,7 +459,7 @@ const commands: Record<string, Command> = {
     words: [0, 1],
     flags: ['branch', 'shared'],
     async run([remote], flags) {
-      const pulled = await checkpoint.pull(store(flags), { ...given('remote', remote), ...given('branch', flags.branch), shared: flags.shared ?? false, signal: onStop(), ...during(flags) });
+      const pulled = await keeping(flags, (more) => checkpoint.pull(store(flags), { ...given('remote', remote), ...given('branch', flags.branch), shared: flags.shared ?? false, signal: onStop(), ...more }));
       const stopped = ['apart', 'incomplete', 'refused'].includes(pulled.result);
       if (flags.json) json(pulled);
       else (stopped ? note : out)(told.writePulled(pulled));

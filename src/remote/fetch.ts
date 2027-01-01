@@ -1,3 +1,4 @@
+import { makeBreath, stopped } from '../breathe.ts';
 import { CheckpointError } from '../errors.ts';
 import { loadRules } from '../filter/rules.ts';
 import { commitsHere, readObjects } from '../git/objects.ts';
@@ -50,6 +51,9 @@ const AT_ONCE = 6;
 /** What is stored in one step. */
 const STEP = { count: 50, bytes: 16 * 1024 * 1024 };
 
+/** What came before a Ctrl-C is looked at and stored, and for no longer than this. */
+const GRACE_MS = 500;
+
 const lie = (remote: Remote, what: string): CheckpointError => new CheckpointError('SERVER', `The server "${remote.name}" ${what} Nothing more was stored, and no line was moved.`);
 
 /** Brings what is missing here and remembers where each line of the server ends. No branch is touched. */
@@ -72,7 +76,6 @@ export async function fetchFrom(store: Store, options: FetchOptions = {}): Promi
 
 /** The Ctrl-C of a person also reaches a git that is just running, so behind a stop neither its message nor what it seemed to find counts. */
 export async function stoppable<T>(signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
-  const stopped = (): CheckpointError => new CheckpointError('STOPPED', 'The call was stopped. Call it again: it goes on where it was.');
   const result = await work().catch((error: unknown) => {
     throw signal?.aborted ? stopped() : error;
   });
@@ -82,14 +85,15 @@ export async function stoppable<T>(signal: AbortSignal | undefined, work: () => 
 
 async function fetchThrough(store: Store, door: Door, remote: Remote, whose: Whose, options: FetchOptions): Promise<Fetched> {
   const most = { ...LIMITS, ...options.limits };
-  const { lines, badLines, missing, wrong, lacks } = await listMissing(store, door, remote, most);
+  const { lines, badLines, missing, wrong, lacks } = await listMissing(store, door, remote, most, options.during);
   // What an unfinished line needs stays away as a whole: a checkpoint without its parent would make the store damaged.
-  const whole = lines.filter(({ end }) => !reaches(missing, end, lacks));
+  const cut = builtOn(missing, lacks);
+  const whole = lines.filter(({ end }) => !cut.has(end));
   const wanted = inOrder(missing, whole.map(({ end }) => end), wrong);
-  const { count, bad } = await bring(store, door, remote, wanted, missing, wrong, most, options.during);
+  const { count, bad } = await bring(store, door, remote, wanted, missing, wrong, most, options);
   const came = whole.filter(({ end }) => !bad.has(end));
   await checkComplete(store, came.map(({ end }) => end));
-  const { before, now, unheld } = await remember(store, door, remote, whose, came.map(({ name, end }) => ({ line: name, end })));
+  const { before, now, unheld } = await remember(store, door, remote, whose, came.map(({ name, end }) => ({ line: name, end })), { eventBytes: most.eventBytes, signal: options.signal });
   const states = lines.map((line): FetchedLine => {
     const refused = bad.get(line.end);
     if (refused === 'gone' || !whole.includes(line)) return { line: line.name, end: line.end, state: 'incomplete' };
@@ -114,7 +118,7 @@ interface Missing {
 }
 
 /** Goes through the list from the newest row on, until everything is found that the ends of the lines need. */
-async function listMissing(store: Store, door: Door, remote: Remote, most: Limits): Promise<Missing> {
+async function listMissing(store: Store, door: Door, remote: Remote, most: Limits, during?: (news: News) => void): Promise<Missing> {
   const first = await door.list(null);
   if (first.lines.length + first.bad.length > most.lines) throw lie(remote, `has more than ${most.lines.toLocaleString('en')} lines, and that is too much.`);
   const missing: Missing['missing'] = new Map();
@@ -138,6 +142,7 @@ async function listMissing(store: Store, door: Door, remote: Remote, most: Limit
       if (parents === null) wrong.set(id, 'The list does not say what comes before it.');
       for (const parent of parents ?? []) if (!have.has(parent) && !missing.has(parent)) open.add(parent);
     }
+    during?.({ kind: 'list', rows: seen.size });
     if (page.older === null || open.size === 0) break;
     if (seen.size === count) throw lie(remote, 'gives a list that never ends.');
     if (seen.size > most.rows) throw lie(remote, `has more than ${most.rows.toLocaleString('en')} checkpoints in its list, and that is too much.`);
@@ -148,18 +153,19 @@ async function listMissing(store: Store, door: Door, remote: Remote, most: Limit
   return { lines: first.lines, badLines: first.bad, missing, wrong, lacks };
 }
 
-/** Whether something that the server cannot give stands before this end. */
-function reaches(missing: Missing['missing'], end: string, lacks: Set<string>): boolean {
-  if (lacks.size === 0) return false;
-  const seen = new Set<string>();
-  const open = [end];
-  for (let id = open.pop(); id !== undefined; id = open.pop()) {
-    if (lacks.has(id)) return true;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    open.push(...(missing.get(id) ?? []));
+/** All that stands on something that the server cannot give, and that itself. Found in one walk, because a list can have many lines on one long history. */
+function builtOn(missing: Missing['missing'], lacks: Set<string>): Set<string> {
+  const found = new Set(lacks);
+  if (found.size === 0) return found;
+  const children = new Map<string, string[]>();
+  for (const [id, parents] of missing) {
+    for (const parent of parents) {
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent)!.push(id);
+    }
   }
-  return false;
+  for (const id of found) children.get(id)?.forEach((child) => found.add(child));
+  return found;
 }
 
 /** What the ends need, parents before their children. What is found to come before itself goes into `wrong`. */
@@ -205,8 +211,9 @@ interface Brought {
  * Whatever ends the call, what came whole is stored first. With a server that gives only a few at a time, the next call
  * would otherwise ask for the same ones again, and never come to an end.
  */
-async function bring(store: Store, door: Door, remote: Remote, wanted: string[], missing: Missing['missing'], wrong: Missing['wrong'], most: Limits, during?: (news: News) => void): Promise<Brought> {
+async function bring(store: Store, door: Door, remote: Remote, wanted: string[], missing: Missing['missing'], wrong: Missing['wrong'], most: Limits, { during, signal }: FetchOptions): Promise<Brought> {
   const look = makeLook(loadRules(store));
+  const breathe = makeBreath(signal, GRACE_MS);
   const bad: Brought['bad'] = new Map([...wrong].map(([id, problem]) => [id, { checkpoint: id, problem }]));
   let ready: { sent: Sent; looked: Looked }[] = [];
   let bytes = 0;
@@ -264,6 +271,7 @@ async function bring(store: Store, door: Door, remote: Remote, wanted: string[],
         bad.set(id, 'gone');
         continue;
       }
+      await breathe();
       const found = await lookAt(id, given);
       if ('problem' in found) {
         bad.set(id, { checkpoint: id, problem: found.problem });

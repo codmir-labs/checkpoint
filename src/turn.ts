@@ -37,7 +37,11 @@ export async function inTurn<T>(store: Store, work: (still: () => void) => Promi
   try {
     return await work(still);
   } finally {
-    if (textOf(file) === mine) rmSync(file, { force: true });
+    try {
+      if (textOf(file) === mine) rmSync(file, { force: true });
+    } catch {
+      // The disk takes nothing any more, and why is said already. A file that stays is a dead one soon.
+    }
   }
 }
 

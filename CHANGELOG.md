@@ -24,6 +24,14 @@
 - Of several `init` at the same moment the one that makes the store no longer leaves a folder `init.new.…` in it. It did no harm.
 - [`SECURITY.md`](SECURITY.md#other-accounts-of-your-computer) says that `verify` says nothing of a copy by `git clone --bare`, and how to close one.
 
+**A server that means harm gets less far.**
+
+- It cannot fill `events.jsonl` without an end. Behind 512 MB `events`, `events --rebuild`, `verify` and every later `fetch` failed, also after the server was taken away. Now a `fetch` stops at 256 MB, and a file that is too long is named with the way out.
+- It cannot put a sentence on your screen, where an agent reads it too, as the name of a line. Such a name is cut after 20 letters with its blanks written out, and at most 20 lines are named, below a sentence that says whose names these are. `--json` has all.
+- Thousands of lines on one long history no longer hold up a `fetch` for many minutes, in which Ctrl-C did nothing either. It is heard now between any two texts. One single text of nearly 5 MB can still take some seconds.
+- `fetch` and `pull` say every 30 seconds how far they are and that Ctrl-C is safe, also without a terminal, and not with `--json`. A program that gives `during` to `fetchFrom` or `pull` hears one more kind of news, `list`, for each piece of the list.
+- A `fetch` on a disk that just became read-only says so. Until now it could end with "Something went wrong".
+
 ## 0.1.11 (not on npm yet)
 
 **The stop hook is no longer silent where it should ask.** Whoever uses it copies `ask-to-save.mjs` anew. The form of the checkpoints and the files of a store stay as they are.

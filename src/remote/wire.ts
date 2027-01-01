@@ -74,11 +74,11 @@ export function readList(value: unknown, whose: Whose): ListAnswer | null {
   return { lines, bad, rows, older };
 }
 
-/** A wrong name for a terminal. It never reads like the name of a right line, also when it is cut. */
+/** A wrong name for a terminal. It never reads like the name of a right line, also when it is cut. With letters that no name has it is cut soon: an agent reads it too, and a whole sentence could stand there. */
 function shownLine(name: unknown): string {
   if (typeof name !== 'string' || name === '') return '(without a name)';
-  const text = [...name.slice(0, 200)].slice(0, 100).join('');
-  return text.replace(/[^\x20-\x7e]/gu, (letter) => `<U+${letter.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>`) + (text.length < name.length ? '…' : '');
+  const text = [...name.slice(0, 200)].slice(0, /[^\w./-]/.test(name) ? 20 : 100).join('');
+  return text.replace(/[^\x20-\x7e]/gu, (letter) => `<U+${letter.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>`).replaceAll(' ', '<U+0020>') + (text.length < name.length ? '…' : '');
 }
 
 export function readSent(value: unknown): Sent | null {

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { fetchFrom, push, readEvents, verify, type Store } from '../src/index.ts';
+import { CheckpointError, fetchFrom, push, readEvents, verify, type Store } from '../src/index.ts';
+import { git } from '../src/git/run.ts';
 import { inTurn } from '../src/turn.ts';
 import { cli, folder, newStore, refusal } from './help.ts';
 import { smallServer } from './small-server.ts';
@@ -88,4 +90,21 @@ test('what stands in place of the file from another computer is not opened', asy
   assert.equal((await refusal(inTurn(store, async () => {}, 200))).code, 'STORE');
   rmSync(fileOf(store), { recursive: true });
   assert.equal((await fetchFrom(await storeAt(await smallServer(key)), quick)).checkpoints, 0);
+});
+
+test('on a disk that takes nothing any more the first reason is said, and a fault of git names the work', async () => {
+  const store = await newStore();
+  const real = fs.rmSync;
+  try {
+    fs.rmSync = () => {
+      throw Object.assign(new Error('made up'), { code: 'EROFS' });
+    };
+    syncBuiltinESMExports();
+    assert.deepEqual(await refusal(inTurn(store, () => Promise.reject(new CheckpointError('STORE', 'Full.')))), { code: 'STORE', message: 'Full.' });
+    assert.equal(existsSync(fileOf(store)), true);
+  } finally {
+    fs.rmSync = real;
+    syncBuiltinESMExports();
+  }
+  assert.match((await refusal(git(store.dir, ['-c', 'core.fsync=none', 'index-pack', '--stdin'], 'no pack'))).message, /^git index-pack failed: /);
 });

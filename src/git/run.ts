@@ -96,7 +96,7 @@ function start(dir: string | undefined, args: string[], input: string | Buffer |
 
 export async function git(dir: string, args: string[], input?: string | Buffer, env?: Record<string, string>): Promise<Buffer> {
   const result = await tryGit(dir, args, input, env);
-  if (result.code !== 0) throw new CheckpointError('GIT', `git ${args[0]} failed: ${result.err.split('\n')[0] || `code ${result.code}`}`);
+  if (result.code !== 0) throw new CheckpointError('GIT', `git ${args[args[0] === '-c' ? 2 : 0]} failed: ${result.err.split('\n')[0] || `code ${result.code}`}`);
   return result.out;
 }
 

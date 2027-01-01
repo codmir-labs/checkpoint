@@ -28,6 +28,8 @@ export interface Limits {
   pages: number;
   parents: number;
   fetchBytes: number;
+  /** So large `events.jsonl` gets by what a server sends. Behind 512 MB Node cannot read it any more. */
+  eventBytes: number;
 }
 export const LIMITS: Limits = {
   timeoutMs: 60_000,
@@ -41,6 +43,7 @@ export const LIMITS: Limits = {
   pages: 5000,
   parents: 1_000_000,
   fetchBytes: 2 * 1024 * 1024 * 1024,
+  eventBytes: 256 * 1024 * 1024,
 };
 /** So often a call waits at a 429 while nothing at all gets through. A server that asks for more minutes than that ends it at once. */
 const MINUTES = 3;
@@ -64,7 +67,7 @@ function hasNetwork(): boolean {
 const NOT_THERE = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 
 /** What happens while a long call runs, for whoever sits before it. */
-export type News = { kind: 'waits'; seconds: number } | { kind: 'far'; done: number; of: number };
+export type News = { kind: 'waits'; seconds: number } | { kind: 'list'; rows: number } | { kind: 'far'; done: number; of: number };
 
 const refuse = (what: string): never => {
   throw new CheckpointError('SERVER', what);

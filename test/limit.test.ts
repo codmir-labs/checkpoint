@@ -23,11 +23,11 @@ test('a server that lets a key ask only so often is waited for, once for all tha
     const refused = server.refused;
     const told = news.length;
     assert.equal((await pull(other, { ...quick, during })).checkpoint, ids.at(-1));
-    const waits = news.slice(told).filter(({ kind }) => kind === 'waits');
+    const waits = news.slice(told).filter((one) => one.kind === 'waits');
     assert.ok(waits.length >= 2, `${waits.length} waits`);
     // Up to six ask at once, so fewer waits than refusals: they are told as one.
     assert.ok(waits.length <= server.refused - refused);
-    assert.ok(news.every((one) => one.kind === 'far' || (one.seconds >= 1 && one.seconds <= 2)));
+    assert.ok(news.every((one) => one.kind !== 'waits' || (one.seconds >= 1 && one.seconds <= 2)));
     assert.deepEqual(news.filter(({ kind }) => kind === 'far').at(-1), { kind: 'far', done: 120, of: 120 });
   }));
 });
