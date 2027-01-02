@@ -51,6 +51,7 @@
     "shapes": "npm run -s build && node -e \"import('./dist/filter/shapes.js').then(({ SHAPES }) => require('node:fs').writeFileSync('schema/keys-0.1.json', JSON.stringify(SHAPES, null, 2) + '\\n'))\"",
     "cases": "npm run -s pretest && node -e \"import('./build/test/cases.js').then(({ cases, textOf }) => Object.entries(cases).forEach(([name, one]) => require('node:fs').writeFileSync('examples/cases/' + name + '.json', textOf(one))))\"",
     "example": "node examples/load.mjs",
+    "pictures": "npm run -s build && node docs/images/draw.mjs",
     "pretest": "npm run -s build && tsc -p test && node -e \"require('node:fs').cpSync('schema','build/schema',{recursive:true})\""
   },
   "devDependencies": {

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" width="960" height="430" role="img" aria-labelledby="title about">
+  <title id="title">What is inside a checkpoint</title>
+  <desc id="about">A checkpoint is a commit with three files: checkpoint.json (title, agent, branch, time), state.md (where the work stands now), items.jsonl (one item on each line). The items are of seven kinds: goal, task, question, decision, rule, fact, lesson.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 15px; fill: #ececec }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace }
+    .more { fill: #a3a3a3 }
+    .bold { font-weight: 600 }
+    .panel { fill: #1f1f1f; stroke: #333333 }
+    .flow { fill: none; stroke: #52a2f5; stroke-width: 2; stroke-dasharray: 6 6 }
+    .lit { opacity: 0 }
+    @media (prefers-reduced-motion: no-preference) {
+      .flow { animation: flow 1s linear infinite }
+      
+      .lit { animation: lit 10.5s ease-in-out infinite }
+      @keyframes lit { 0%, 1% { opacity: 0 } 4%, 11% { opacity: 1 } 15%, 100% { opacity: 0 } }
+    }
+    @keyframes flow { to { stroke-dashoffset: -24 } }
+  </style>
+  <rect x="0.5" y="0.5" width="959" height="429" rx="12" fill="#141414" stroke="#333333"/>
+  <text x="36" y="52" class="bold" style="font-size:18px">One save is one commit</text>
+  <text x="356" y="52" class="bold" style="font-size:18px">Seven kinds of item</text>
+  <text x="924" y="52" class="more" text-anchor="end">from the made-up day</text>
+  <rect x="36" y="76" width="250" height="84" rx="10" class="panel"/><text x="56" y="112" class="mono bold" style="font-size:17px">checkpoint.json</text><text x="56" y="140" class="more">title, agent, branch, time</text>
+  <rect x="36" y="180" width="250" height="84" rx="10" class="panel"/><text x="56" y="216" class="mono bold" style="font-size:17px">state.md</text><text x="56" y="244" class="more">where the work stands now</text>
+  <rect x="36" y="284" width="250" height="84" rx="10" class="panel"/><text x="56" y="320" class="mono bold" style="font-size:17px">items.jsonl</text><text x="56" y="348" class="more">one item on each line</text>
+  <path class="flow" d="M286 326H320V98M320 98V374"/>
+  <rect x="356" y="78" width="568" height="40" rx="10" class="panel"/><g class="lit" style="animation-delay:0s"><rect x="356" y="78" width="568" height="40" rx="10" fill="none" stroke="#52a2f5" stroke-width="2.5"/></g>
+  <path d="M320 98H356" stroke="#454545" stroke-width="2"/><circle cx="376" cy="98" r="5" fill="#52a2f5"/>
+  <text x="394" y="103" class="mono"><tspan style="fill:#52a2f5">goal</tspan>:open-shop</text><text x="908" y="103" class="more" text-anchor="end">what it is all for</text>
+  <rect x="356" y="124" width="568" height="40" rx="10" class="panel"/><g class="lit" style="animation-delay:1.5s"><rect x="356" y="124" width="568" height="40" rx="10" fill="none" stroke="#52a2f5" stroke-width="2.5"/></g>
+  <path d="M320 144H356" stroke="#454545" stroke-width="2"/><circle cx="376" cy="144" r="5" fill="#52a2f5"/>
+  <text x="394" y="149" class="mono"><tspan style="fill:#52a2f5">task</tspan>:test-order</text><text x="908" y="149" class="more" text-anchor="end">work, and how far it is</text>
+  <rect x="356" y="170" width="568" height="40" rx="10" class="panel"/><g class="lit" style="animation-delay:3s"><rect x="356" y="170" width="568" height="40" rx="10" fill="none" stroke="#52a2f5" stroke-width="2.5"/></g>
+  <path d="M320 190H356" stroke="#454545" stroke-width="2"/><circle cx="376" cy="190" r="5" fill="#52a2f5"/>
+  <text x="394" y="195" class="mono"><tspan style="fill:#52a2f5">question</tspan>:shipping-cost</text><text x="908" y="195" class="more" text-anchor="end">asked, maybe not yet answered</text>
+  <rect x="356" y="216" width="568" height="40" rx="10" class="panel"/><g class="lit" style="animation-delay:4.5s"><rect x="356" y="216" width="568" height="40" rx="10" fill="none" stroke="#a992f5" stroke-width="2.5"/></g>
+  <path d="M320 236H356" stroke="#454545" stroke-width="2"/><circle cx="376" cy="236" r="5" fill="#a992f5"/>
+  <text x="394" y="241" class="mono"><tspan style="fill:#a992f5">decision</tspan>:no-account</text><text x="908" y="241" class="more" text-anchor="end">what was chosen, and why</text>
+  <rect x="356" y="262" width="568" height="40" rx="10" class="panel"/><g class="lit" style="animation-delay:6s"><rect x="356" y="262" width="568" height="40" rx="10" fill="none" stroke="#a992f5" stroke-width="2.5"/></g>
+  <path d="M320 282H356" stroke="#454545" stroke-width="2"/><circle cx="376" cy="282" r="5" fill="#a992f5"/>
+  <text x="394" y="287" class="mono"><tspan style="fill:#a992f5">rule</tspan>:ask-little</text><text x="908" y="287" class="more" text-anchor="end">how to do it from now on</text>
+  <rect x="356" y="308" width="568" height="40" rx="10" class="panel"/><g class="lit" style="animation-delay:7.5s"><rect x="356" y="308" width="568" height="40" rx="10" fill="none" stroke="#45c48c" stroke-width="2.5"/></g>
+  <path d="M320 328H356" stroke="#454545" stroke-width="2"/><circle cx="376" cy="328" r="5" fill="#45c48c"/>
+  <text x="394" y="333" class="mono"><tspan style="fill:#45c48c">fact</tspan>:tea-count</text><text x="908" y="333" class="more" text-anchor="end">how something is</text>
+  <rect x="356" y="354" width="568" height="40" rx="10" class="panel"/><g class="lit" style="animation-delay:9s"><rect x="356" y="354" width="568" height="40" rx="10" fill="none" stroke="#e6a23c" stroke-width="2.5"/></g>
+  <path d="M320 374H356" stroke="#454545" stroke-width="2"/><circle cx="376" cy="374" r="5" fill="#e6a23c"/>
+  <text x="394" y="379" class="mono"><tspan style="fill:#e6a23c">lesson</tspan>:mail-retry</text><text x="908" y="379" class="more" text-anchor="end">learned from a mistake</text>
+</svg>

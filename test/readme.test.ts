@@ -20,10 +20,12 @@ const known: { starts: string; not?: string }[] = [
   { starts: 'git clone https://', not: 'It takes this repository and two packages from the network, and npm would put a command on the computer of whoever runs the tests.' },
   { starts: 'checkpoint init\nmkdir -p ' },
   { starts: '{\n  "hooks": ' },
+  { starts: 'sequenceDiagram\n', not: 'It is a diagram that GitHub draws, of what the settings above do.' },
   { starts: 'checkpoint init\n\ncheckpoint save <<' },
   { starts: 'checkpoint save --changes <<' },
   { starts: "import { existsSync } from 'node:fs';" },
   { starts: 'export CHECKPOINT_STORE=' },
+  { starts: 'stateDiagram-v2\n', not: 'It is a diagram that GitHub draws. pictures.test.ts compares its statuses with the schema.' },
   { starts: '* e33c00e5a2 ', not: 'It is what `log --graph` prints. cli.test.ts compares it with the one of the example day.' },
   { starts: '{ "rules": ' },
 ];

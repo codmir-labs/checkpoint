@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-labelledby="title about">
+  <title id="title">One made-up day of three agents, as branches of memory</title>
+  <desc id="about">A web shop for tea. Work on main, on a branch for the mail and on one for the payment. From the first to the last: The shop and its first tasks are known. The page with the teas stands. The order mail is written as plain text. The basket works, shipping has a price. The mail is tried again when the server is silent. The order mail comes into main. Card payment goes through a provider. Take back fact:mail-limit. Orders are kept and can be looked up. A refused card gets a clear sentence. Card payment comes into main, one matter is disputed. Ready for the test order, no phone number is asked.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 15px; fill: #ececec }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace }
+    .more { fill: #a3a3a3 }
+    .bold { font-weight: 600 }
+    .panel { fill: #1f1f1f; stroke: #333333 }
+    .flow { fill: none; stroke: #52a2f5; stroke-width: 2; stroke-dasharray: 6 6 }
+    .id { font-size: 13px } .time { font-size: 13px }
+    @media (prefers-reduced-motion: no-preference) {
+      .flow { animation: flow 1s linear infinite }
+      
+      .row { animation: row 14s ease-out infinite backwards }
+      @keyframes row { 0% { opacity: 0.12 } 3%, 93% { opacity: 1 } 97%, 100% { opacity: 0.12 } }
+    }
+    @keyframes flow { to { stroke-dashoffset: -24 } }
+  </style>
+  <rect x="0.5" y="0.5" width="959" height="579" rx="12" fill="#141414" stroke="#333333"/>
+  <circle cx="40" cy="42" r="6" fill="#52a2f5"/><text x="54" y="47" class="mono">main</text><circle cx="144" cy="42" r="6" fill="#45c48c"/><text x="158" y="47" class="mono">mail</text><circle cx="248" cy="42" r="6" fill="#e6a23c"/><text x="262" y="47" class="mono">payment</text>
+  <text x="920" y="47" class="more" text-anchor="end">one made-up day, oldest at the bottom</text>
+  <path d="M44 144V104" fill="none" stroke="#52a2f5" stroke-width="2.5"/>
+  <path d="M44 224V144" fill="none" stroke="#52a2f5" stroke-width="2.5"/>
+  <path d="M116 184V184C116 160 44 168 44 144" fill="none" stroke="#e6a23c" stroke-width="2.5"/>
+  <path d="M116 304V184" fill="none" stroke="#e6a23c" stroke-width="2.5"/>
+  <path d="M44 264V224" fill="none" stroke="#52a2f5" stroke-width="2.5"/>
+  <path d="M44 344V264" fill="none" stroke="#52a2f5" stroke-width="2.5"/>
+  <path d="M44 344C44 320 116 328 116 304V304" fill="none" stroke="#e6a23c" stroke-width="2.5"/>
+  <path d="M44 424V344" fill="none" stroke="#52a2f5" stroke-width="2.5"/>
+  <path d="M80 384V384C80 360 44 368 44 344" fill="none" stroke="#45c48c" stroke-width="2.5"/>
+  <path d="M80 464V384" fill="none" stroke="#45c48c" stroke-width="2.5"/>
+  <path d="M44 504V424" fill="none" stroke="#52a2f5" stroke-width="2.5"/>
+  <path d="M44 504C44 480 80 488 80 464V464" fill="none" stroke="#45c48c" stroke-width="2.5"/>
+  <path d="M44 544V504" fill="none" stroke="#52a2f5" stroke-width="2.5"/>
+  <g class="row" style="animation-delay:4.4s"><circle cx="44" cy="104" r="7" fill="#52a2f5" stroke="#52a2f5" stroke-width="3"/><text x="152" y="109" class="mono more id">e33c00e5a2</text><text x="262" y="109" style="font-size:16px">Ready for the test order, no phone number is asked</text><text x="920" y="109" class="mono more time" text-anchor="end">16:10</text></g>
+  <g class="row" style="animation-delay:4.0s"><circle cx="44" cy="144" r="9" fill="#141414" stroke="#52a2f5" stroke-width="3"/><text x="152" y="149" class="mono more id">68d079f525</text><text x="262" y="149" style="font-size:16px">Card payment comes into main, one matter is disputed</text><text x="920" y="149" class="mono more time" text-anchor="end">15:00</text></g>
+  <g class="row" style="animation-delay:3.6s"><circle cx="116" cy="184" r="7" fill="#e6a23c" stroke="#e6a23c" stroke-width="3"/><text x="152" y="189" class="mono more id">934dce9f20</text><text x="262" y="189" style="font-size:16px">A refused card gets a clear sentence</text><text x="920" y="189" class="mono more time" text-anchor="end">14:30</text></g>
+  <g class="row" style="animation-delay:3.2s"><circle cx="44" cy="224" r="7" fill="#52a2f5" stroke="#52a2f5" stroke-width="3"/><text x="152" y="229" class="mono more id">ef524e3b6e</text><text x="262" y="229" style="font-size:16px">Orders are kept and can be looked up</text><text x="920" y="229" class="mono more time" text-anchor="end">14:45</text></g>
+  <g class="row" style="animation-delay:2.8s"><circle cx="44" cy="264" r="7" fill="#52a2f5" stroke="#52a2f5" stroke-width="3"/><text x="152" y="269" class="mono more id">3fbd6888ac</text><text x="262" y="269" style="font-size:16px">Take back fact:mail-limit</text><text x="920" y="269" class="mono more time" text-anchor="end">13:20</text></g>
+  <g class="row" style="animation-delay:2.4s"><circle cx="116" cy="304" r="7" fill="#e6a23c" stroke="#e6a23c" stroke-width="3"/><text x="152" y="309" class="mono more id">29de88f4d7</text><text x="262" y="309" style="font-size:16px">Card payment goes through a provider</text><text x="920" y="309" class="mono more time" text-anchor="end">13:10</text></g>
+  <g class="row" style="animation-delay:2.0s"><circle cx="44" cy="344" r="9" fill="#141414" stroke="#52a2f5" stroke-width="3"/><text x="152" y="349" class="mono more id">e2195c3164</text><text x="262" y="349" style="font-size:16px">The order mail comes into main</text><text x="920" y="349" class="mono more time" text-anchor="end">11:30</text></g>
+  <g class="row" style="animation-delay:1.6s"><circle cx="80" cy="384" r="7" fill="#45c48c" stroke="#45c48c" stroke-width="3"/><text x="152" y="389" class="mono more id">c51c99ab4b</text><text x="262" y="389" style="font-size:16px">The mail is tried again when the server is silent</text><text x="920" y="389" class="mono more time" text-anchor="end">11:20</text></g>
+  <g class="row" style="animation-delay:1.2s"><circle cx="44" cy="424" r="7" fill="#52a2f5" stroke="#52a2f5" stroke-width="3"/><text x="152" y="429" class="mono more id">5643a9ac00</text><text x="262" y="429" style="font-size:16px">The basket works, shipping has a price</text><text x="920" y="429" class="mono more time" text-anchor="end">11:05</text></g>
+  <g class="row" style="animation-delay:0.8s"><circle cx="80" cy="464" r="7" fill="#45c48c" stroke="#45c48c" stroke-width="3"/><text x="152" y="469" class="mono more id">e696332209</text><text x="262" y="469" style="font-size:16px">The order mail is written as plain text</text><text x="920" y="469" class="mono more time" text-anchor="end">10:20</text></g>
+  <g class="row" style="animation-delay:0.4s"><circle cx="44" cy="504" r="7" fill="#52a2f5" stroke="#52a2f5" stroke-width="3"/><text x="152" y="509" class="mono more id">22854bad66</text><text x="262" y="509" style="font-size:16px">The page with the teas stands</text><text x="920" y="509" class="mono more time" text-anchor="end">09:40</text></g>
+  <g class="row" style="animation-delay:0.0s"><circle cx="44" cy="544" r="7" fill="#52a2f5" stroke="#52a2f5" stroke-width="3"/><text x="152" y="549" class="mono more id">bc7a196b10</text><text x="262" y="549" style="font-size:16px">The shop and its first tasks are known</text><text x="920" y="549" class="mono more time" text-anchor="end">08:35</text></g>
+</svg>
