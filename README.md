@@ -262,6 +262,10 @@ stateDiagram-v2
     now --> dropped : with a reason
     now --> superseded : a new item takes its place
     now --> taken_back : it was wrong, with a reason
+    done --> [*]
+    dropped --> [*]
+    superseded --> [*]
+    taken_back --> [*]
 ```
 
 [The form](docs/FORMAT.md) is written down, so that another program can read and write a checkpoint without this code.
@@ -289,7 +293,7 @@ In the made-up day, agents build a web shop. The mail and the payment go on thei
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/branches-dark.svg">
-    <img src="docs/images/branches-light.svg" width="960" alt="Thirteen checkpoints of one made-up day on the branches main, mail and payment. The same as text is below.">
+    <img src="docs/images/branches-light.svg" width="960" alt="Twelve checkpoints of one made-up day on the branches main, mail and payment. The same as text is below.">
   </picture>
 </p>
 

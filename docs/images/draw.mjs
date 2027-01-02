@@ -128,7 +128,7 @@ function flow(c) {
       .join('\n  ')}
   ${text(x(0), 44, 'On your computer', 'class="bold" style="font-size:17px"')}
   ${text(936, 44, 'Checkpoint calls no model', 'class="more" text-anchor="end"')}
-  <g class="out" opacity="0">${text(x(2) + 61, 100, 'a key stays out', `text-anchor="middle" style="fill:${c.red}"`)}</g>
+  <g class="out" opacity="0">${text(x(2) + 61, 100, 'what looks like a key stays out', `text-anchor="middle" style="fill:${c.red}"`)}</g>
   ${text(x(2) + 61, 222, 'before anything', 'class="more" text-anchor="middle" style="font-size:13px"')}
   ${text(x(2) + 61, 240, 'is written', 'class="more" text-anchor="middle" style="font-size:13px"')}
   <path d="M${x(3) + 61} 198V282H${x(4) + 36}" fill="none" stroke="${c.line}" stroke-width="2" stroke-dasharray="5 5"/>${arrow(x(4) + 37, 282, c.more)}

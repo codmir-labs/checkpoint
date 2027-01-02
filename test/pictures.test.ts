@@ -31,6 +31,8 @@ test('the picture of the branches has every checkpoint of the made-up day, with 
   const loaded = await run(process.execPath, [join(root, 'examples/load.mjs'), store]);
   assert.equal(loaded.code, 0, loaded.err);
   const commits = await graph(openStore(store));
+  assert.equal(commits.length, 12);
+  assert.ok(readme.includes('alt="Twelve checkpoints of one made-up day'), 'the words for who does not see it');
   for (const theme of ['light', 'dark']) {
     const svg = unescaped(read(`docs/images/branches-${theme}.svg`));
     assert.deepEqual([...svg.matchAll(/class="mono more id">([^<]+)</g)].map(([, id]) => id), commits.map(({ id }) => id.slice(0, 10)));

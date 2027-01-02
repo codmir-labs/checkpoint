@@ -40,7 +40,7 @@
   
   <text x="24" y="44" class="bold" style="font-size:17px">On your computer</text>
   <text x="936" y="44" class="more" text-anchor="end">Checkpoint calls no model</text>
-  <g class="out" opacity="0"><text x="401" y="100" text-anchor="middle" style="fill:#f07171">a key stays out</text></g>
+  <g class="out" opacity="0"><text x="401" y="100" text-anchor="middle" style="fill:#f07171">what looks like a key stays out</text></g>
   <text x="401" y="222" class="more" text-anchor="middle" style="font-size:13px">before anything</text>
   <text x="401" y="240" class="more" text-anchor="middle" style="font-size:13px">is written</text>
   <path d="M559 198V282H692" fill="none" stroke="#454545" stroke-width="2" stroke-dasharray="5 5"/><path d="M684 276L693 282L684 288" fill="none" stroke="#a3a3a3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
