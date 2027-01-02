@@ -24,7 +24,8 @@ The server closes its folder to other accounts of the computer. It does not star
 
 ## What it is not good for
 
-- **Many people or long memories.** It holds everything in memory, 200 MB for each place at most, and does one thing after the other. It keeps a push only from a key that may write, and no more than 4 MB of each. In the shared place one person may fill 50 MB, with 20,000 checkpoints and 1,000 lines at most. `each` and `linesEach` in `server.mjs` are these numbers, and `room` has those of the whole place.
+- **Many people or long memories.** It holds everything in memory, 200 MB of text for each place at most, which can take twice as much there, and does one thing after the other. It keeps a push only from a key that may write, and no more than 4 MB of each. In the shared place one person may fill 50 MB, with 20,000 checkpoints and 1,000 lines at most. `each` and `linesEach` in `server.mjs` are these numbers, and `room` has those of the whole place.
+- **Pushing for ever.** Each push is a file here for good, also one that only moves a line, so one person may push 100,000 times into each place (`pushesEach`). A real server writes the new end of a line over the old one, and then such a push leaves nothing behind.
 - **Two of them on one folder.** Neither would see what the other one stored, so together they can also pass each limit.
 - **The open net.** It listens on this computer only and speaks `http`. For others you need something before it that speaks `https` and says how often a key may ask.
 - **Secrets.** The files are not encrypted. Whoever can read the folder can read every checkpoint.

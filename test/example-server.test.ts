@@ -19,6 +19,7 @@ interface Real {
   rows: number;
   room: { lines: number; checkpoints: number; parents: number; bytes: number; list: number };
   linesEach: number;
+  pushesEach: number;
   each: { checkpoints: number; parents: number; bytes: number };
   addKey(key: string, project: string, person: string, write?: boolean): void;
   place(project: string, whose: string, person: string): Place;
@@ -224,7 +225,7 @@ test('one person makes only so many lines in the shared place, and the others go
 
 const aside = (n: number): Sent => remake(chain[0]!, { 'state.md': `Aside ${n}.\n` });
 /** What the server counts of a checkpoint. */
-const lengthOf = ({ commit, files }: Sent): number => Object.values(files).reduce((sum, text) => sum + text.length, commit.length);
+const lengthOf = ({ commit, files }: Sent): number => Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), Buffer.byteLength(commit));
 
 test('one person brings only so much into the shared place, and the others go on', () => {
   const [a, b, c, d] = chain as [Sent, Sent, Sent, Sent];
@@ -256,6 +257,48 @@ test('one person brings only so much into the shared place, and the others go on
     assert.equal(said(later.put([], { line: 'third', to: a.id })), '200', what);
     assert.equal(said(later.put([a, b], { line: 'third', from: a.id })), '200', what);
   }
+});
+
+test('the bytes of a place are those on the disk, whatever the script', () => {
+  const { real, put } = scene();
+  const long = remake(chain[0]!, { 'state.md': `${'\u{4fdd}\u{5b58}'.repeat(500)}\n` });
+  // Each of these thousand letters takes three bytes.
+  for (const limit of [real.each, real.room]) {
+    const before = limit.bytes;
+    limit.bytes = lengthOf(long) - 1;
+    assert.equal(said(put([long])), '413 place-full');
+    limit.bytes = before;
+  }
+  real.each.bytes = real.room.bytes = lengthOf(long);
+  assert.equal(said(put([long])), '200');
+});
+
+test('one person pushes only so many times into a place, also when a push only moves a line', async () => {
+  const { at, real, get, put } = scene();
+  const [a, b, c] = chain as [Sent, Sent, Sent];
+  real.pushesEach = 3;
+  for (const whose of ['shared', 'own']) {
+    assert.equal(said(put([a, b, c], { whose })), '200', whose);
+    // The place is full, and a line moves all the same.
+    const room = real.room.checkpoints;
+    real.room.checkpoints = 1;
+    assert.equal(said(put([], { whose, line: 'mail', to: a.id })), '200', whose);
+    assert.equal(said(put([], { whose, line: 'mail', from: a.id, to: b.id })), '200', whose);
+    real.room.checkpoints = room;
+    const refused = put([], { whose, line: 'mail', from: b.id, to: c.id });
+    assert.deepEqual(refused, { status: 413, body: { code: 'too-many-pushes', message: 'You have pushed 3 times into this place, and one person may do it no more often.', most: 3 } }, whose);
+    assert.equal(readdirSync(join(at, 'tea-shop', whose === 'own' ? 'own-ingrid' : whose)).length, 3, whose);
+    // What is there already is stored no second time, so it needs none. And everybody reads on.
+    assert.equal(put([a, b, c], { whose }).body.already, true, whose);
+    assert.equal(get(`?whose=${whose}`).body.total, 3, whose);
+  }
+  // The others have theirs, and it is still known after a new start.
+  assert.equal(said(put([], { line: 'mail', from: b.id, to: c.id }, osman)), '200');
+  const later = scene(at);
+  later.real.pushesEach = 3;
+  assert.equal(said(later.put([], { line: 'third', to: a.id })), '413 too-many-pushes');
+  assert.equal(said(later.put([], { line: 'third', to: a.id }, osman)), '200');
+  assert.equal(new CheckpointServer(folder()).pushesEach, 100_000);
 });
 
 test('what came before the server wrote down who brought it counts for nobody', () => {
@@ -389,6 +432,11 @@ test('whoever has used up a share hears what to do, and everybody fetches on', a
   const refused = await cli(['push', '--shared', '--store', here.dir]);
   assert.equal(refused.code, 1);
   assert.match(refused.err, /The server "home" lets one person bring only so much into the shared place, and your share is used up, so nothing of this request was stored: ask whoever runs the server for more room, or push without --shared into your own place\.\n$/);
+  // So does whoever has pushed too often.
+  [real.each.checkpoints, real.pushesEach] = [20_000, 1];
+  const often = await cli(['push', '--shared', '--store', here.dir]);
+  assert.equal(often.code, 1);
+  assert.match(often.err, /The server "home" lets one person push only so many times into one place, and yours are used up\. Nothing of this request was stored, and `checkpoint fetch` goes on as before\. Ask whoever runs the server\.\n$/);
   // The way out that it names, and the others.
   assert.equal((await push(here, quick)).checkpoints, 3);
   assert.equal((await pull(there, { ...quick, shared: true })).new_here, 2);

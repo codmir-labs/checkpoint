@@ -82,6 +82,8 @@ class Place {
   #whole = amountOf([]);
   /** What each person brought here, by their name. */
   #shares = new Map();
+  /** And how many pushes of theirs were stored. */
+  #pushes = new Map();
 
   constructor(folder) {
     this.#folder = folder;
@@ -98,6 +100,7 @@ class Place {
     const added = amountOf(checkpoints);
     this.#whole = plus(this.#whole, added);
     if (by !== null) this.#shares.set(by, plus(this.#shareOf(by), added));
+    if (by !== null) this.#pushes.set(by, this.pushesOf(by) + 1);
     // A line stays with the person who made it, whoever moves it.
     this.lines.set(line, { end, moved: at, by: this.lines.has(line) ? this.lines.get(line).by : by });
   }
@@ -113,6 +116,11 @@ class Place {
   /** Lines of a push from before this was written down belong to nobody. */
   linesOf(person) {
     return [...this.lines.values()].filter(({ by }) => by === person).length;
+  }
+
+  /** Each one is a file here, also when it only moves a line. */
+  pushesOf(person) {
+    return this.#pushes.get(person) ?? 0;
   }
 
   /** As each answer of the list has them. */
@@ -134,11 +142,11 @@ class Place {
     return fits(this.#shareOf(person), amountOf(fresh), each);
   }
 }
-/** What a place is measured by. The text that was taken out takes no room any more, and its checkpoint still counts. */
+/** What a place is measured by, its bytes as they stand on the disk: a letter can take three. The text that was taken out takes no room any more, and its checkpoint still counts. */
 const amountOf = (checkpoints) => ({
   checkpoints: checkpoints.length,
   parents: checkpoints.reduce((sum, { parents }) => sum + parents.length, 0),
-  bytes: checkpoints.reduce((sum, { commit = '', files = {} }) => sum + Object.values(files).reduce((all, text) => all + text.length, commit.length), 0),
+  bytes: checkpoints.reduce((sum, { commit = '', files = {} }) => sum + Object.values(files).reduce((all, text) => all + Buffer.byteLength(text), Buffer.byteLength(commit)), 0),
 });
 const plus = (one, other) => Object.fromEntries(Object.keys(one).map((what) => [what, one[what] + other[what]]));
 /** Where nothing is added there is room, also when more is there already than today's limit. */
@@ -163,6 +171,8 @@ export class CheckpointServer {
   linesEach = 1000;
   /** And so much one person may bring there. By the first two ten such people fill it, by the bytes four. */
   each = { checkpoints: 20_000, parents: 100_000, bytes: 50 * 1024 * 1024 };
+  /** So many pushes one person may make in each place. One that only moves a line takes no room of the others, and it is a file all the same. */
+  pushesEach = 100_000;
   /** The program's own look at a checkpoint: its ids, its form and its filter. */
   look = makeLook();
   #folder;
@@ -279,6 +289,9 @@ export class CheckpointServer {
     if (from !== null && !leading.has(from)) return refuse(409, 'not-after-end', 'The new end is not built on the old one.', { end });
     const fresh = [...added.values()].filter(({ id }) => !place.all.has(id));
     if (!fresh.every(({ id }) => leading.has(id))) return badPush('The new end does not lead back to all of this.');
+    if (place.pushesOf(person) >= this.pushesEach) {
+      return refuse(413, 'too-many-pushes', `You have pushed ${this.pushesEach} times into this place, and one person may do it no more often.`, { most: this.pushesEach });
+    }
     if (whose === 'shared' && !place.lines.has(line) && place.linesOf(person) >= this.linesEach) {
       return refuse(413, 'too-many-lines', `You have made ${this.linesEach} lines here, and one person may make no more.`, { most: this.linesEach });
     }

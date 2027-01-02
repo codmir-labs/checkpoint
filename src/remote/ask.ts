@@ -289,6 +289,7 @@ export function sayRefusal({ status, code, ids, yours }: Refusal, { name, key_fi
       ? `${server} lets one person bring only so much into the shared place, and your share is used up, so nothing of this request was stored: ask whoever runs the server for more room, or push without --shared into your own place.`
       : `${server} has no room left for this project, so nothing of this request was stored. Make room there, then push again.`,
     'too-many-lines': `${server} lets one person make only so many lines in the shared place, and you have made that many. Nothing of this request was stored. Push to a line that is there already, or ask whoever runs the server.`,
+    'too-many-pushes': `${server} lets one person push only so many times into one place, and yours are used up. Nothing of this request was stored, and \`checkpoint fetch\` goes on as before. Ask whoever runs the server.`,
     'parent-missing': `${server} lacks a checkpoint that comes before those of this request, so nothing of it was stored. Its list says otherwise: tell whoever runs it.`,
     removed: `The text of ${named(ids)} was taken out at the server "${name}", and it does not take it again. Nothing of this request was stored.`,
     'bad-push': `${server} says that the request does not keep the form. Nothing of it was stored. The server or this program is of another version.`,

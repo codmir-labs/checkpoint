@@ -177,7 +177,7 @@ Many libraries answer `Expect: 100-continue` by themselves, that of Node too. Th
 6. Is every parent of every checkpoint here, or before it in the list? Otherwise `parent-missing`, and `ids` names the child.
 7. Is `to` one of the `checkpoints`, or here? Otherwise `bad-push`. Is it built on `from`? Otherwise `not-after-end`. With `from` being `null` this always holds, and an end counts as built on itself.
 8. Does `to` lead back to each of the `checkpoints` that is new here? Otherwise `bad-push`: no line would lead to the others, and nobody would find them.
-9. Is there room? Otherwise `place-full`. A server that lets one person make only so many lines says `too-many-lines`, and one that gives each person a share says [`place-full` with `yours`](#refusals). A push that adds nothing and moves a line that is there needs no room.
+9. Is there room? Otherwise `place-full`. A server that lets one person make only so many lines says `too-many-lines`, one that lets them push only so many times says `too-many-pushes`, and one that gives each person a share says [`place-full` with `yours`](#refusals). A push that adds nothing and moves a line that is there needs no room, but where each push leaves something behind it needs a limit: one person can move each of their lines over each checkpoint.
 10. Store everything and move the line, in one step.
 
 Steps 3 to 10 belong together: nobody else may move the line in between.
@@ -295,6 +295,7 @@ Where the table says "none", the body is `{"message": "…"}`, or nothing at all
 | 413 | `too-many` | More than `most` checkpoints. | The same. |
 | 413 | `place-full` | There is no room left in this place, or with `yours` none for this person. | It stops and says which of the two it is. |
 | 413 | `too-many-lines` | This push would make a line, and its sender has made as many in the shared place as one person may. No server has to have such a limit. | It stops and says so. |
+| 413 | `too-many-pushes` | Its sender has pushed as often into this place as one person may. No server has to have such a limit. | The same. |
 | 422 | `parent-missing` | A parent is neither here nor before its child in the list. | It stops. |
 | 422 | `removed` | The text of one of these was taken out here, and the server does not take it again. | It stops. |
 | 422 | `bad-push` | The request or a checkpoint in it does not keep the form, or `to` does not lead back to all of it. | It stops. |
