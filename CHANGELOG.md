@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.16 (not on npm yet)
+
+**`pull` brings your own line first, and nothing that others put into a shared place can keep it away any more, as far as we know.** The form of the checkpoints and the files of a store stay as they are.
+
+- `pull` moves your branch as soon as its own line is here, and only then asks for the lines of others. When a stop or a fault ends it behind that, the last sentence says what came and what did not. For programs: `pull` then throws `PulledInPart`, which has what came as `pulled`.
+- With a slow connection your line comes too when somebody else's long texts stand beside it. A text that is not here whole after a minute is asked for once more alone, and after that one comes after the other. Until now it ended the call before a line had moved, each time.
+- The lines of others fill at most 64 MB of `events.jsonl`, and the line that `pull` is called for has room until 320 MB. Until now others could use up all 256 MB, and then no shared line came any more.
+- When the list of a server is too long for one call, `pull` looks for its own line first below the part that was read. Among the lines that the store knows, those with the name of a branch here come first.
+- `fetch` with 1,000 lines that each go on by one takes 4 seconds and no longer 20.
+- The patterns in `rules.json` now share one clock, so `verify` with rules of your own is fast again. 0.1.15 said that it could take up to three times as long. With very many different texts it was 18 times.
+- All texts of a command together get a minute for these patterns, and more the longer the texts are. Then the command ends and names the rule that took the most. `CHECKPOINT_RULES_MINUTES` gives them more.
+- `verify` says how many rules `rules.json` has, because a store from somebody else brings theirs. `save` says when the rules took out more than is left. With `--json` that is `rules_file` and `rules`, and `mostly_left_out` at `save`.
+- When the disk is full or a file cannot be written, each command says what is saved and what is not. What git had begun to write goes away, so the next call has room.
+- The event `memory.taken_back` no longer has a `title`. The event of its checkpoint stands before it and has it. Does a program of yours read `title` there? Take it from that event.
+- The small server in `examples/server` counts the shares in bytes and no longer in letters. One person can push 100,000 times into each place, and the next push is refused with `too-many-pushes`. A server of your own needs no such limit, and `push` has a sentence for it.
+
 ## 0.1.15 (not on npm yet)
 
 **A store that somebody else made can no longer start a program of its own, and no rule in it runs without an end.** If you open stores from other people, take this version. The form of the checkpoints and the files of a store stay as they are.

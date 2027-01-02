@@ -418,7 +418,7 @@ const rules = [
   { rule: 'The branch moves before the lines of others come.', file: 'src/remote/fetch.ts', old: '  await go(inOrder(missing, first.map(({ end }) => end), new Map()).length);\n', now: '  await go(wanted.length);\n', tests: ['stop'] },
   { rule: 'Right after its line is remembered.', file: 'src/remote/fetch.ts', old: '    await onLine?.(', now: '    if (wanted.length < 0) await onLine?.(', tests: ['stop'] },
   { rule: 'What ends the call behind that says both.', file: 'src/remote/pull.ts', old: 'first !== undefined && error instanceof CheckpointError ?', now: 'first === null && error instanceof CheckpointError ?', tests: ['stop', 'kept'] },
-  { rule: 'And the command gives what came.', file: 'src/cli.ts', old: 'if (!(error instanceof checkpoint.PulledInPart)) throw error;', now: 'if (error) throw error;', tests: ['stop', 'kept'] },
+  { rule: 'And the command gives what came.', file: 'src/cli.ts', old: 'if (!(error instanceof checkpoint.PulledInPart)) throw error;', now: 'if (!(error instanceof checkpoint.PulledInPart) || flags.branch !== null) throw error;', tests: ['stop', 'kept'] },
   { rule: 'With the code of what ended it.', file: 'src/cli.ts', old: '      if (complaint) throw complaint;\n      return stopped ? 1 : 0;', now: '      return stopped ? 1 : 0;', tests: ['stop', 'kept'] },
   { rule: 'A branch that cannot move keeps no other line away.', file: 'src/remote/pull.ts', old: 'move(store, branch, so).catch(() => undefined)', now: 'move(store, branch, so)', tests: ['stop'] },
   { rule: 'And whoever waits hears that the line came.', file: 'src/remote/fetch.ts', old: "    options.during?.({ kind: 'came', line: state.line });\n", now: '', tests: ['stop'] },

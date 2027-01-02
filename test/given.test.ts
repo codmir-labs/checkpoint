@@ -270,7 +270,8 @@ test('the rules have an end for all texts together, and whoever knows them can m
   for (const args of [['verify'], ['find', 'plain']]) for (const more of ['1', '']) assert.equal(command(store, args, { CHECKPOINT_RULES_MINUTES: more }).status, 0);
   // More text has more time, so an honest pattern gets to the end of a long history.
   const before = process.env['CHECKPOINT_RULES_MINUTES'];
-  process.env['CHECKPOINT_RULES_MINUTES'] = end.CHECKPOINT_RULES_MINUTES;
+  // So short that each of these texts goes past it, on a fast computer too.
+  process.env['CHECKPOINT_RULES_MINUTES'] = '0.0000001';
   try {
     const { hit } = makeFilter(compileRules({ rules: [{ name: 'x', patterns: ['tea+!', 'project-\\d+'] }] }));
     for (let n = 0; n < 3; n++) assert.equal(hit('Tea and more words. '.repeat(50_000)), null);
