@@ -54,7 +54,7 @@ function hero(c) {
   const items = [['decision:no-account', c.violet], ['task:test-order', c.blue], ['lesson:mail-retry', c.amber]];
   const rows = (x, name) =>
     items
-      .map(([id, colour], n) => `<g class="${name}${n}">${box(x + 16, 206 + n * 34, 228, 28, `fill="${c.bg}" stroke="${c.border}"`)}<circle cx="${x + 32}" cy="${220 + n * 34}" r="4" fill="${colour}"/>${text(x + 46, 225 + n * 34, id, 'class="mono" style="font-size:14px"')}</g>`)
+      .map(([id, colour], n) => `<g${name ? ` class="${name}${n}"` : ''}>${box(x + 16, 206 + n * 34, 228, 28, `fill="${c.bg}" stroke="${c.border}"`)}<circle cx="${x + 32}" cy="${220 + n * 34}" r="4" fill="${colour}"/>${text(x + 46, 225 + n * 34, id, 'class="mono" style="font-size:14px"')}</g>`)
       .join('\n  ');
   const sheet = (x, y, extra = '') => box(x, y, 200, 88, `fill="${c.panel}" stroke="${c.blue}" ${extra}`);
   return picture(c, {
@@ -62,25 +62,26 @@ function hero(c) {
     height: 220,
     title: 'Checkpoint hands the work of one agent session to the next',
     about: 'Session 1 saves a decision, a task and a lesson into a checkpoint, a commit in a small git repository. Session 2 reads the brief and has the same three.',
+    // Nothing here is ever empty: who comes late sees the whole hand-over, and the light says where it is.
     moves: `
-      ${items.map((_, n) => `.a${n} { animation: a${n} 10s ease-out infinite } ${comes(`a${n}`, 2 + n * 6)}`).join('\n      ')}
-      ${items.map((_, n) => `.b${n} { animation: b${n} 10s ease-out infinite } ${comes(`b${n}`, 60 + n * 6)}`).join('\n      ')}
-      .save { animation: save 10s ease-in-out infinite }
-      @keyframes save { 0%, 24% { opacity: 0; transform: translateX(0) } 26% { opacity: 1 } 38% { opacity: 1; transform: translateX(${364 - 292}px) } 40%, 100% { opacity: 0; transform: translateX(${364 - 292}px) } }
-      .read { animation: read 10s ease-in-out infinite }
-      @keyframes read { 0%, 48% { opacity: 0; transform: translateX(0) } 50% { opacity: 1 } 60% { opacity: 1; transform: translateX(${668 - 596}px) } 62%, 100% { opacity: 0; transform: translateX(${668 - 596}px) } }
-      .new { animation: new 10s ease-out infinite }
-      @keyframes new { 0%, 37% { opacity: 0; transform: translateY(-22px) } 44%, 94% { opacity: 1; transform: translateY(0) } 99%, 100% { opacity: 0; transform: translateY(0) } }`,
+      ${items.map((_, n) => `.b${n} { animation: b${n} 9s ease-out infinite } @keyframes b${n} { 0%, ${56 + n * 5}% { opacity: 0.25 } ${61 + n * 5}%, 94% { opacity: 1 } 100% { opacity: 0.25 } }`).join('\n      ')}
+      .save { animation: save 9s ease-in-out infinite }
+      @keyframes save { 0%, 8% { opacity: 0; transform: translateX(0) } 10% { opacity: 1 } 26% { opacity: 1; transform: translateX(${364 - 292}px) } 28%, 100% { opacity: 0; transform: translateX(${364 - 292}px) } }
+      .read { animation: read 9s ease-in-out infinite }
+      @keyframes read { 0%, 40% { opacity: 0; transform: translateX(0) } 42% { opacity: 1 } 54% { opacity: 1; transform: translateX(${668 - 596}px) } 56%, 100% { opacity: 0; transform: translateX(${668 - 596}px) } }
+      .new { animation: new 9s ease-out infinite }
+      @keyframes new { 0%, 26% { opacity: 0 } 31%, 40% { opacity: 1 } 55%, 100% { opacity: 0 } }`,
     body: `<g transform="translate(0 -132)">
   ${box(36, 150, 260, 184, 'class="panel"')}
   ${text(52, 184, 'Session 1', 'class="bold" style="font-size:17px"')}${text(280, 184, 'works', 'class="more" text-anchor="end"')}
-  ${rows(36, 'a')}
+  ${rows(36, '')}
   ${box(664, 150, 260, 184, 'class="panel"')}
   ${text(680, 184, 'Session 2', 'class="bold" style="font-size:17px"')}${text(908, 184, 'goes on', 'class="more" text-anchor="end"')}
   ${rows(664, 'b')}
   ${sheet(392, 162, 'opacity="0.35"')}
   ${sheet(386, 172, 'opacity="0.6"')}
-  <g class="new">${sheet(380, 182)}
+  <g>${sheet(380, 182)}
+    <g class="new" opacity="0">${box(380, 182, 200, 88, `fill="none" stroke="${c.blue}" stroke-width="3"`)}</g>
     ${text(480, 213, 'a checkpoint', 'class="bold" text-anchor="middle" style="font-size:17px"')}
     ${text(480, 238, 'one commit in', 'class="more" text-anchor="middle"')}
     ${text(480, 258, '.checkpoint/', 'class="mono" text-anchor="middle"')}

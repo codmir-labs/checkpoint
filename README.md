@@ -157,7 +157,7 @@ sequenceDiagram
     H->>C: memory.md and the brief
     Note over C,S: While it works
     C->>S: checkpoint save, as memory.md asks (it can forget)
-    Note over H,C: It stops, 30 minutes or more after its first stop
+    Note over H,S: It stops, 30 minutes or more after its first stop
     H->>C: Save what is new
     C->>S: checkpoint save
     Note over H,S: The next session starts with the new brief
