@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 424" width="960" height="424" role="img" aria-labelledby="title about">
+  <title id="title">Save the notes, and read the brief</title>
+  <desc id="about">$ checkpoint init / Made a store in .checkpoint. / $ checkpoint save draft.json / Saved 3e6c15b71f on main: Invite mails are planned (2 new) / $ checkpoint brief / # Notes from the work so far / … / ## Open work / - [task:invite-mail] Send the invite mails. / ## Decisions / - [decision:plain-text] Mails are plain text. Why: Mails with pictures / land in the spam folder. Ingrid, 2027-01-02: &quot;No pictures please.&quot;</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 15px; fill: #ececec }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace }
+    .more { fill: #a3a3a3 }
+    .bold { font-weight: 600 }
+    .panel { fill: #1f1f1f; stroke: #333333 }
+    .flow { fill: none; stroke: #52a2f5; stroke-width: 2; stroke-dasharray: 6 6 }
+    .t { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 15px; white-space: pre } .cmd { font-weight: 600 }
+    @media (prefers-reduced-motion: no-preference) {
+      .flow { animation: flow 1s linear infinite }
+      
+      .l0 { animation: l0 14s linear infinite } @keyframes l0 { 0%, 2% { opacity: 0 } 3%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l1 { animation: l1 14s linear infinite } @keyframes l1 { 0%, 9% { opacity: 0 } 10%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l2 { animation: l2 14s linear infinite } @keyframes l2 { 0%, 16% { opacity: 0 } 17%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l3 { animation: l3 14s linear infinite } @keyframes l3 { 0%, 26% { opacity: 0 } 27%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l4 { animation: l4 14s linear infinite } @keyframes l4 { 0%, 36% { opacity: 0 } 37%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l5 { animation: l5 14s linear infinite } @keyframes l5 { 0%, 43% { opacity: 0 } 44%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l6 { animation: l6 14s linear infinite } @keyframes l6 { 0%, 47% { opacity: 0 } 48%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l7 { animation: l7 14s linear infinite } @keyframes l7 { 0%, 50% { opacity: 0 } 51%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l8 { animation: l8 14s linear infinite } @keyframes l8 { 0%, 54% { opacity: 0 } 55%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l9 { animation: l9 14s linear infinite } @keyframes l9 { 0%, 60% { opacity: 0 } 61%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l10 { animation: l10 14s linear infinite } @keyframes l10 { 0%, 64% { opacity: 0 } 65%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .l11 { animation: l11 14s linear infinite } @keyframes l11 { 0%, 68% { opacity: 0 } 69%, 95% { opacity: 1 } 98%, 100% { opacity: 0 } }
+      .caret { animation: blink 1s steps(1) infinite }
+      @keyframes blink { 50% { opacity: 0 } }
+    }
+    @keyframes flow { to { stroke-dashoffset: -24 } }
+  </style>
+  <rect x="0.5" y="0.5" width="959" height="423" rx="12" fill="#141414" stroke="#333333"/>
+  <circle cx="30" cy="28" r="6" fill="#f07171"/><circle cx="52" cy="28" r="6" fill="#e6a23c"/><circle cx="74" cy="28" r="6" fill="#45c48c"/>
+  <text x="480" y="33" class="more" text-anchor="middle" style="font-size:13px">a made-up project</text>
+  <path d="M1 52H959" stroke="#333333"/>
+  <text x="28" y="82" class="t l0 cmd" style="fill:#ececec" xml:space="preserve"><tspan style="fill:#45c48c">$ </tspan>checkpoint init</text>
+  <text x="28" y="110" class="t l1" style="fill:#45c48c" xml:space="preserve">Made a store in .checkpoint.</text>
+  <text x="28" y="138" class="t l2 cmd" style="fill:#ececec" xml:space="preserve"><tspan style="fill:#45c48c">$ </tspan>checkpoint save draft.json</text>
+  <text x="28" y="166" class="t l3" style="fill:#45c48c" xml:space="preserve">Saved 3e6c15b71f on main: Invite mails are planned (2 new)</text>
+  <text x="28" y="194" class="t l4 cmd" style="fill:#ececec" xml:space="preserve"><tspan style="fill:#45c48c">$ </tspan>checkpoint brief</text>
+  <text x="28" y="222" class="t l5" style="fill:#52a2f5" xml:space="preserve"># Notes from the work so far</text>
+  <text x="28" y="250" class="t l6" style="fill:#a3a3a3" xml:space="preserve">…</text>
+  <text x="28" y="278" class="t l7" style="fill:#52a2f5" xml:space="preserve">## Open work</text>
+  <text x="28" y="306" class="t l8" style="fill:#a3a3a3" xml:space="preserve">- [task:invite-mail] Send the invite mails.</text>
+  <text x="28" y="334" class="t l9" style="fill:#52a2f5" xml:space="preserve">## Decisions</text>
+  <text x="28" y="362" class="t l10" style="fill:#a3a3a3" xml:space="preserve">- [decision:plain-text] Mails are plain text. Why: Mails with pictures</text>
+  <text x="28" y="390" class="t l11" style="fill:#a3a3a3" xml:space="preserve">  land in the spam folder. Ingrid, 2027-01-02: &quot;No pictures please.&quot;</text>
+  <rect class="caret" x="28" y="404" width="9" height="17" fill="#ececec"/>
+</svg>

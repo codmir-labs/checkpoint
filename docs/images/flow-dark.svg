@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 340" width="960" height="340" role="img" aria-labelledby="title about">
+  <title id="title">How a checkpoint goes from one agent to the next</title>
+  <desc id="about">The agent writes a draft. A filter leaves out what looks like a key or matches your rules. The rest becomes a commit in .checkpoint/. brief makes plain text of it for the next agent. Only when you push does it go to a server. Checkpoint calls no model.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 15px; fill: #ececec }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace }
+    .more { fill: #a3a3a3 }
+    .bold { font-weight: 600 }
+    .panel { fill: #1f1f1f; stroke: #333333 }
+    .flow { fill: none; stroke: #52a2f5; stroke-width: 2; stroke-dasharray: 6 6 }
+    .lit { fill: none; stroke: #52a2f5; stroke-width: 2.5; opacity: 0 }
+    @media (prefers-reduced-motion: no-preference) {
+      .flow { animation: flow 1s linear infinite }
+      
+      .lit { animation: lit 6s ease-in-out infinite }
+      @keyframes lit { 0%, 2% { opacity: 0 } 7%, 15% { opacity: 1 } 22%, 100% { opacity: 0 } }
+      .out { animation: out 6s ease-in infinite }
+      @keyframes out { 0%, 30% { opacity: 0; transform: translateY(0) } 36% { opacity: 1 } 60% { opacity: 0; transform: translateY(-18px) } 100% { opacity: 0 } }
+    }
+    @keyframes flow { to { stroke-dashoffset: -24 } }
+  </style>
+  <rect x="0.5" y="0.5" width="959" height="339" rx="12" fill="#141414" stroke="#333333"/>
+  <rect x="24" y="122" width="122" height="76" rx="10" class="panel"/><g class="lit" style="animation-delay:0s"><rect x="24" y="122" width="122" height="76" rx="10" /></g>
+  <text x="85" y="154" class="bold" text-anchor="middle" style="font-size:16px">Agent</text><text x="85" y="178" class="more" text-anchor="middle" style="font-size:13px">writes notes</text>
+  <path class="flow" d="M146 160H179"/><path d="M171 154L180 160L171 166" fill="none" stroke="#52a2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="182" y="122" width="122" height="76" rx="10" class="panel"/><g class="lit" style="animation-delay:0.75s"><rect x="182" y="122" width="122" height="76" rx="10" /></g>
+  <text x="243" y="154" class="bold mono" text-anchor="middle" style="font-size:16px">draft.json</text><text x="243" y="178" class="more" text-anchor="middle" style="font-size:13px">items and state</text>
+  <path class="flow" d="M304 160H337"/><path d="M329 154L338 160L329 166" fill="none" stroke="#52a2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="340" y="122" width="122" height="76" rx="10" class="panel"/><g class="lit" style="animation-delay:1.5s"><rect x="340" y="122" width="122" height="76" rx="10" /></g>
+  <text x="401" y="154" class="bold" text-anchor="middle" style="font-size:16px">Filter</text><text x="401" y="178" class="more" text-anchor="middle" style="font-size:13px">keys, your rules</text>
+  <path class="flow" d="M462 160H495"/><path d="M487 154L496 160L487 166" fill="none" stroke="#52a2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="498" y="122" width="122" height="76" rx="10" class="panel"/><g class="lit" style="animation-delay:2.25s"><rect x="498" y="122" width="122" height="76" rx="10" /></g>
+  <text x="559" y="154" class="bold" text-anchor="middle" style="font-size:16px">Commit</text><text x="559" y="178" class="more" text-anchor="middle" style="font-size:13px">.checkpoint/</text>
+  <path class="flow" d="M620 160H653"/><path d="M645 154L654 160L645 166" fill="none" stroke="#52a2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="656" y="122" width="122" height="76" rx="10" class="panel"/><g class="lit" style="animation-delay:3s"><rect x="656" y="122" width="122" height="76" rx="10" /></g>
+  <text x="717" y="154" class="bold" text-anchor="middle" style="font-size:16px">brief</text><text x="717" y="178" class="more" text-anchor="middle" style="font-size:13px">plain text</text>
+  <path class="flow" d="M778 160H811"/><path d="M803 154L812 160L803 166" fill="none" stroke="#52a2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="814" y="122" width="122" height="76" rx="10" class="panel"/><g class="lit" style="animation-delay:3.75s"><rect x="814" y="122" width="122" height="76" rx="10" /></g>
+  <text x="875" y="154" class="bold" text-anchor="middle" style="font-size:16px">Next agent</text><text x="875" y="178" class="more" text-anchor="middle" style="font-size:13px">goes on</text>
+  
+  <text x="24" y="44" class="bold" style="font-size:17px">On your computer</text>
+  <text x="936" y="44" class="more" text-anchor="end">Checkpoint calls no model</text>
+  <g class="out" opacity="0"><text x="401" y="100" text-anchor="middle" style="fill:#f07171">a key stays out</text></g>
+  <text x="401" y="222" class="more" text-anchor="middle" style="font-size:13px">before anything</text>
+  <text x="401" y="240" class="more" text-anchor="middle" style="font-size:13px">is written</text>
+  <path d="M559 198V282H692" fill="none" stroke="#454545" stroke-width="2" stroke-dasharray="5 5"/><path d="M684 276L693 282L684 288" fill="none" stroke="#a3a3a3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="696" y="254" width="240" height="58" rx="10" fill="none" stroke="#454545" stroke-dasharray="5 5"/>
+  <text x="816" y="279" text-anchor="middle" style="font-size:13px">your server, your other computers</text>
+  <text x="816" y="299" class="more" text-anchor="middle" style="font-size:13px">only when you push</text>
+</svg>
