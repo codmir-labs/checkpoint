@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from './errors.ts';
 import type { Store } from './git/store.ts';
+import { takeAway } from './record/disk.ts';
 
 /** Not `*.lock`: `verify` calls an old one of those a fault that somebody has to delete, and this one stops nobody. */
 const NAME = 'events.writing';
@@ -32,7 +33,11 @@ export async function inTurn<T>(store: Store, work: (still: () => void) => Promi
     if (textOf(file) !== mine) throw new CheckpointError('BUSY', 'This program stood still for so long that another one went on in its place. Call it again: nothing is lost.');
     if (performance.now() - touched < Math.min(EACH, dead / 4)) return;
     touched = performance.now();
-    utimesSync(file, new Date(), new Date());
+    try {
+      utimesSync(file, new Date(), new Date());
+    } catch {
+      throw notWritten();
+    }
   };
   try {
     return await work(still);
@@ -74,7 +79,7 @@ function make(file: string, mine: string): boolean {
     writeFileSync(file, mine);
     return true;
   } catch (error) {
-    if (made) rmSync(file, { force: true });
+    if (made) takeAway(file);
     // Windows says EPERM for a file that is just being deleted.
     else if (codeOf(error) === 'EEXIST' || (process.platform === 'win32' && codeOf(error) === 'EPERM')) return false;
     throw notWritten();
@@ -90,7 +95,7 @@ function takeOver(store: Store, file: string, mine: string, dead: string): void 
   } catch {
     throw notWritten();
   } finally {
-    rmSync(fresh, { force: true });
+    takeAway(fresh);
   }
 }
 

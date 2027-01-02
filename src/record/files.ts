@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CheckpointError } from '../errors.ts';
 import type { Sealed } from '../form/types.ts';
 import type { Store } from '../git/store.ts';
-import { forceFile, forceFolder, readPlain } from './disk.ts';
+import { forceFile, forceFolder, readPlain, takeAway } from './disk.ts';
 import { writeRows, type Row } from './rows.ts';
 import { makeSeal, type NewSeal } from './seal.ts';
 
@@ -27,13 +27,8 @@ export interface Staged {
 /** Writes the rows before there is a checkpoint, so that a full disk is noticed while nothing is saved yet. */
 export function stageRecord(store: Store, rows: Row[], seal = true): Staged {
   const part = join(folderOf(store), `${randomUUID()}.part`);
-  const drop = (): void => {
-    try {
-      rmSync(part, { force: true });
-    } catch {
-      // `verify` names what stays behind.
-    }
-  };
+  // `verify` names what stays behind.
+  const drop = (): void => takeAway(part);
   let made: NewSeal | undefined;
   try {
     const text = writeRows(rows);
@@ -59,14 +54,14 @@ export function stageRecord(store: Store, rows: Row[], seal = true): Staged {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') return;
       placed.delete(id);
       made?.forget(id);
-      rmSync(fileOf(store, id), { force: true });
+      takeAway(fileOf(store, id));
       throw new CheckpointError('STORE', 'The record could not be written into the store, so nothing was saved.');
     }
   };
   const missed = (id: string): void => {
     if (!placed.delete(id)) return;
     made?.forget(id);
-    rmSync(fileOf(store, id), { force: true });
+    takeAway(fileOf(store, id));
   };
   const moved = (id: string): void => {
     if (placed.has(id)) return;

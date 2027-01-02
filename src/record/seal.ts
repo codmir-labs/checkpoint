@@ -1,9 +1,9 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Sealed } from '../form/types.ts';
 import type { Store } from '../git/store.ts';
-import { forceFile, forceFolder, readPlain } from './disk.ts';
+import { forceFile, forceFolder, readPlain, takeAway } from './disk.ts';
 import { recordBytes } from './files.ts';
 
 // The seal goes into the commit and travels. Without the salt a short record could be guessed from it: somebody would try
@@ -35,7 +35,7 @@ export function makeSeal(store: Store, rows: number, text: string): NewSeal {
       forceFile(fileOf(store, id));
       forceFolder(folderOf(store));
     },
-    forget: (id) => rmSync(fileOf(store, id), { force: true }),
+    forget: (id) => takeAway(fileOf(store, id)),
   };
 }
 

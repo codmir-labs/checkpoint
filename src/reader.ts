@@ -1,10 +1,11 @@
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from './errors.ts';
 import { readObjects } from './git/objects.ts';
 import type { Store } from './git/store.ts';
 import { parseJson } from './json.ts';
+import { takeAway } from './record/disk.ts';
 
 const FORMAT = 'checkpoint-reader/0.1';
 /** Words a minute, for English non-fiction (Brysbaert 2019). */
@@ -85,7 +86,7 @@ export async function changeReader<T>(store: Store, change: (reader: Reader) => 
     }
     return answer;
   } catch (error) {
-    rmSync(lock, { force: true });
+    takeAway(lock);
     throw error;
   }
 }

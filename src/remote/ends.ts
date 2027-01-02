@@ -5,6 +5,7 @@ import { CheckpointError } from '../errors.ts';
 import { branchFault } from '../form/check.ts';
 import { gitText, tryGit } from '../git/run.ts';
 import type { Store } from '../git/store.ts';
+import { takeAway } from '../record/disk.ts';
 import { NEW } from '../turn.ts';
 
 /** Whose checkpoints: those that only the owner reads, or those of everybody in the project. */
@@ -71,7 +72,7 @@ export function writeEnd(store: Store, end: End, id: string): boolean {
     renameSync(fresh, join(store.dir, ref));
     return true;
   } catch (error) {
-    rmSync(fresh, { force: true });
+    takeAway(fresh);
     if (written && !OF_THE_DISK.includes((error as NodeJS.ErrnoException).code ?? '')) return false;
     throw new CheckpointError('STORE', 'What the server has could not be written into the store.');
   }
@@ -83,7 +84,7 @@ const HOUR = 60 * 60 * 1000;
 export function clearOld(store: Store): void {
   for (const name of readdirSync(store.dir).filter((one) => one.startsWith(NEW))) {
     const about = statSync(join(store.dir, name), { throwIfNoEntry: false });
-    if (about && Date.now() - about.mtimeMs > HOUR) rmSync(join(store.dir, name), { force: true });
+    if (about && Date.now() - about.mtimeMs > HOUR) takeAway(join(store.dir, name));
   }
 }
 
@@ -98,12 +99,20 @@ function makeFolder(store: Store, steps: string[]): void {
 
 /** Forgets all of them. What `git pack-refs` put into its one file has none of its own, so git takes it out there. */
 export async function forgetEnds(store: Store, remote: string): Promise<void> {
-  rmSync(folderOf(store, remote), { recursive: true, force: true, maxRetries: 3 });
+  const left = (): CheckpointError => new CheckpointError('STORE', 'What the store remembers of the server could not be taken out, so the server is still there.');
+  const clear = (): void => {
+    try {
+      rmSync(folderOf(store, remote), { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      throw left();
+    }
+  };
+  clear();
   const packed = await gitText(store.dir, ['for-each-ref', '--format=%(refname)', `refs/remotes/${remote}/`]);
   if (packed === '') return;
   const { code, err } = await tryGit(store.dir, ['update-ref', '--no-deref', '--stdin'], packed.split('\n').map((ref) => `delete ${ref}\n`).join(''));
   const lock = /Unable to create '.*?([^/\\]+\.lock)': File exists/.exec(err)?.[1];
   if (lock !== undefined) throw new CheckpointError('BUSY', `The server was not taken away: the lock file "${lock}" stands in the store. If no program is using the store, delete it and try again.`);
-  if (code !== 0) throw new CheckpointError('STORE', 'What the store remembers of the server could not be taken out, so the server is still there.');
-  rmSync(folderOf(store, remote), { recursive: true, force: true, maxRetries: 3 });
+  if (code !== 0) throw left();
+  clear();
 }

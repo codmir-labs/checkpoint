@@ -186,8 +186,11 @@ async function sendAll(store: Store, door: Door, remote: Remote, whose: Whose, r
       throw newer ? sayNewer(remote.name, newer) : sayRefusal(answer, remote, whose);
     }
     // It is stored there, so a push that is cut off from now on goes on behind it.
-    await keepEnds(store, door, remote, whose, [{ line, end: to }], counted.unheld);
     ids.forEach((id) => counted.taken.add(id));
+    await keepEnds(store, door, remote, whose, [{ line, end: to }], counted.unheld).catch((error: unknown) => {
+      if (!(error instanceof CheckpointError) || error.code !== 'STORE') throw error;
+      throw new CheckpointError('STORE', `${some(counted.taken.size)} of this push arrived at the server "${remote.name}". But this store cannot remember that. ${error.message}`);
+    });
     answer.noText.forEach((id) => counted.gone.add(id));
     if (line !== counted.branch) counted.sides.add(line);
     counted.sent();
@@ -215,8 +218,9 @@ async function keepEnds(store: Store, door: Door, remote: Remote, whose: Whose, 
   }
 }
 
+const some = (count: number): string => `${count.toLocaleString('en')} checkpoint${count === 1 ? '' : 's'}`;
+
 function sayUnheld({ result, branch, checkpoints, no_text }: Pushed, unheld: string[]): string {
-  const some = (count: number): string => `${count.toLocaleString('en')} checkpoint${count === 1 ? '' : 's'}`;
   const there = result === 'would send' ? `${some(checkpoints)} would go to the line ${branch}.` : `All of the line ${branch} is on the server${no_text.length > 0 ? `, but for the text of ${some(no_text.length)} that it does not keep any more` : ''}.`;
   const [first, ...more] = unheld.toSorted((a, b) => Number(b === branch) - Number(a === branch));
   return `${there} But this store cannot remember where ${first === branch ? 'it' : `the line ${first}, with a part of a merge,`} ends there. ${NO_SUCH_NAME}${more.length > 0 ? ` The same goes for ${more.join(', ')}, with a part of a merge.` : ''}`;

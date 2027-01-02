@@ -4,6 +4,7 @@ import { CheckpointError } from '../errors.ts';
 import { checkGit } from '../git/run.ts';
 import type { Store } from '../git/store.ts';
 import { parseJson } from '../json.ts';
+import { takeAway } from '../record/disk.ts';
 import { inTurn } from '../turn.ts';
 import { readAddress } from './address.ts';
 import { forgetEnds } from './ends.ts';
@@ -37,20 +38,25 @@ export function addRemote(store: Store, name: string, address: string, keyFile: 
   checkName(name);
   const remote = { name, address: readAddress(address), key_file: resolve(keyFile) };
   readKey(remote.key_file, false);
-  mkdirSync(folderOf(store), { recursive: true, mode: 0o700 });
+  const notWritten = (): CheckpointError => new CheckpointError('STORE', 'The server could not be written into the store.');
+  try {
+    mkdirSync(folderOf(store), { recursive: true, mode: 0o700 });
+  } catch {
+    throw notWritten();
+  }
   let handle: number;
   try {
     handle = openSync(fileOf(store, name), 'wx', 0o600);
   } catch (error) {
     if (codeOf(error) === 'EEXIST') return refuse(`There is a server "${name}" already. \`checkpoint remote remove ${name}\` takes it away.`);
-    throw new CheckpointError('STORE', 'The server could not be written into the store.');
+    throw notWritten();
   }
   try {
     writeSync(handle, `${JSON.stringify({ format: FORMAT, address: remote.address, key_file: remote.key_file, file: placeOf(handle) }, null, 2)}\n`);
     fsyncSync(handle);
   } catch {
-    rmSync(fileOf(store, name), { force: true });
-    throw new CheckpointError('STORE', 'The server could not be written into the store.');
+    takeAway(fileOf(store, name));
+    throw notWritten();
   } finally {
     closeSync(handle);
   }

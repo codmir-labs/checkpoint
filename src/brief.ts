@@ -204,7 +204,11 @@ function announce(store: Store, made: Brief, to: string, now: Date): void {
   const { checkpoint, branch, title, happened, recorded } = made;
   const counts = { new: 0, changed: 0, closed: 0, taken_back: 0 };
   const lines = [`open: ${made.open.length}, questions: ${made.questions.length}, decisions: ${made.decisions.length}`];
-  appendEvents(store, [otherEvent(store, 'handover.made', { checkpoint, branch, title, happened, recorded, counts, lines, for: to }, utc(now))]);
+  try {
+    appendEvents(store, [otherEvent(store, 'handover.made', { checkpoint, branch, title, happened, recorded, counts, lines, for: to }, utc(now))]);
+  } catch {
+    throw new CheckpointError('STORE', 'The event of this handover could not be written into the store, so there is no brief. Without --for it needs no event.');
+  }
 }
 
 export function writeAge(ms: number): string {

@@ -1159,7 +1159,9 @@ test('a full disk, or one that nobody may write on, is a fault of the whole call
       syncBuiltinESMExports();
       const wanted = { code: 'STORE', message: 'What the server has could not be written into the store.' };
       assert.deepEqual(await refusal(fetchFrom(store, quick)), wanted, code);
-      assert.deepEqual(await refusal(push(store, { ...quick, shared: true })), wanted, code);
+      // What was sent is there, and only the store does not know it.
+      if (code === 'ENOSPC') assert.deepEqual(await refusal(push(store, { ...quick, shared: true })), { ...wanted, message: `1 checkpoint of this push arrived at the server "home". But this store cannot remember that. ${wanted.message}` });
+      else assert.deepEqual(await refusal(push(store, { ...quick, shared: true })), wanted, code);
     }
   } finally {
     fs.renameSync = real;

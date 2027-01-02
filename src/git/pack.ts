@@ -1,5 +1,6 @@
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { takeAway } from '../record/disk.ts';
 import { tryGit } from './run.ts';
 import type { Store } from './store.ts';
 
@@ -18,6 +19,25 @@ function clearHalfPacks(store: Store): void {
   for (const name of readdirSync(packs).filter((one) => /^(?:tmp_|\.tmp-)/.test(one))) {
     const about = statSync(join(packs, name), { throwIfNoEntry: false });
     if (about && Date.now() - about.mtimeMs > STALE) rmSync(join(packs, name), { force: true });
+  }
+}
+
+/** Whether git says that there is no room. */
+export const isFull = (error: unknown): boolean => /: (?:No space left on device|Disk quota exceeded)$/.test((error as Error).message);
+
+/**
+ * On a full disk git leaves what it had written of a file, and that took the last room. Nobody else needs these files:
+ * who is writing one now has no room either, and a `save` begins again.
+ */
+export function clearHalfFiles(store: Store): void {
+  const objects = join(store.dir, 'objects');
+  try {
+    // Only real folders: in a store from somebody else one of them can be a link that leads out of it.
+    for (const { name: folder } of readdirSync(objects, { withFileTypes: true }).filter((one) => one.isDirectory() && /^(?:[0-9a-f]{2}|pack)$/.test(one.name))) {
+      for (const name of readdirSync(join(objects, folder)).filter((one) => /^(?:tmp_|\.tmp-)/.test(one))) takeAway(join(objects, folder, name));
+    }
+  } catch {
+    // A folder went just now, or it cannot be read. What git said is the reason to hear.
   }
 }
 

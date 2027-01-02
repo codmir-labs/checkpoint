@@ -19,6 +19,11 @@ export async function startBranch(store: Store, name: string, options: { from?: 
   const { title, happened, recorded } = envelope;
   const counts = { new: 0, changed: 0, closed: 0, taken_back: 0 };
   const lines = [clip(`starts at: ${title}`)];
-  appendEvents(store, [otherEvent(store, 'branch.started', { checkpoint: id, branch: name, title, happened, recorded, counts, lines }, utc(options.now))]);
+  try {
+    appendEvents(store, [otherEvent(store, 'branch.started', { checkpoint: id, branch: name, title, happened, recorded, counts, lines }, utc(options.now))]);
+  } catch {
+    // No commit says that a branch was started, so nothing can build this event later.
+    throw new CheckpointError('STORE', `The branch ${name} is started at ${id.slice(0, 10)}, and you can save on it. Only its event could not be written, and \`checkpoint events --rebuild\` does not add that one.`);
+  }
   return { name, id };
 }

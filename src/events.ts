@@ -10,6 +10,7 @@ import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 import { parseJson } from './json.ts';
 import { compareItems, countChanges, type Comparison } from './items/compare.ts';
+import { takeAway } from './record/disk.ts';
 import { Dates } from './dates.ts';
 import { passedEvents, tryToTell } from './passed.ts';
 import { inTurn } from './turn.ts';
@@ -273,9 +274,15 @@ export async function rebuildEvents(store: Store): Promise<number> {
       const at = new Map(events.map((event) => [event, places.get(event.id) ?? Date.parse(event.time)]));
       events.sort((a, b) => at.get(a)! - at.get(b)!);
       const fresh = `${fileOf(store)}.${randomUUID()}`;
-      writeFileSync(fresh, writeEvents(events));
-      still();
-      renameSync(fresh, fileOf(store));
+      try {
+        writeFileSync(fresh, writeEvents(events));
+        still();
+        renameSync(fresh, fileOf(store));
+      } catch (error) {
+        takeAway(fresh);
+        if (error instanceof CheckpointError) throw error;
+        throw new CheckpointError('STORE', 'The events could not be built anew, and "events.jsonl" is as it was. Look at the rights of the store and at the room on the disk.');
+      }
       // Somebody saved in the meantime, and that event may have gone into the old file.
       return (await refsNow(store)) === before ? events.length : null;
     });

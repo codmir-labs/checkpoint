@@ -7,6 +7,7 @@ import { writeMessage } from '../form/message.ts';
 import { readCheckpoint, readItems } from '../form/read.ts';
 import type { Item } from '../form/types.ts';
 import { gitDate, offsetHere, offsetIn, type Offset } from '../times.ts';
+import { clearHalfFiles, isFull } from './pack.ts';
 import { git, gitText } from './run.ts';
 import type { Store } from './store.ts';
 
@@ -173,10 +174,14 @@ export async function writeCommit(store: Store, content: Content, counts: Counts
   };
   for (let tries = 1; ; tries++) {
     try {
-      const blobs = await Promise.all(files.map(([, text]) => gitText(store.dir, ['hash-object', '-w', '--stdin'], text)));
+      const written = files.map(([, text]) => gitText(store.dir, ['hash-object', '-w', '--stdin'], text));
+      // Each one has ended before a fault is looked at, or it would write on behind that.
+      await Promise.allSettled(written);
+      const blobs = await Promise.all(written);
       const tree = await gitText(store.dir, ['mktree'], files.map(([name], index) => `100644 blob ${blobs[index]}\t${name}\n`).join(''));
       return await gitText(store.dir, ['commit-tree', tree, ...parents], message, names);
     } catch (error) {
+      if (isFull(error)) clearHalfFiles(store);
       if (tries === TRIES) throw error;
       await wait(Math.random() * 20 * tries);
     }

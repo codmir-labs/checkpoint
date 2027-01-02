@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
+import { clearHalfFiles, isFull } from '../git/pack.ts';
 import { git } from '../git/run.ts';
 import type { Store } from '../git/store.ts';
 import { treeBytes } from '../whole.ts';
@@ -39,5 +40,8 @@ export async function storeSent(store: Store, all: { sent: Sent; looked: Looked 
   head.writeUInt32BE(entries.size, 8);
   const body = Buffer.concat([head, ...entries.values()]);
   const pack = Buffer.concat([body, createHash('sha1').update(body).digest()]);
-  await git(store.dir, ['-c', 'core.fsync=committed,reference,pack,pack-metadata', 'index-pack', '--stdin', '--strict'], pack);
+  await git(store.dir, ['-c', 'core.fsync=committed,reference,pack,pack-metadata', 'index-pack', '--stdin', '--strict'], pack).catch((error: unknown) => {
+    if (isFull(error)) clearHalfFiles(store);
+    throw error;
+  });
 }
