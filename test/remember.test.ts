@@ -4,14 +4,15 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { addRemote, fetchFrom, pull, push, readEvents, rebuildEvents, removeRemote, resolveRef, startBranch, verify, type Store } from '../src/index.ts';
 import { addMissing } from '../src/events.ts';
-import { tryGit } from '../src/git/run.ts';
+import { comesAfter, goOn } from '../src/git/refs.ts';
+import { gitText, tryGit } from '../src/git/run.ts';
 import { openDoor } from '../src/remote/ask.ts';
 import { endsNow, fileOfLine, lineOfFile, writeEnd } from '../src/remote/ends.ts';
 import { remember } from '../src/remote/remember.ts';
 import { findRemote } from '../src/remote/servers.ts';
-import { behindTheTurn, folder, refusal } from './help.ts';
+import { behindTheTurn, cliFile, folder, newStore, refusal, run } from './help.ts';
 import { keyFile, smallServer, type SmallServer } from './small-server.ts';
-import { key, longStore, own, quick, saveMany, storeAt } from './two-computers.ts';
+import { key, longStore, makeChain, own, putOnLine, quick, remake, saveMany, storeAt } from './two-computers.ts';
 
 const end = async (store: Store, line = 'main'): Promise<string | undefined> => (await endsNow(store, 'home', 'own')).get(line);
 
@@ -108,6 +109,51 @@ test('a server is forgotten also when git has packed its references', async () =
   assert.match((await refusal(resolveRef(store, 'home:main'))).message, /^Nothing is known here of home:main/);
   // The branches stay.
   assert.deepEqual([await resolveRef(store, 'main'), await resolveRef(store, 'mail')], [ids[4], ids[4]]);
+});
+
+test('whether lines go on is found in one look, and is the same as git says for each', async () => {
+  const store = await newStore();
+  // Roots, long rows and merges of up to three, always the same ones.
+  let seed = 7;
+  const any = (most: number): number => (seed = (seed * 48_271) % 2_147_483_647) % most;
+  const nodes = Array.from({ length: 80 }, (_, n) => (n === 0 || any(12) === 0 ? [] : [...new Set([n - 1 - any(Math.min(n, 3)), ...(any(3) === 0 ? [any(n), any(n)] : [])])]));
+  const tree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+  await tryGit(store.dir, ['hash-object', '-t', 'tree', '-w', '--stdin'], '');
+  const ids: string[] = [];
+  for (const [n, parents] of nodes.entries()) {
+    const head = `tree ${tree}\n${parents.map((one) => `parent ${ids[one]}\n`).join('')}author a <a@a> ${n} +0000\ncommitter a <a@a> ${n} +0000\n\n${n}\n`;
+    ids.push(await gitText(store.dir, ['hash-object', '-t', 'commit', '-w', '--stdin'], head));
+  }
+  const pairs = Array.from({ length: 150 }, () => ({ end: ids[any(80)]!, old: ids[any(80)]! }));
+  pairs.push({ end: ids[3]!, old: ids[3]! });
+  const each = await Promise.all(pairs.map(({ end, old }) => comesAfter(store, end, old)));
+  assert.ok(each.filter(Boolean).length > 30 && each.filter((one) => !one).length > 30);
+  assert.deepEqual(await goOn(store, pairs), each);
+  assert.deepEqual([await goOn(store, []), await goOn(store, pairs.slice(0, 1))], [[], each.slice(0, 1)]);
+});
+
+test('a fetch on which many known lines go on starts git as often as with few', { skip: process.platform === 'win32' }, async () => {
+  const place = folder();
+  const real = (await run('sh', ['-c', 'command -v git'])).out.trim();
+  writeFileSync(join(place, 'git'), `#!/bin/sh\necho x >> '${place}/calls'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const callsWith = async (count: number, each = false): Promise<number> => {
+    const server = await smallServer(key);
+    const chain = makeChain(2);
+    putOnLine(server, 'main', chain);
+    const ends = Array.from({ length: count }, (_, n) => (each ? remake(chain[1]!, { 'state.md': `Line ${n}.\n` }) : chain[1]!));
+    for (let n = 0; n < count; n++) own(server).lines.set(`l${n}`, { end: chain[0]!.id, moved: '' });
+    const store = await storeAt(server);
+    await fetchFrom(store, quick);
+    ends.forEach((one, n) => putOnLine(server, `l${n}`, [one]));
+    writeFileSync(join(place, 'calls'), '');
+    const { out } = await run(process.execPath, [cliFile, 'fetch', '--json', '--store', store.dir], { env: { PATH: `${place}:${process.env['PATH']}` } });
+    assert.equal(JSON.parse(out).lines.filter(({ state }: { state: string }) => state === 'moved').length, count);
+    return readFileSync(join(place, 'calls'), 'utf8').length / 2;
+  };
+  assert.equal(await callsWith(40), await callsWith(2));
+  // Where each one brings a checkpoint, git reads what was there before once for each six, with one look at the sizes.
+  const [few, more] = [await callsWith(6, true), await callsWith(42, true)];
+  assert.ok(more - few <= 2 * 6, `${few} ${more}`);
 });
 
 test('two lines that differ only in capitals have two names on every disk', async () => {

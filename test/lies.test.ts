@@ -558,7 +558,7 @@ test('many lines on one long history that the server cannot give are seen at onc
   assert.ok(performance.now() - begin < 3000 * SLOWER, `${performance.now() - begin} ms`);
 });
 
-const FLOOD = 'With what is new on it the file events.jsonl in this store would be longer than 4 KB. So many events are no ordinary work: look at who sent them.';
+const FLOOD = 'With what is new on it the file events.jsonl in this store would be longer than 4 KB. So many events are no ordinary work: tell whoever runs the server.';
 
 test('a server fills the file of the events only so far, and one that is too long is named', async () => {
   const server = await smallServer(key);
@@ -566,7 +566,7 @@ test('a server fills the file of the events only so far, and one that is too lon
   await push(writer, quick);
   const store = await storeAt(server);
   const { checkpoints, lines } = await fetchFrom(store, { limits: { ...quick.limits, eventBytes: 4096 } });
-  assert.deepEqual([checkpoints, lines], [10, [{ line: 'main', end: ids[9], state: 'refused', problem: FLOOD }]]);
+  assert.deepEqual([checkpoints, lines], [10, [{ line: 'main', end: ids[9], state: 'refused', problem: FLOOD, late: true }]]);
   assert.deepEqual([readEvents(store).length, readdirSync(join(store.dir, 'refs'))], [0, ['heads', 'tags']]);
   assert.deepEqual([(await pull(store, quick)).checkpoint, readEvents(store).length], [ids[9], 10]);
 
@@ -593,7 +593,7 @@ test('a line with a flood of events keeps only itself away, and what two lines s
   const all = await storeAt(server);
   await fetchFrom(all, quick);
   const eventsOf = (store: Store): string[] => readFileSync(join(store.dir, 'events.jsonl'), 'utf8').split('\n').slice(0, -1);
-  const room = eventsOf(all).filter((line) => !/Much|All of it back/.test(line)).join('\n').length + 1;
+  const room = eventsOf(all).filter((line) => !/Much|All of it back|taken_back:task:flood/.test(line)).join('\n').length + 1;
   const store = await storeAt(server);
   const fetched = async (eventBytes: number): Promise<Record<string, string>> => Object.fromEntries((await fetchFrom(store, { limits: { ...quick.limits, eventBytes } })).lines.map(({ line, state }) => [line, state]));
   // One byte less, and of the two that share nearly all only the first one has room.
@@ -619,13 +619,13 @@ test('when the file of the events is full before a fetch, only lines with nothin
   putOnLine(server, 'more', makeChain(1));
   own(server).lines.set('old', { end: ids[0]!, moved: '' });
   truncateSync(join(store.dir, 'events.jsonl'), 300 * 1024 ** 2);
-  const full = 'The file events.jsonl in this store has 300 MB already, and what comes from a server makes it no longer than 256 MB. `checkpoint events --rebuild` makes it anew from the history. Is it as long after that, then the lines of a server fill it: take that server away with `checkpoint remote remove`, build it anew once more, and add the server again.';
+  const full = 'The file events.jsonl in this store has 300 MB already, and what comes from a server makes it no longer than 64 MB. `checkpoint events --rebuild` makes it anew from the history. Is it as long after that, and your own history is not that long, then the lines of a server fill it: take that server away with `checkpoint remote remove`, build it anew once more, and add the server again.';
   const { code, err } = await cli(['fetch', '--store', store.dir]);
   const more = `The line more did not come. ${full} Each later fetch looks at it again.\n`;
   assert.deepEqual([code, err.includes(more)], [1, true], err);
   const { code: same, out, err: nothing } = await cli(['fetch', '--json', '--store', store.dir]);
   const { lines } = JSON.parse(out) as Fetched;
-  assert.deepEqual([same, nothing, lines.find(({ line }) => line === 'more')], [1, '', { line: 'more', end: endAt(server, 'more'), state: 'refused', problem: full }]);
+  assert.deepEqual([same, nothing, lines.find(({ line }) => line === 'more')], [1, '', { line: 'more', end: endAt(server, 'more'), state: 'refused', problem: full, late: true }]);
   assert.equal(lines.find(({ line }) => line === 'old')!.state, 'same');
   assert.equal((await cli(['events', '--rebuild', '--store', store.dir])).code, 0);
   assert.equal((await fetchFrom(store, quick)).lines.find(({ line }) => line === 'more')!.state, 'new');
@@ -866,7 +866,7 @@ test('a list with too many lines, rows or parents is read only so far', async ()
   };
   server.trouble = pages(1, 40);
   const problem = async (limits: Partial<Limits>) => (await with_(limits)).fetched.lines[0]!.problem;
-  assert.match((await problem({ parents: 100, pages: 3 }))!, /^The list of the server names more than 100 parents, and one fetch reads no more\./);
+  assert.match((await problem({ parents: 100, pages: 5, rows: 10 }))!, /^The list of the server names more than 100 parents, and one fetch reads no more\./);
   const first = server.seen.length;
   server.trouble = pages(10, 1);
   assert.match((await problem({ rows: 50 }))!, /^The list of the server has more than 50 rows, /);
@@ -979,8 +979,9 @@ test('a list with one new row in each answer comes to an end', async () => {
     return { ...list, lines: [{ ...list.lines[0], end: id(1) }], rows: [{ ...list.rows[0], id: id(n), parents: [id(n + 1)] }], older: n < 60 ? `p${n}` : null };
   });
   const { lines } = await fetchFrom(store, { limits: { ...quick.limits, pages: 20 } });
-  assert.match(lines[0]!.problem!, /^The list of the server comes in more than 20 pieces, /);
-  assert.equal(server.seen.length - first, 20);
+  assert.match(lines[0]!.problem!, /^The list of the server comes in more than 16 pieces, /);
+  // A fifth of the answers is left for what stands below, and of that lines that nobody here knows get a fifth: here none.
+  assert.equal(server.seen.length - first, 16);
   assert.equal(await inside(store), before);
   assert.equal(LIMITS.pages, 5000);
 });

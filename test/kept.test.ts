@@ -8,7 +8,7 @@ import { gitText, tryGit } from '../src/git/run.ts';
 import type { Sent } from '../src/remote/wire.ts';
 import { cli, cliFile, folder, refusal, run, type Ran, verified } from './help.ts';
 import { smallServer, type SmallServer, type Trouble } from './small-server.ts';
-import { key, makeChain, putOnLine, quick, remake, storeAt } from './two-computers.ts';
+import { key, makeChain, putOnLine, quick, remake, storeAt, tip } from './two-computers.ts';
 
 // Whatever ends a fetch, what came whole is stored before it, and the next one goes on behind it.
 
@@ -112,6 +112,20 @@ test('Ctrl-C stores what came before it ends a fetch or a pull', { skip: process
     assert.equal((await pull(store, quick)).new_here, 20);
     assert.deepEqual(await verified(store), { ok: true, checkpoints: 20, problems: [], without_event: 0 });
   }));
+});
+
+test('Ctrl-C behind the line that a pull is for leaves it on its branch, and ends with the same code', { skip: process.platform === 'win32' }, async () => {
+  const { server, store, chain } = await scene(20);
+  putOnLine(server, 'side', [remake(chain[0]!, { 'state.md': 'Aside.\n' })]);
+  const call = stopped(['pull', '--store', store.dir]);
+  server.trouble = ({ path }) => (!path.includes('/files') || chain.some(({ id }) => path.includes(id)) ? null : (setTimeout(call.stop, 300), { do: 'silent' }));
+  assert.deepEqual(await call.ended, {
+    code: 130,
+    out: `20 new checkpoints on main. It stands at ${chain[19]!.id.slice(0, 10)} now.\n`,
+    err: 'The call was stopped. Call it again: it goes on where it was. main has moved already, and the other lines of home did not all come.\n',
+  });
+  assert.equal(await tip(store), chain[19]!.id);
+  assert.deepEqual(await verified(store), { ok: true, checkpoints: 20, problems: [], without_event: 0 });
 });
 
 test('a Ctrl-C that also stops git while it stores loses nothing', { skip: process.platform === 'win32' }, async () => {

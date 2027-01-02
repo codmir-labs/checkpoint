@@ -24,7 +24,9 @@ test('each thing that happens is one line in the form of CloudEvents', async () 
   for (const event of events) {
     assert.deepEqual([event.specversion, event.datacontenttype, event.source], ['1.0', 'application/json', `urn:uuid:${store.id}`]);
     assert.ok(event.data.lines.length <= 5 && event.data.lines.every((line) => [...line].length <= 100));
-    for (const key of ['checkpoint', 'branch', 'title', 'happened', 'recorded', 'counts'] as const) assert.notEqual(event.data[key], undefined, key);
+    for (const key of ['checkpoint', 'branch', 'happened', 'recorded', 'counts'] as const) assert.notEqual(event.data[key], undefined, key);
+    // One checkpoint can take back thousands of items, and its title can be long. The event before these has it.
+    assert.equal('title' in event.data, event.type !== 'memory.taken_back');
   }
   assert.deepEqual([events[0]!.data.happened, events[0]!.data.recorded, events[0]!.time], [{ from: at(0), to: at(9) }, at(10), at(10)]);
   assert.deepEqual(events[0]!.data.counts, { new: 7, changed: 0, closed: 0, taken_back: 0 });
@@ -83,7 +85,7 @@ test('--follow gives new events as they come, also after the file was built anew
   const seen: string[] = [];
   const reading = (async () => {
     for await (const event of followEvents(store, { signal: stop.signal, everyMs: 10 })) {
-      seen.push(event.data.title);
+      seen.push(event.data.title!);
       if (seen.length === 4) stop.abort();
     }
   })();
@@ -111,5 +113,5 @@ test('a rule that is younger than an item keeps it out of the events', async () 
   const taken = ['A line was left out.', 'reason: It is private.'];
   assert.deepEqual(readEvents(store).slice(1).map(({ data }) => data.lines), [taken.slice(0, 1), taken]);
   await rebuildEvents(store);
-  assert.deepEqual(readEvents(store).map(({ data }) => [data.title, data.lines]), [['Untitled', ['A line was left out.', 'It goes on.']], ['Take back fact:client', taken.slice(0, 1)], ['Take back fact:client', taken]]);
+  assert.deepEqual(readEvents(store).map(({ data }) => [data.title, data.lines]), [['Untitled', ['A line was left out.', 'It goes on.']], ['Take back fact:client', taken.slice(0, 1)], [undefined, taken]]);
 });

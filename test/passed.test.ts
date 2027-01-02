@@ -263,7 +263,7 @@ test('--follow brings it by itself, and once, also when the file is built anew',
   t.after(() => stop.abort());
   const seen: string[] = [];
   const reading = (async () => {
-    for await (const event of followEvents(store, { signal: stop.signal, everyMs: 10, datesEveryMs: 20 })) seen.push(event.type === 'due.passed' ? event.id : event.data.title);
+    for await (const event of followEvents(store, { signal: stop.signal, everyMs: 10, datesEveryMs: 20 })) seen.push(event.type === 'due.passed' ? event.id : event.data.title!);
   })();
   const until = async (count: number): Promise<void> => {
     for (let n = 0; seen.length < count && n < 500; n++) await new Promise((resolve) => setTimeout(resolve, 10));

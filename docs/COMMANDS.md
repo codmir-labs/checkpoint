@@ -112,7 +112,7 @@ $ checkpoint merge home:main && checkpoint push
 - `push --dry-run` only says how many would go where.
 - `fetch` brings what is new and moves none of your branches. Then `checkpoint log home:main` shows it.
 - One checkpoint that is not right, for example from somebody else in the shared place, keeps only its own line away. `fetch` names it and ends with 1.
-- When the line breaks, or you stop the command with Ctrl-C, call the same one again. It goes on where it was.
+- When the line breaks, or you stop the command with Ctrl-C, call the same one again. It goes on where it was. `pull` moves your branch as soon as its own line is here, so a stop while the lines of others come takes nothing of that back.
 - A long memory can take some minutes to come to a new computer, because a server may let a key ask only so often. The command waits and goes on by itself, and at a terminal it says how long. When nothing gets through after three waits, or the server wants a pause of more than three minutes, it ends. Call it again later: it goes on where it was.
 
 [`SERVER.md`](SERVER.md) says all that a server has to do, so that you can write your own in any language. [`examples/server/`](../examples/server/README.md) is a small one to try it with, and `node examples/try-server.mjs <address> --key-file <file>` says what yours does otherwise than the paper.

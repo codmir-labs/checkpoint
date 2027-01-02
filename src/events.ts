@@ -31,7 +31,8 @@ export interface CheckpointEvent {
   data: {
     checkpoint: string;
     branch: string;
-    title: string;
+    /** Not in `memory.taken_back`: the event of its checkpoint stands before it and has the title. */
+    title?: string;
     happened: Span;
     recorded: string;
     counts: Counts;
@@ -79,13 +80,15 @@ function buildEvents(store: Store, id: string, envelope: Envelope, c: Comparison
   const clean = (line: string): string => filter.line(line, NO_LINE);
   const title = filter.line(envelope.title, NO_TITLE);
   const lines = envelope.lines.length > 0 ? envelope.lines.map(clean) : shortLines(c).map(clean).map((line) => clip(line));
-  const data = { checkpoint: id, branch, title, happened, recorded, counts: countChanges(c), lines };
+  const about = { happened, recorded, counts: countChanges(c), lines };
   const merged = parents.length > 1;
   return [
-    makeEvent(store, merged ? 'checkpoint.merged' : 'checkpoint.saved', `${id}:${merged ? 'merged' : 'saved'}`, recorded, data),
+    makeEvent(store, merged ? 'checkpoint.merged' : 'checkpoint.saved', `${id}:${merged ? 'merged' : 'saved'}`, recorded, { checkpoint: id, branch, title, ...about }),
     ...c.taken_back.map((item: Item) =>
       makeEvent(store, 'memory.taken_back', `${id}:taken_back:${item.id}`, recorded, {
-        ...data,
+        checkpoint: id,
+        branch,
+        ...about,
         lines: [`taken back: ${item.text}`, `reason: ${item.reason ?? ''}`].map(clean).map((line) => clip(line)),
         item: item.id,
       }),

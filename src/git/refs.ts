@@ -56,6 +56,34 @@ export async function moveBranch(store: Store, branch: string, to: string, from:
   return { why: 'fault', says: err.split('\n')[0]!.split(': ').slice(-1)[0] || `code ${code}` };
 }
 
+/**
+ * For each of these whether `end` is built on `old`, also when they are the same. All of them have to be in the store.
+ *
+ * git goes through the history once, whatever their number, because it takes some milliseconds to start and a server can
+ * have thousands of lines. Each bit of a number is for one of them, and goes on from the parents to their children.
+ */
+export async function goOn(store: Store, pairs: { end: string; old: string }[], breathe: () => Promise<void> = async () => {}): Promise<boolean[]> {
+  if (pairs.length < 2) return Promise.all(pairs.map(({ end, old }) => comesAfter(store, end, old)));
+  const text = await gitText(store.dir, ['rev-list', '--topo-order', '--reverse', '--parents', '--stdin'], `${[...new Set(pairs.map(({ end }) => end))].join('\n')}\n`);
+  const places = new Map<string, number>();
+  const parents = text.split('\n').map((row, place) => {
+    const [id, ...before] = row.split(' ');
+    places.set(id!, place);
+    return before.map((one) => places.get(one)!);
+  });
+  const found: boolean[] = [];
+  for (let from = 0; from < pairs.length; from += 32) {
+    await breathe();
+    const some = pairs.slice(from, from + 32);
+    const bits = new Int32Array(parents.length);
+    // What no end leads to has no place here, and then nothing is built on it.
+    some.forEach(({ old }, bit) => places.has(old) && (bits[places.get(old)!]! |= 1 << bit));
+    for (const [place, before] of parents.entries()) for (const one of before) bits[place]! |= bits[one]!;
+    some.forEach(({ end }, bit) => found.push((bits[places.get(end)!]! & (1 << bit)) !== 0));
+  }
+  return found;
+}
+
 /** Whether a branch leads to a commit. */
 export async function isReached(store: Store, id: string): Promise<boolean> {
   return (await gitText(store.dir, ['for-each-ref', `--contains=${id}`, '--count=1', '--format=x', 'refs/heads/'])) !== '';

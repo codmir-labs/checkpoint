@@ -3,7 +3,7 @@ import { CheckpointError } from '../errors.ts';
 import { addMissing, commitEvents, readEvents, sizeOfEvents, type CheckpointEvent } from '../events.ts';
 import { openFilter } from '../filter/filter.ts';
 import { commitsHere } from '../git/objects.ts';
-import { comesAfter } from '../git/refs.ts';
+import { goOn } from '../git/refs.ts';
 import type { Store } from '../git/store.ts';
 import { compareItems } from '../items/compare.ts';
 import { inTurn } from '../turn.ts';
@@ -39,17 +39,23 @@ export interface Remembered {
 export async function remember(store: Store, door: Door, remote: Remote, whose: Whose, said: Said[], { eventBytes = LIMITS.eventBytes, signal }: { eventBytes?: number; signal?: AbortSignal | undefined } = {}): Promise<Remembered> {
   const before = await endsNow(store, remote.name, whose);
   const known = new Map<string, boolean>();
-  /** Whether `end` is built on `old`. An end that is not in the store any more binds nobody. */
-  const builds = async (end: string, old: string): Promise<boolean> => {
-    const name = `${end} ${old}`;
-    if (!known.has(name)) known.set(name, (await commitsHere(store, [old])).size === 0 || (await comesAfter(store, end, old)));
-    return known.get(name)!;
+  const breathe = makeBreath(signal);
+  /** Looks for each of these whether it is built on the end that was remembered. One that is not in the store any more binds nobody. */
+  const look = async (these: Said[], ends: Map<string, string>): Promise<void> => {
+    const pairs = these.flatMap(({ line, end }) => (ends.has(line) && !known.has(`${end} ${ends.get(line)}`) ? [{ end, old: ends.get(line)! }] : []));
+    if (pairs.length === 0) return;
+    const here = await commitsHere(store, pairs.map(({ old }) => old));
+    const both = pairs.filter(({ old }) => here.has(old));
+    const found = await goOn(store, both, breathe);
+    for (const { end, old } of pairs) known.set(`${end} ${old}`, true);
+    both.forEach(({ end, old }, index) => known.set(`${end} ${old}`, found[index]!));
   };
+  const builds = (end: string, old: string): boolean => known.get(`${end} ${old}`)!;
   const changed = said.filter(({ line, end }) => before.get(line) !== end);
   if (changed.length === 0) return { before, now: before, unheld: new Set(), full: new Map() };
 
-  const odd = new Set<string>();
-  for (const { line, end } of changed) if (before.has(line) && !(await builds(end, before.get(line)!))) odd.add(line);
+  await look(changed, before);
+  const odd = new Set(changed.filter(({ line, end }) => before.has(line) && !builds(end, before.get(line)!)).map(({ line }) => line));
   const again = new Map(odd.size === 0 ? [] : (await door.list(null)).lines.map(({ name, end }) => [name, end]));
   const taken = changed.filter(({ line, end }) => !odd.has(line) || again.get(line) === end);
   const { events, tooMany, size, needs } = await eventsOf(store, taken.map(({ end }) => end), eventBytes, signal);
@@ -64,17 +70,19 @@ export async function remember(store: Store, door: Door, remote: Remote, whose: 
     if (events.length > 0 && sizeNow !== size && sizeNow + needs > eventBytes) return null;
     const now = await endsNow(store, remote.name, whose);
     const moves: Said[] = [];
-    for (const one of taken.filter(({ line }) => !full.has(line))) {
+    const left = taken.filter(({ line }) => !full.has(line));
+    // Nearly always nothing is left to look at: only what another `fetch` moved since.
+    await look(left.filter(({ line, end }) => now.get(line) !== end), now);
+    for (const one of left) {
       const old = now.get(one.line);
       if (old === one.end) continue;
       const wentBack = odd.has(one.line) && old === before.get(one.line);
-      if (old === undefined || wentBack || (await builds(one.end, old))) moves.push(one);
+      if (old === undefined || wentBack || builds(one.end, old)) moves.push(one);
       still();
     }
     still();
     addMissing(store, events);
     const unheld = new Set<string>();
-    const breathe = makeBreath(signal);
     for (const [index, { line, end }] of moves.entries()) {
       // Each one is written to the disk. Those that are there by now have their events, so a stop leaves nothing half done.
       if (index % 100 === 99) await breathe();
@@ -133,8 +141,8 @@ async function eventsOf(store: Store, ends: string[], most: number, signal: Abor
   // When the file was nearly full before, this line is not the reason.
   const problem =
     size * 2 > most
-      ? `The file events.jsonl in this store has ${writeSize(size)} already, and what comes from a server makes it no longer than ${writeSize(most)}. \`checkpoint events --rebuild\` makes it anew from the history. Is it as long after that, then the lines of a server fill it: take that server away with \`checkpoint remote remove\`, build it anew once more, and add the server again.`
-      : `With what is new on it the file events.jsonl in this store would be longer than ${writeSize(most)}. So many events are no ordinary work: look at who sent them.`;
+      ? `The file events.jsonl in this store has ${writeSize(size)} already, and what comes from a server makes it no longer than ${writeSize(most)}. \`checkpoint events --rebuild\` makes it anew from the history. Is it as long after that, and your own history is not that long, then the lines of a server fill it: take that server away with \`checkpoint remote remove\`, build it anew once more, and add the server again.`
+      : `With what is new on it the file events.jsonl in this store would be longer than ${writeSize(most)}. So many events are no ordinary work: tell whoever runs the server.`;
   for (const end of ends) if (!fit.has(end)) tooMany.set(end, problem);
   bytes = size;
   const events = fit.size === 0 ? [] : await build([...fit]);

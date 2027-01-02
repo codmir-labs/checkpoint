@@ -248,7 +248,7 @@ One JSON object per line in the form of CloudEvents 1.0.
 | --- | --- | --- |
 | `checkpoint.saved` | A commit that is not a merge. | `<commit>:saved` |
 | `checkpoint.merged` | A commit with several parents. | `<commit>:merged` |
-| `memory.taken_back` | One for each item taken back, after the event of its commit. `data.item` names it. | `<commit>:taken_back:<item>` |
+| `memory.taken_back` | One for each item taken back, after the event of its commit. `data.item` names it. It has no `title`: the event of its commit has it. Until version 0.1.15 it was here too. | `<commit>:taken_back:<item>` |
 | `due.passed` | The date of an open item is over. `data.item` and `data.due` name them. | `due:<item>:<due>` |
 | `branch.started` | A branch was made. `data.checkpoint` is where it starts. | a uuid |
 | `handover.made` | A brief was made for somebody. `data.for` names them. | a uuid |

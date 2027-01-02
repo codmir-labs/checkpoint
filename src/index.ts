@@ -38,7 +38,7 @@ export type { Limits, News } from './remote/ask.ts';
 export { tooLargeToPush, type TooLarge } from './remote/size.ts';
 export { push, NotRemembered, type Before, type Pushed, type PushOptions } from './remote/push.ts';
 export { fetchFrom, type Fetched, type FetchedLine, type FetchOptions } from './remote/fetch.ts';
-export { pull, type Pulled, type PullOptions } from './remote/pull.ts';
+export { pull, PulledInPart, type Pulled, type PullOptions } from './remote/pull.ts';
 // For a server: what it looks at before it lets something in.
 export { branchFault } from './form/check.ts';
 export { makeLook, type LookAtSent, type Looked } from './remote/sent.ts';

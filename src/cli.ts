@@ -471,10 +471,16 @@ const commands: Record<string, Command> = {
     words: [0, 1],
     flags: ['branch', 'shared'],
     async run([remote], flags) {
-      const pulled = await keeping(flags, (more) => checkpoint.pull(store(flags), { ...given('remote', remote), ...given('branch', flags.branch), shared: flags.shared ?? false, signal: onStop(), ...more }));
+      let complaint: checkpoint.PulledInPart | undefined;
+      const pulled = await keeping(flags, (more) => checkpoint.pull(store(flags), { ...given('remote', remote), ...given('branch', flags.branch), shared: flags.shared ?? false, signal: onStop(), ...more })).catch((error: unknown) => {
+        if (!(error instanceof checkpoint.PulledInPart)) throw error;
+        complaint = error;
+        return error.pulled;
+      });
       const stopped = ['apart', 'incomplete', 'refused'].includes(pulled.result);
       if (flags.json) json(pulled);
       else (stopped ? note : out)(told.writePulled(pulled));
+      if (complaint) throw complaint;
       return stopped ? 1 : 0;
     },
   },

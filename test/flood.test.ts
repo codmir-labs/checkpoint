@@ -3,10 +3,11 @@ import fs, { appendFileSync, readFileSync, statSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fetchFrom, pull, readEvents, verify, type Fetched, type FetchOptions, type Limits, type Sent, type Store } from '../src/index.ts';
+import { fetchFrom, pull, readEvents, save, verify, type Fetched, type FetchOptions, type Limits, type Sent, type Store } from '../src/index.ts';
 import { writeOthers } from '../src/cli/server.ts';
 import { readItems } from '../src/form/read.ts';
-import { cli, refusal } from './help.ts';
+import { LIMITS } from '../src/remote/ask.ts';
+import { cli, draft, refusal, task } from './help.ts';
 import { smallServer, type SmallServer } from './small-server.ts';
 import { endAt, key, makeChain, own, putOnLine, quick, remake, storeAt } from './two-computers.ts';
 
@@ -24,7 +25,7 @@ const problemOf = ({ lines }: Fetched, name: string): string | undefined => line
 const textsAsked = (server: SmallServer, from = 0): number => server.seen.slice(from).filter(({ path }) => path.includes('/files')).length;
 const sound = async (store: Store): Promise<void> => assert.deepEqual((await verify(store)).problems, []);
 
-const TOO_LONG = (what: string): string => `The list of the server ${what}, and one fetch reads no more. This line needs something that stands below that. So long a list is no ordinary work: look at what fills it.`;
+const TOO_LONG = (what: string): string => `The list of the server ${what}, and one fetch reads no more. This line needs something that stands below that. So long a list is no ordinary work: tell whoever runs the server.`;
 
 /** From the oldest row on: two lines, a flood of 60, one line that goes on behind it, and one that begins there. Ten rows are in an answer. */
 async function flooded() {
@@ -56,16 +57,28 @@ test('a line that makes the list too long keeps only itself away, also from what
 });
 
 test('what stands in the part of the list that was read comes, whichever limit ended it', async () => {
-  for (const [limits, what] of [[{ rows: 30, pages: 4 }, 'comes in more than 4 pieces'], [{ pages: 2 }, 'comes in more than 2 pieces'], [{ parents: 25, pages: 3 }, 'names more than 25 parents']] as const) {
+  for (const [limits, what] of [[{ rows: 30, pages: 5 }, 'comes in more than 4 pieces'], [{ pages: 3 }, 'comes in more than 2 pieces'], [{ parents: 25, pages: 4 }, 'names more than 25 parents']] as const) {
     const { server, store } = await flooded();
     const fetched = await fetchFrom(store, at(limits, { line: 'main' }));
     assert.equal(states(fetched)['top'], 'new', what);
     assert.equal(states(fetched)['flood'], 'refused', what);
     if (what.startsWith('comes')) {
-      // Nothing is left of the answers that one call reads, so nobody looks below.
+      // Of the answers that one call reads only one is left for what stands below, and main needs three.
       assert.deepEqual([states(fetched), problemOf(fetched, 'main')], [{ old: 'refused', main: 'refused', flood: 'refused', top: 'new' }, TOO_LONG(what)]);
-      assert.equal(textsAsked(server), 1);
+      assert.equal(textsAsked(server), 1 + 1);
     }
+    await sound(store);
+  }
+});
+
+test('a list in small pieces or with many parents leaves room for the texts of the line that somebody waits for', async () => {
+  for (const limits of [{ pages: 20 }, { parents: 25 }]) {
+    const { server, store } = await flooded();
+    server.rowsMost = 2;
+    const { result, new_here } = await pull(store, at(limits));
+    assert.deepEqual([result, new_here], ['moved', 5], JSON.stringify(limits));
+    // All requests together are no more than that.
+    if (limits.pages) assert.ok(server.seen.length - textsAsked(server) + 3 <= limits.pages, `${server.seen.length}`);
     await sound(store);
   }
 });
@@ -202,6 +215,27 @@ test('answers that nobody can use take the room of no line that came before or t
   await sound(store);
 });
 
+test('known lines with texts that nobody can use take the room of no line that has a branch here, call after call', async () => {
+  const server = await smallServer(key);
+  const main = chainOf('main', 2);
+  putOnLine(server, 'main', main);
+  const flood = Array.from({ length: 30 }, (_, n) => chainOf(`flood-${n}`, 1));
+  flood.forEach((chain, n) => putOnLine(server, `flood-${n}`, chain));
+  const store = await storeAt(server);
+  await pull(store, quick);
+  // By now all of them are known here, and each one needs one checkpoint.
+  const long = new Set(flood.map((chain, n) => {
+    const more = goOn(chain, 1);
+    putOnLine(server, `flood-${n}`, more);
+    return more[0]!.id;
+  }));
+  putOnLine(server, 'main', goOn(main, 1));
+  server.trouble = ({ path }) => (path.includes('/files') && long.has(path.slice(1, 41)) ? { do: 'endless' } : null);
+  const fetched = await fetchFrom(store, at({ answerBytes: 50_000, fetchBytes: 300_000 }));
+  assert.deepEqual([states(fetched)['main'], fetched.lines.filter(({ late }) => late).length > 10], ['moved', true]);
+  await sound(store);
+});
+
 const SLOW = 'Your connection is too slow for a text on this line or on the lines before it: what one request asks for has to come within a minute, and it did not when it was asked for alone either. What came is kept. A faster connection brings the rest.';
 
 test('a connection that is too slow for six long texts at once brings them one after the other', async () => {
@@ -246,14 +280,21 @@ test('texts that come too slowly keep only their own lines away, and what is who
 
 test('fetch says how a line comes that a limit kept away', async () => {
   const server = await smallServer(key);
-  server.rowsMost = 2;
   putOnLine(server, 'main', chainOf('main', 10));
-  for (const limits of [{ fetchBytes: 1 }, { rows: 2 }]) {
+  const late = ({ lines }: Fetched): string[] => lines.filter((one) => one.late).map(({ line }) => line);
+  for (const limits of [{ fetchBytes: 1 }, { eventBytes: 1000 }]) {
     const fetched = await fetchFrom(await storeAt(server), at(limits));
-    assert.deepEqual(states(fetched), { main: 'refused' });
+    assert.deepEqual([states(fetched), late(fetched)], [{ main: 'refused' }, ['main']]);
     assert.equal(writeOthers(fetched), '`checkpoint pull home --branch <line>` lets the line that you need go first.\n');
     assert.match(writeOthers({ ...fetched, whose: 'shared' }), /^`checkpoint pull home --branch <line> --shared` lets/);
   }
+  // The order does not help the one that had the first turn, one that is too long itself, and nobody when the file of the events is full.
+  for (const limits of [{ fetchBytes: 1 }, { eventBytes: 10 }]) assert.deepEqual(late((await pull(await storeAt(server), at(limits))).fetched), [], JSON.stringify(limits));
+  const { store } = await flooded();
+  assert.deepEqual(late(await fetchFrom(store, at({ rows: 30, pages: 5 }))), ['old', 'main']);
+  const full = await storeAt(server);
+  await save(full, draft('Mine', [task('a')]));
+  assert.deepEqual(late(await fetchFrom(full, at({ eventBytes: 100 }))), []);
   // A fault goes away by no other order, and when all came there is nothing to say.
   const all = await fetchFrom(await storeAt(server), quick);
   server.trouble = ({ path }) => (path.includes('/files') ? { do: 'answer', status: 503, body: { code: 'unreadable' } } : null);
@@ -316,10 +357,11 @@ test('when the events of others have used up the room, the line that somebody wa
   assert.deepEqual([pulled.result, pulled.new_here, states(pulled.fetched)], ['moved', 4, { main: 'moved', flood: 'same' }]);
   assert.equal(readEvents(store).length, 24);
   // That room has an end too.
-  putOnLine(server, 'main', goOn(goOn(main, 2), 20));
+  putOnLine(server, 'main', goOn(goOn(main, 2), 120));
   const long = await pull(store, at({ eventBytes }));
   assert.equal(long.result, 'refused');
-  assert.ok(statSync(file).size <= eventBytes * 1.5);
+  assert.ok(statSync(file).size <= eventBytes * 5);
+  assert.equal(LIMITS.eventBytes, 64 * 1024 ** 2);
   await sound(store);
 });
 

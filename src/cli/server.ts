@@ -40,13 +40,17 @@ export function makeTeller(write: (text: string) => void, now: () => number = ()
 /** A server can answer slowly for hours, and no limit of ours ends that. So whoever waits hears how far it is, and that they may stop. */
 export function makeKeeper(write: (text: string) => void, every = 30_000): { during: (news: News) => void; stop: () => void } {
   let so = 'The server has not given its list yet.';
-  const timer = setInterval(() => write(`Still at work. ${so} Ctrl-C is safe: what came stays, and the next call goes on from there.\n`), every);
+  // When all have come the lines move, so nothing is said of them any more.
+  let moved = '';
+  const timer = setInterval(() => write(`Still at work. ${so}${moved} Ctrl-C is safe: what came stays, and the next call goes on from there.\n`), every);
+  let first = ' No line was moved yet.';
   return {
     during(news) {
-      const moved = ' No line was moved yet.';
-      if (news.kind === 'list') so = `${many(news.rows, 'row')} of its list came so far.${moved}`;
-      // When all have come the lines move, so nothing is said of them any more.
-      if (news.kind === 'far') so = `${news.done.toLocaleString('en')} of ${many(news.of, 'checkpoint')} came so far.${news.done < news.of ? moved : ''}`;
+      if (news.kind === 'waits') return;
+      if (news.kind === 'came') first = ` ${news.line} came, and no other line was moved yet.`;
+      if (news.kind === 'list') so = `${many(news.rows, 'row')} of its list came so far.`;
+      if (news.kind === 'far') so = `${news.done.toLocaleString('en')} of ${many(news.of, 'checkpoint')} came so far.`;
+      moved = news.kind === 'far' && news.done >= news.of ? '' : first;
     },
     stop: () => clearInterval(timer),
   };

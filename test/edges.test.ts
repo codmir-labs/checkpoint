@@ -89,8 +89,10 @@ exec '${real}' "$@"
   const path = process.env['PATH'];
   process.env['PATH'] = `${place}:${path}`;
   try {
-    const pulled = await pull(store, quick);
-    assert.deepEqual([pulled.result, pulled.new_here, pulled.checkpoint], ['moved', 1, ids[2]]);
+    // It does so at once, and not only when the other lines are there.
+    let then = '';
+    const pulled = await pull(store, { ...quick, during: ({ kind }) => void (kind === 'came' && (then = readFileSync(join(store.dir, 'refs/heads/main'), 'utf8').trim())) });
+    assert.deepEqual([pulled.result, pulled.new_here, pulled.checkpoint, then], ['moved', 1, ids[2], ids[2]]);
   } finally {
     process.env['PATH'] = path;
   }
