@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import * as print from './cli/print.ts';
 import * as told from './cli/server.ts';
 import { USAGE } from './cli/usage.ts';
-import { hasRules, NO_RULES } from './filter/rules.ts';
+import { countRules, hasRules, NO_RULES } from './filter/rules.ts';
 import { shown } from './form/shown.ts';
 import { foreignPiece, isOfAnother, isOnPurpose, isTimeToSay, OPEN_ON_PURPOSE, whoseIs, writeForeign, writeOpen } from './git/rights.ts';
 import { shownName } from './git/store.ts';
@@ -167,7 +167,7 @@ const agent = (flags: Values): { agent?: { name: string } } => (flags.agent === 
 const given = <K extends string, V>(key: K, value: V | undefined): { [key in K]?: V } => (value === undefined ? {} : ({ [key]: value } as { [key in K]?: V }));
 
 /** Tells what was written. The checkpoint is there by now, so nothing in here may fail because of a server. */
-async function said(flags: Values, where: Store, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'kept' | 'still_taken_back' | 'still_superseded' | 'quoted_as_inferred'>>, more: object = {}): Promise<void> {
+async function said(flags: Values, where: Store, value: checkpoint.Written & Pick<checkpoint.Saved, 'left_out' | 'record'> & Partial<Pick<checkpoint.Saved, 'mostly_left_out' | 'kept' | 'still_taken_back' | 'still_superseded' | 'quoted_as_inferred'>>, more: object = {}): Promise<void> {
   const large = await checkpoint.tooLargeToPush(where, value.id).catch(() => null);
   if (flags.json) return json({ ...value, ...more, ...(large && { too_large_to_push: { bytes: large.bytes, most: large.most } }) });
   out(`Saved ${print.short(value.id)} on ${value.branch}: ${value.title} (${print.writeShortCounts(value.counts)})\n`);
@@ -176,6 +176,7 @@ async function said(flags: Values, where: Store, value: checkpoint.Written & Pic
   out(print.writeStillSuperseded(value.still_superseded ?? []));
   out(print.writeQuotedAsInferred(value.quoted_as_inferred ?? []));
   out(print.writeLeftOut(value.left_out));
+  if (value.mostly_left_out) out(print.MOSTLY);
   if (value.record) out(print.writeRecord(value.record));
   if (large) out(told.writeTooLarge(value.id, large));
 }
@@ -396,9 +397,9 @@ const commands: Record<string, Command> = {
     async run(_, flags) {
       const [where, found] = await verified(flags);
       const [open, piece] = [checkpoint.isOpenToOthers(where), foreignPiece(where)];
-      const ruled = hasRules(where);
+      const [ruled, rules] = [hasRules(where), countRules(where)];
       // No fault: the store is whole, and the exit code says only that.
-      if (flags.json) json({ ...found, open_to_others: open || piece !== null, rules_file: ruled });
+      if (flags.json) json({ ...found, open_to_others: open || piece !== null, rules_file: ruled, rules });
       else {
         // Where others can write, one of them could have made that file, so it does not end the message here.
         if (open) out(isOnPurpose(where) ? OPEN_ON_PURPOSE : writeOpen(where));
@@ -407,6 +408,7 @@ const commands: Record<string, Command> = {
         out(print.writeRecordStates(found.records));
         if (found.without_event > 0) out(`${print.many(found.without_event, 'checkpoint')} ${found.without_event === 1 ? 'has' : 'have'} no event. \`checkpoint events --rebuild\` adds what is missing.\n`);
         if (!ruled) out(NO_RULES);
+        if (rules > 0) out(print.writeRules(rules));
         const there = print.many(found.checkpoints, 'checkpoint');
         out(found.ok ? `The store is whole: ${there}.\n` : `${print.many(found.problems.length, 'problem')} in ${there}.\n`);
       }

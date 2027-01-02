@@ -5,6 +5,15 @@ import { readMany, type Blob } from './git/objects.ts';
 import { gitText } from './git/run.ts';
 import type { Store } from './git/store.ts';
 
+/** With the id of the one that is none. */
+export class NoCheckpoint extends CheckpointError {
+  readonly id: string;
+  constructor(message: string, id: string) {
+    super('FORM', message);
+    this.id = id;
+  }
+}
+
 export interface Step {
   checkpoint: Checkpoint;
   parentItems: Item[];
@@ -40,14 +49,19 @@ export async function* walk(store: Store, tips?: string[]): AsyncGenerator<Step>
   };
   const readLine = remember(itemOf, 10_000);
   const read = remember((text) => readItems(text, readLine));
-  for (const { id, parents } of commits) {
+  const readStep = async ({ id, parents }: { id: string; parents: string[] }): Promise<Step> => {
     const envelope = readEnvelope((await next()).text);
     const state = (await next()).text;
     const now = await next();
     const items = read(now.text, now.id);
     const before = parents[0] ? await next() : null;
     const parentItems = before ? read(before.text, before.id) : [];
-    yield { checkpoint: { id, envelope, state, items }, parentItems };
+    return { checkpoint: { id, envelope, state, items }, parentItems };
+  };
+  for (const commit of commits) {
+    yield await readStep(commit).catch((error: unknown) => {
+      throw error instanceof CheckpointError && error.code === 'FORM' ? new NoCheckpoint(error.message, commit.id) : error;
+    });
   }
 }
 

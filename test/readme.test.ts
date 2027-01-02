@@ -104,7 +104,7 @@ test('the blocks by hand, those at the top and the rules of your own work in a f
   writeFileSync(join(here.cwd, '.checkpoint/rules.json'), block('{ "rules": '));
   const draft = { envelope: { title: 'A new client', agent: { name: 'builder' } }, state: 'The work is for Blue Heron. Its number is project-1234. It begins on Monday.', items: [] };
   const { out } = await cli(['save', '--changes'], { cwd: here.cwd, input: JSON.stringify(draft) });
-  assert.match(out, /The filter left out 2 pieces: 0 looked like a key, 2 by your own rules\./);
+  assert.match(out, /The filter left out 2 pieces: 0 looked like a key, 2 by rules\.json\./);
   assert.doesNotMatch((await cli(['brief'], { cwd: here.cwd })).out, /Heron|1234/);
 });
 

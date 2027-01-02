@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import { Script } from 'node:vm';
 import { Dates } from '../src/dates.ts';
 import { compileRules } from '../src/filter/rules.ts';
 import { makeFilter } from '../src/filter/filter.ts';
@@ -106,7 +107,7 @@ test('a pattern that tries too many ways ends the command and not the patience',
   // A program that goes on and on is stopped, and has said nothing then.
   const [verified, ...others] = await Promise.all([['verify'], ['find', 'shop'], ['events', '--rebuild']].map((args) => new Promise<{ code: unknown; out: string; err: string }>((resolve) => execFile(process.execPath, [cliFile, ...args, '--store', store.dir], { timeout: 20_000 * SLOWER }, (error, out, err) => resolve({ code: error?.code, out, err })))));
   // Once, and the rest is looked at without the rules.
-  assert.equal(verified!.out, `${says}\n1 checkpoint without a seal.\n1 problem in 1 checkpoint.\n`);
+  assert.equal(verified!.out, `${says}\n1 checkpoint without a seal.\nrules.json has 2 rules, and \`save\` leaves out what they match. If you did not write them, whoever made this store did: look at that file.\n1 problem in 1 checkpoint.\n`);
   for (const { code, err } of others) assert.deepEqual([code, err], [1, `${says}\n`]);
   // The same without a sign that repeats.
   put(`^${'([a-z ]|[\\w ])'.repeat(36)}!$`);
@@ -214,4 +215,113 @@ test('a history with more different lines than are kept takes no longer for each
   const begin = performance.now();
   for (let n = 0; n < 400_000; n++) read(`task ${n}`);
   assert.ok(performance.now() - begin < 3000 * SLOWER);
+});
+
+const putRules = (store: Store, ...patterns: string[]): void => writeFileSync(join(store.dir, 'rules.json'), JSON.stringify({ rules: patterns.map((pattern) => ({ name: 'x', patterns: [pattern] })) }));
+/** Counts the clocks that are started. The first ones run out when all is done, as on a day on which the computer is slow. */
+function clocks(t: TestContext, late = 0): { count: number } {
+  const seen = { count: 0 };
+  const run = Script.prototype.runInThisContext;
+  t.mock.method(Script.prototype, 'runInThisContext', function (this: Script, ...args: Parameters<typeof run>) {
+    const value = run.apply(this, args);
+    if (++seen.count <= late) throw Object.assign(new Error('Too late.'), { code: 'ERR_SCRIPT_EXECUTION_TIMEOUT' });
+    return value;
+  });
+  return seen;
+}
+const rows = Array.from({ length: 50 }, (_, n) => ({ n: n + 1, time: '2026-03-02T09:52:10Z', kind: 'asked' as const, text: n === 20 ? 'See project-12.' : `Take tea ${n}.` }));
+const many = (): ReturnType<typeof draft> => draft('Many', [...Array.from({ length: 50 }, (_, n) => task(`t${n}`)), task('p', 'Call project-77.')]);
+
+test('one clock goes round many texts', async (t) => {
+  const store = await newStore();
+  putRules(store, 'project-\\d+');
+  const seen = clocks(t);
+  const saved = await save(store, many(), { record: rows });
+  assert.deepEqual([saved.left_out, saved.record], [{ keys: 0, rules: 1 }, { rows: 49, left_out: { keys: 0, rules: 1 } }]);
+  // The draft, the record and the event.
+  assert.equal(seen.count, 3);
+  await save(store, draft('Second', [task('b')]), { changes: true });
+  seen.count = 0;
+  assert.deepEqual([(await verify(store)).ok, seen.count], [true, 2]);
+});
+
+test('when that clock runs out each text has its own, and nothing is counted twice', async (t) => {
+  const store = await newStore();
+  putRules(store, 'project-\\d+');
+  const seen = clocks(t, 1);
+  const { left_out, record } = await save(store, many(), { record: rows });
+  assert.deepEqual([left_out, record!.rows, seen.count > 100], [{ keys: 0, rules: 1 }, 49, true]);
+  t.mock.restoreAll();
+  const again = clocks(t, 1);
+  assert.deepEqual([(await verify(store)).ok, again.count > 3], [true, true]);
+});
+
+test('the rules have an end for all texts together, and whoever knows them can move it', async () => {
+  const store = await newStore();
+  await save(store, draft('Tea', [1, 2, 3].map((n) => task(`t${n}`, `Look at the plain words ${n}.`))));
+  putRules(store, 'project-\\d+', '^(?:[a-z ]|[\\w ]){1,20}!');
+  const end = { CHECKPOINT_RULES_MINUTES: '0.0001' };
+  const says = /^The patterns in rules\.json have taken more than 0\.0001 minutes together, so they get no more time\. Most of it went into rule number 2\. If you wrote it, CHECKPOINT_RULES_MINUTES=1 gives them more\./;
+  const { status, out } = command(store, ['verify'], end);
+  assert.match(out, says);
+  assert.deepEqual([status, out.split('The patterns in').length], [1, 2]);
+  const stopped = command(store, ['find', 'plain'], end);
+  assert.deepEqual([stopped.status, says.test(stopped.out)], [1, true]);
+  for (const args of [['verify'], ['find', 'plain']]) for (const more of ['1', '']) assert.equal(command(store, args, { CHECKPOINT_RULES_MINUTES: more }).status, 0);
+  // More text has more time, so an honest pattern gets to the end of a long history.
+  const before = process.env['CHECKPOINT_RULES_MINUTES'];
+  process.env['CHECKPOINT_RULES_MINUTES'] = end.CHECKPOINT_RULES_MINUTES;
+  try {
+    const { hit } = makeFilter(compileRules({ rules: [{ name: 'x', patterns: ['tea+!', 'project-\\d+'] }] }));
+    for (let n = 0; n < 3; n++) assert.equal(hit('Tea and more words. '.repeat(50_000)), null);
+  } finally {
+    if (before === undefined) delete process.env['CHECKPOINT_RULES_MINUTES'];
+    else process.env['CHECKPOINT_RULES_MINUTES'] = before;
+  }
+});
+
+test('the sentence names the one pattern that is at work', async () => {
+  const store = await newStore();
+  await save(store, draft('A title of many plain words that go on'));
+  putRules(store, 'project-\\d+', '^(\\w|[a-z ])+!$', 'tea+');
+  assert.match(command(store, ['events', '--rebuild']).out, /for one text\. Look at rule number 2\.\n$/);
+});
+
+test('whoever did not write the rules hears that there are some', async () => {
+  const store = await small();
+  assert.doesNotMatch(command(store, ['verify']).out, /rules\.json/);
+  putRules(store, '.');
+  const file = join(store.dir, 'draft.json');
+  const look = (items: number, state = 'Well.'): string => {
+    writeFileSync(file, JSON.stringify(draft('Tea', Array.from({ length: items }, (_, n) => task(`n${n}`)), {}, state)));
+    return command(store, ['save', file, '--changes']).out;
+  };
+  const says = 'The rules in rules.json took out more than is left. If you did not write them, whoever made this store did: look at that file.\n';
+  assert.ok(look(3).endsWith(`: 0 looked like a key, 7 by rules.json.\n${says}`));
+  assert.equal(JSON.parse(command(store, ['save', file, '--changes', '--json']).out).mostly_left_out, true);
+  // One sentence of five is what rules are for.
+  putRules(store, 'heron');
+  assert.ok(look(3, 'Well. The heron called.').endsWith('1 by rules.json.\n'));
+  assert.equal('mostly_left_out' in JSON.parse(command(store, ['save', file, '--changes', '--json']).out), false);
+  putRules(store, 'heron', 'egret');
+  assert.match(command(store, ['verify']).out, /^rules\.json has 2 rules, and `save` leaves out what they match\. If you did not write them, whoever made this store did: look at that file\.$/m);
+  const { ok, rules } = JSON.parse(command(store, ['verify', '--json']).out);
+  assert.deepEqual([ok, rules], [true, 2]);
+});
+
+test('events --rebuild names the line of a server that leads to no checkpoint', async () => {
+  const who = { GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x' };
+  const store = await small();
+  const other = await gitText(store.dir, ['commit-tree', await gitText(store.dir, ['mktree'], '')], 'x\n', who);
+  await gitText(store.dir, ['update-ref', 'refs/remotes/home/own/main', other]);
+  const { code, message } = await refusal(rebuildEvents(store));
+  assert.equal(code, 'FORM');
+  assert.match(message, /^No event was built: what the store remembers of a server under "refs\/remotes\/home\/own\/main" leads to a commit that is not a checkpoint\./);
+  const [, step] = /`git --git-dir=<store> (update-ref -d) <that name>`/.exec(message)!;
+  await gitText(store.dir, [...step!.split(' '), 'refs/remotes/home/own/main']);
+  assert.equal(await rebuildEvents(store), 2);
+  // One in a branch is named by verify.
+  await gitText(store.dir, ['update-ref', 'refs/remotes/home/own/main', other]);
+  await gitText(store.dir, ['update-ref', 'refs/heads/other', other]);
+  assert.match((await refusal(rebuildEvents(store))).message, /`checkpoint verify` names it\.$/);
 });

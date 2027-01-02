@@ -371,7 +371,7 @@ test('the command says only how many pieces were left out', async () => {
   const input = JSON.stringify(draft('Mails', [task('a', `Use ${key}.`), task('b', 'For Blue Heron.'), task('c')], {}, `Good. The key is ${key}.`));
   const { code, out, err } = await cli(['save', '--store', store.dir], { input });
   assert.equal(code, 0);
-  assert.match(out, /The filter left out 3 pieces: 2 looked like a key, 1 by your own rules\./);
+  assert.match(out, /The filter left out 3 pieces: 2 looked like a key, 1 by rules\.json\./);
   noTrace(out + err, 'the output');
   const { envelope, items, state } = await show(store);
   assert.deepEqual([envelope.left_out, items.map((item) => item.id), state], [{ keys: 2, rules: 1 }, ['task:c'], 'Good.\n']);

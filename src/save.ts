@@ -27,6 +27,8 @@ export interface SaveOptions {
 }
 export interface Saved extends Written {
   left_out: LeftOut;
+  /** Only when `rules.json` took out more than is left. In a store of somebody else it is theirs. */
+  mostly_left_out?: true;
   /** Items that still hold and that a whole list did not name. They were kept. */
   kept: number;
   /** Items that were taken back earlier and that the draft gave again in the same words. They stay taken back. */
@@ -51,6 +53,7 @@ export async function save(store: Store, input: Draft | string, options: SaveOpt
   const draft: unknown = tidy(clean);
   checkDraft(draft);
   const { envelope: given, items } = draft;
+  const mostly = filter.leftOut.rules > items.length + draft.state.split(/\n\s*\n/u).filter((part) => part.trim() !== '').length;
   const branch = options.branch ?? given.branch ?? 'main';
   checkBranch(branch);
   const recorded = given.recorded ?? utc();
@@ -89,7 +92,7 @@ export async function save(store: Store, input: Draft | string, options: SaveOpt
   };
   try {
     const written = await commitOnTip(store, branch, build, staged ?? undefined);
-    return { ...written!, left_out: { ...filter.leftOut }, kept: kept ?? 0, still_taken_back: laid!.still_taken_back, still_superseded: laid!.still_superseded, quoted_as_inferred: quotedAsInferred(items, laid!.items), ...(record && { record: { rows: record.rows.length, left_out: record.left_out } }) };
+    return { ...written!, left_out: { ...filter.leftOut }, ...(mostly && { mostly_left_out: true as const }), kept: kept ?? 0, still_taken_back: laid!.still_taken_back, still_superseded: laid!.still_superseded, quoted_as_inferred: quotedAsInferred(items, laid!.items), ...(record && { record: { rows: record.rows.length, left_out: record.left_out } }) };
   } finally {
     staged?.drop();
   }

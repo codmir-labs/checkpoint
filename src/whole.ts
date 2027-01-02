@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CheckpointError } from './errors.ts';
 import { makeFilter } from './filter/filter.ts';
+import { together } from './filter/rules.ts';
 import { envelopeFault, formatFault, itemFault, itemsFault, stateFault } from './form/check.ts';
 import { cutEnd, readMessage, writeMessage } from './form/message.ts';
 import { readEnvelope, readItems } from './form/read.ts';
@@ -61,7 +62,7 @@ export function makeChecker(rules: RegExp[]): Checker {
     throw new CheckpointError('FORM', 'The items of the checkpoint before it do not keep the form, so nobody can tell what this one changed.');
   };
 
-  return (commit, texts, before) => {
+  const look: Checker = (commit, texts, before) => {
     const [envelope, list, state] = texts;
     const problems: Problem[] = [];
     if (treeId(texts.map(({ id }) => id)) !== commit.tree) problems.push({ kind: 'whole', problem: 'The tree holds more than the three files, or a file with other rights.' });
@@ -81,6 +82,7 @@ export function makeChecker(rules: RegExp[]): Checker {
     }
     return problems;
   };
+  return (commit, texts, before) => together(rules, texts.reduce((all, { text }) => all + text.length, 0), () => look(commit, texts, before));
 }
 
 function lookAtLine(line: string, count: (draft: object) => number): Look {

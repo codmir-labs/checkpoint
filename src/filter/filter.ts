@@ -1,13 +1,15 @@
 import { CheckpointError } from '../errors.ts';
 import type { LeftOut } from '../form/types.ts';
 import type { Store } from '../git/store.ts';
-import { inTime, loadRules, plain } from './rules.ts';
+import { anyHits, loadRules, plain, together } from './rules.ts';
 import { looksLikeKey } from './shapes.ts';
 
 /** Takes out what shall stand nowhere, before anything is checked or written, and only counts it. */
 export interface Filter {
   leftOut: LeftOut;
   hit(text: string): keyof LeftOut | null;
+  /** For work with many texts that can be begun again: one clock for all of them. */
+  together<T>(letters: number, work: () => T): T;
   /** The text, or the other one when the text has a hit. */
   line<T>(text: string, instead: T): string | T;
   state(text: string): string;
@@ -39,7 +41,7 @@ export function makeFilter(rules: RegExp[]): Filter {
   function hit(text: string): keyof LeftOut | null {
     const flat = plain(text);
     if (looksLikeKey(flat)) return 'keys';
-    return inTime(rules, text.length, () => rules.some((rule) => rule.test(flat) || rule.test(text))) ? 'rules' : null;
+    return anyHits(rules, text, flat) ? 'rules' : null;
   }
 
   function line<T>(text: string, instead: T): string | T {
@@ -140,7 +142,20 @@ export function makeFilter(rules: RegExp[]): Filter {
     return result;
   }
 
-  return { leftOut, hit, line, state, draft };
+  return {
+    leftOut,
+    hit,
+    together: (letters, work) => together(rules, letters, work),
+    line,
+    state,
+    draft(value) {
+      const before = { ...leftOut };
+      return together(rules, 0, () => {
+        Object.assign(leftOut, before);
+        return draft(value);
+      });
+    },
+  };
 }
 
 export const openFilter = (store: Store): Filter => makeFilter(loadRules(store));

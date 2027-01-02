@@ -69,7 +69,11 @@ function tidy(value: unknown): unknown {
 }
 
 /** Leaves out the rows that the filter does not allow, and says how many. */
-export function cleanRows(filter: Pick<Filter, 'hit'>, rows: Row[]): { rows: Row[]; left_out: LeftOut } {
+export function cleanRows(filter: Pick<Filter, 'hit' | 'together'>, rows: Row[]): { rows: Row[]; left_out: LeftOut } {
+  return filter.together(rows.reduce((sum, { text }) => sum + text.length, 0), () => clean(filter, rows));
+}
+
+function clean(filter: Pick<Filter, 'hit'>, rows: Row[]): { rows: Row[]; left_out: LeftOut } {
   const left_out: LeftOut = { keys: 0, rules: 0 };
   const kept: Row[] = [];
   let before: Row | null = null;

@@ -29,8 +29,11 @@ export function writeEntry(e: Entry): string {
 export function writeLeftOut({ keys, rules }: LeftOut): string {
   if (keys + rules === 0) return '';
   const what = keys + rules === 1 ? '1 piece' : `${keys + rules} pieces`;
-  return `The filter left out ${what}: ${keys} looked like a key, ${rules} by your own rules.\n`;
+  return `The filter left out ${what}: ${keys} looked like a key, ${rules} by rules.json.\n`;
 }
+
+export const MOSTLY = 'The rules in rules.json took out more than is left. If you did not write them, whoever made this store did: look at that file.\n';
+export const writeRules = (rules: number): string => `rules.json has ${many(rules, 'rule')}, and \`save\` leaves out what ${rules === 1 ? 'it matches' : 'they match'}. If you did not write ${rules === 1 ? 'it' : 'them'}, whoever made this store did: look at that file.\n`;
 
 export function writeStillTakenBack(ids: string[]): string {
   if (ids.length === 0) return '';
@@ -56,7 +59,7 @@ export function writeQuotedAsInferred(ids: string[]): string {
 }
 
 export function writeRecord({ rows, left_out: { keys, rules } }: NonNullable<Saved['record']>): string {
-  const left = keys + rules === 0 ? '' : ` The filter left out ${keys + rules}: ${keys} looked like a key, ${rules} by your own rules.`;
+  const left = keys + rules === 0 ? '' : ` The filter left out ${keys + rules}: ${keys} looked like a key, ${rules} by rules.json.`;
   return `Kept ${rows} ${rows === 1 ? 'row' : 'rows'} of the record on this computer.${left}\n`;
 }
 

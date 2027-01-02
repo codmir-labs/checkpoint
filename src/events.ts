@@ -6,15 +6,15 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { CheckpointError } from './errors.ts';
 import { NO_TITLE, openFilter, type Filter } from './filter/filter.ts';
 import type { Counts, Envelope, Item, Span } from './form/types.ts';
-import { gitText } from './git/run.ts';
-import type { Store } from './git/store.ts';
+import { gitText, tryGit } from './git/run.ts';
+import { shownName, type Store } from './git/store.ts';
 import { parseJson } from './json.ts';
 import { compareItems, countChanges, type Comparison } from './items/compare.ts';
 import { takeAway } from './record/disk.ts';
 import { Dates } from './dates.ts';
 import { passedEvents, tryToTell } from './passed.ts';
 import { inTurn } from './turn.ts';
-import { walk } from './walk.ts';
+import { linesOf, NoCheckpoint, walk } from './walk.ts';
 import { utc } from './times.ts';
 
 export type EventType = 'checkpoint.saved' | 'checkpoint.merged' | 'memory.taken_back' | 'branch.started' | 'handover.made' | 'due.passed';
@@ -71,6 +71,10 @@ export function makeEvent(store: Store, type: EventType, id: string, time: strin
  * The texts go through the filter once more, because a rule can be younger than an item.
  */
 export function commitEvents(store: Store, id: string, envelope: Envelope, c: Comparison, filter: Filter = openFilter(store)): CheckpointEvent[] {
+  return filter.together(0, () => buildEvents(store, id, envelope, c, filter));
+}
+
+function buildEvents(store: Store, id: string, envelope: Envelope, c: Comparison, filter: Filter): CheckpointEvent[] {
   const { branch, happened, recorded, parents } = envelope;
   const clean = (line: string): string => filter.line(line, NO_LINE);
   const title = filter.line(envelope.title, NO_TITLE);
@@ -260,8 +264,12 @@ export async function rebuildEvents(store: Store): Promise<number> {
   for (;;) {
     const before = await refsNow(store);
     const built: CheckpointEvent[] = [];
-    for await (const step of walk(store)) {
-      built.push(...commitEvents(store, step.checkpoint.id, step.checkpoint.envelope, compareItems(step.parentItems, step.checkpoint.items), filter));
+    try {
+      for await (const step of walk(store)) {
+        built.push(...commitEvents(store, step.checkpoint.id, step.checkpoint.envelope, compareItems(step.parentItems, step.checkpoint.items), filter));
+      }
+    } catch (error) {
+      throw (error instanceof NoCheckpoint && (await ofAServer(store, error.id))) || error;
     }
     const passed = await passedEvents(store, new Dates(store));
     const inHistory = new Set(passed.map(({ id }) => id));
@@ -288,6 +296,14 @@ export async function rebuildEvents(store: Store): Promise<number> {
     });
     if (count !== null) return count;
   }
+}
+
+/** `verify` goes by the branches, so it does not name one to which only the line of a server leads. */
+async function ofAServer(store: Store, id: string): Promise<CheckpointError | null> {
+  const { code, out } = await tryGit(store.dir, ['rev-list', '--stdin', '--not', '--branches'], linesOf([id]));
+  if (code !== 0 || !out.toString('utf8').includes(id)) return null;
+  const [ref] = (await gitText(store.dir, ['for-each-ref', '--format=%(refname)', `--contains=${id}`, 'refs/remotes/'])).split('\n');
+  return ref ? new CheckpointError('FORM', `No event was built: what the store remembers of a server under "${shownName(ref)}" leads to a commit that is not a checkpoint. No \`fetch\` stores one like it. \`git --git-dir=<store> update-ref -d <that name>\` forgets it, and your branches stay.`) : null;
 }
 
 /**
