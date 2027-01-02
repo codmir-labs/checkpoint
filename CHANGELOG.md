@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.17 (not on npm yet)
+
+**A state with a very long word, such as a picture of 9 MB as base64, can be saved.** Until now `save` ended with "Maximum call stack size exceeded". The form of the checkpoints and the files of a store stay as they are.
+
+- The look for passwords and keys takes less time with very long words: for one word of 63 MB about 5 seconds and no longer 21. It finds the same as before.
+- A pattern of your own in `rules.json` can still end `save` at such a word when it holds something like `\S{20,}`. Write `\S{20}\S*`: it finds the same.
+- When a checkpoint is saved and its record could not be kept, its event is written all the same. What is lacking is named, also when it is both.
+- When git could not write a commit or move a branch because of a fault, the sentence now ends in "Nothing was saved."
+- `init` has a sentence for a disk with a fault.
+- The patterns in `schema/keys-0.1.json` are written in another way and find the same. A server that copied them needs to do nothing.
+
 ## 0.1.16 (not on npm yet)
 
 **`pull` brings your own line first, and nothing that others put into a shared place can keep it away any more, as far as we know.** The form of the checkpoints and the files of a store stay as they are.
