@@ -267,6 +267,54 @@ test('a key is found wherever it stands in a long word', () => {
   for (const text of [`${join2('s', 'k-')}${far}`, 'token:'.repeat(3000), `user:a/${far}`, 'pw:'.repeat(3000), `PIN:4711${far}5`, `key=${far}`]) assert.equal(hit(text), null, text.slice(0, 20));
 });
 
+test('a word of many megabytes is looked at like a short one', () => {
+  // Node gives up at a pattern that remembers more than some million places in one word. That came out of `save`, with no sentence.
+  const length = 9_000_000;
+  const picture = Buffer.alloc(length, `${letters}/+`, 'latin1').toString('latin1');
+  const long = 'a'.repeat(length);
+  const found = ['gh' + 'p_', 's' + 'k-1', 'bea' + 'rer ', 'key=1', '?code=', 'ey' + 'Jaaaaaaaa.ey' + 'J', '--to' + 'ken 1', 'to' + 'ken: 1'];
+  for (const before of found) assert.equal(looksLikeKey(before + long), true, before);
+  assert.equal(looksLikeKey(`the to${'ken'} ${picture}`), true);
+  for (const text of [picture, `a key ${long}`, `s${'k-'}${long}`, `-----BEGIN ${long}`]) assert.equal(looksLikeKey(text), false, text.slice(0, 12));
+});
+
+test('a shape that is passed over because its word is lacking would have found nothing', () => {
+  // All shapes one by one, as the file gives them, and beside it the filter, which asks for the words first.
+  const made = ({ pattern, flags }: { pattern: string; flags: string }): RegExp => new RegExp(pattern, flags);
+  const [first, then, harmless] = [SHAPES.first.map(made), SHAPES.then.map(made), made(SHAPES.harmless)];
+  const all = [...keys.map(([, one]) => one), ...passwords];
+  // Each shape has one of these for itself, or nobody would notice that its word is the wrong one.
+  // The stroke is taken out. It keeps a scanner from taking them for real ones.
+  const own = [
+    'DB_PASS|WORD=hunter', 'A_K|EY=abc', 'k|ey=abcd1234', 'p|wd:"abcd"', 'creden|tials: x1y2z3', 'kenn|wort ist x1y2z3', 'sen|ha x1y2z3', 'x1y2z3 as the wacht|woord', 'us|er: anna/x1y2z3', 'log|in: anna/x1y2z3', 'pa|ss=x1y2z3', 'p|w: x1y2z3', 'P|IN: 4711',
+    '--pa|ss x1y2z3', '--api|-key x1y2z3', '--tok|en x1y2z3', '--sec|ret x1y2z3', 'cu|rl -u a:b', 'my|sql -px1y2z3', 'bea|rer abcd1234', 'author|ization: basic abcdef', 'ftp:|//a:b@c', 'ftp:|//abcdefghijklmnop1@c', '?s|ig=abcdefghijkl', '?sig|nature=abcdefghijkl', '&co|de=abcdefghijkl', '&au|th=abcdefghijkl', '&ses|sion=abcdefghijkl',
+    'contra|seña: x1y2z3', 'mot de pa|sse: x1y2z3', 'api k|ey: x1y2z3', 'signing-k|ey: x1y2z3', 'pass|phrase: x1y2z3',
+  ].map((text) => text.replace('|', ''));
+  for (const text of own) assert.equal(looksLikeKey(text), true, text);
+  assert.deepEqual(then.flatMap((shape, n) => (own.some((text) => shape.test(text)) ? [] : [n])), []);
+  // Some letters count as s and k although they are not.
+  for (const text of [...all, ...own, ...own.map((one) => one.toUpperCase()), ...own.map((one) => one.replaceAll('s', String.fromCodePoint(0x17f)).replaceAll('k', String.fromCodePoint(0x212a)))]) {
+    const rest = text.replace(harmless, 'named');
+    if (first.some((shape) => shape.test(text)) || then.some((shape) => shape.test(rest))) assert.equal(looksLikeKey(text), true, text);
+  }
+  for (const word of ['commit c0a1b2d3e4f5061728394a5b6c7d8e9f0a1b2c33', 'request 3f2b8c9e-1d4a-4c7b-9e8f-0a1b2c3d4e5f', `SHA256:${'0a1b2c3d'.repeat(8)}`, `SHA512:${'0a1b2c3d'.repeat(16)}`]) {
+    for (const text of [word, word.toUpperCase()]) assert.equal(looksLikeKey(['token', text].join(' ')), false, text);
+  }
+});
+
+test('a piece in which nothing is found is looked at once', () => {
+  const rule = /zebra/u;
+  const seen: string[] = [];
+  rule.test = (text) => {
+    seen.push(text);
+    return false;
+  };
+  const text = 'One line. It is long.';
+  assert.equal(makeFilter([rule]).state(text), text);
+  // Once without what nobody sees, and once as it was written.
+  assert.deepEqual(seen, [text, text]);
+});
+
 test("the owner's words match whole words, in any case and across line breaks", () => {
   const { hit } = makeFilter(compileRules({ rules: [{ name: 'client', words: [secretMatter, 'Ada'], patterns: ['project-\\d{4}'] }] }));
   for (const text of ['We work for BLUE HERON.', 'blue-heron.example', 'blue\nheron', 'blue_heron_mail', 'ＢＬＵＥ heron', 'blue\u200b heron', 'Ada said so', 'project-1234']) assert.equal(hit(text), 'rules', text);

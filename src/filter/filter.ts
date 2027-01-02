@@ -38,7 +38,17 @@ function* textsIn(value: unknown): Generator<string> {
 export function makeFilter(rules: RegExp[]): Filter {
   const leftOut: LeftOut = { keys: 0, rules: 0 };
 
+  /** The last text without a hit. A piece in which nothing was dropped comes here twice, and it can be very long. */
+  let clean: string | undefined;
+
   function hit(text: string): keyof LeftOut | null {
+    if (text === clean) return null;
+    const found = look(text);
+    if (!found) clean = text;
+    return found;
+  }
+
+  function look(text: string): keyof LeftOut | null {
     const flat = plain(text);
     if (looksLikeKey(flat)) return 'keys';
     return anyHits(rules, text, flat) ? 'rules' : null;

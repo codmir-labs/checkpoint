@@ -17,6 +17,9 @@ export type ErrorCode =
   | 'STOPPED' // the caller's own signal ended a call
   | 'SERVER'; // a server refused, could not be reached, or gave a wrong answer
 
+/** What a command says when it fails before the branch has moved. git and the system only say what they could not do. */
+export const nothingSaved = (error: CheckpointError): CheckpointError => new CheckpointError(error.code, `${error.message.replace(/\.$/, '')}. Nothing was saved.`);
+
 /** An error whose message is one sentence for the person at the terminal. It never repeats a text from a draft. */
 export class CheckpointError extends Error {
   readonly code: ErrorCode;

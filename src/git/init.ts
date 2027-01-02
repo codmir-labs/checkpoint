@@ -92,6 +92,7 @@ function inWords(error: unknown): unknown {
   if (['EACCES', 'EPERM', 'EROFS'].includes(code)) return new CheckpointError('STORE', 'The store cannot be made here: there is no right to write in this folder.');
   if (['EEXIST', 'ENOTDIR'].includes(code)) return new CheckpointError('STORE', 'The store cannot be made here: a file is in the way of the folder.');
   if (['ENOSPC', 'EDQUOT'].includes(code) || /: (?:No space left on device|Disk quota exceeded)$|: failed to write new configuration file /.test((error as Error).message)) return new CheckpointError('STORE', 'The store cannot be made here: the disk is full.');
+  if (code === 'EIO' || /: Input\/output error$/.test((error as Error).message)) return new CheckpointError('STORE', 'The store cannot be made here: the disk has a fault.');
   return error;
 }
 

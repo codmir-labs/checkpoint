@@ -7,6 +7,12 @@
  */
 const comes = (end: string, again: string, letter = String.raw`\S`): string => `(?=(?:(?!${again})${letter})*?${end})`;
 
+/**
+ * Node remembers a place for each letter of a `\S{6,}`, and gives up in a word of some million letters. For `\S{6}\S*`,
+ * which finds the same, it remembers none.
+ */
+const calm = ({ source, flags }: RegExp): RegExp => new RegExp(source.replace(/(\[(?:\\.|[^\]\\])*\]|\\[Sw])\{(\d+),\}/g, '$1{$2}$1*'), flags);
+
 const known = [
   /-----BEGIN [^-\n]*PRIVATE KEY/,
   /PuTTY-User-Key-File/,
@@ -36,7 +42,7 @@ const known = [
   /\b\d{8,10}:AA[\w-]{30,}/, // Telegram
   /\bAGE-SECRET-KEY-1[0-9A-Z]{20,}/,
   /\beyJ(?=[\w-]{8})(?:(?!\beyJ[\w-]{8})[\w-])*?\.eyJ[\w-]{8,}/, // a signed web token
-];
+].map(calm);
 
 const nameWith = (gap: string): string => String.raw`(?:pass(?:word|wort|wd|phrase|code)|kennwort|pwd|secret|token(?!s\b)|credentials?|api${gap}key|(?:access|private|secret|signing|encryption|account|master|deploy|auth|service)${gap}key|contraseña|mot de passe|wachtwoord|senha)`;
 const secretName = nameWith(String.raw`[\s_-]?`);
@@ -92,7 +98,19 @@ const assigned = [
   /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/@:]*:(?!\d{1,5}\/)[^\s@]{1,200}@/iu,
   /\b[a-z][a-z0-9+.-]{0,20}:\/\/(?=[^\s/@]*\d)[^\s/@]{16,}@/iu,
   /[?&](?:sig|signature|code|auth|session)=[^\s&]{12,}/iu,
+].map(calm);
+
+const aName = new RegExp(secretName, 'iu');
+/**
+ * The word without which the shape at the same place above cannot be there, asked as the shape asks it. Most texts lack
+ * most of the words, and a look for a word takes a tenth of the time that one for a shape takes.
+ */
+const needs = [
+  aName, /_KEY/u, /key/iu, aName, aName, aName, aName, aName, /login|user/iu, /pass|pw/iu, /PIN/u,
+  /pass|token|secret|api-key/iu, /curl/iu, /mysql/iu, /bearer/iu, /authorization/iu, /:\/\//u, /:\/\//u, /sig|code|auth|session/iu,
 ];
+/** Without one of these nothing in a text is `named`. */
+const mayBeNamed = /commit|request|sha(?:256|512)/iu;
 
 const uuid = String.raw`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`;
 // Long strings that say themselves what they are, and that open nothing: the id of a commit or a request, the fingerprint of a key.
@@ -106,7 +124,7 @@ const named = new RegExp(
 );
 
 const secretWord = /key|token|secret|passw|passphrase|pwd|credential|kennwort|schlüssel|bearer/iu;
-const candidate = /[A-Za-z0-9+/=_.~-]{20,}/gu;
+const candidate = calm(/[A-Za-z0-9+/=_.~-]{20,}/gu);
 const BEFORE = 60;
 const AFTER = 25;
 
@@ -134,8 +152,13 @@ export const SHAPES = {
 
 export function looksLikeKey(given: string): boolean {
   if (known.some((shape) => shape.test(given))) return true;
-  const text = given.replace(named, 'named');
-  if (assigned.some((shape) => shape.test(text))) return true;
+  const text = mayBeNamed.test(given) ? given.replace(named, 'named') : given;
+  const there = new Map<RegExp, boolean>();
+  const isThere = (word: RegExp): boolean => {
+    if (!there.has(word)) there.set(word, word.test(text));
+    return there.get(word)!;
+  };
+  if (assigned.some((shape, index) => isThere(needs[index]!) && shape.test(text))) return true;
   if (!secretWord.test(text)) return false;
   for (const match of text.matchAll(candidate)) {
     if (!isRandom(match[0])) continue;

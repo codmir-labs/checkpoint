@@ -4,7 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { addRemote, branches, brief, fetchFrom, push, readEvents, rebuildEvents, removeRemote, save, seen, startBranch, verify, type Store } from '../src/index.ts';
+import { addRemote, branches, brief, fetchFrom, initStore, push, readEvents, rebuildEvents, removeRemote, save, seen, startBranch, verify, type Store } from '../src/index.ts';
 import { clearHalfFiles } from '../src/git/pack.ts';
 import { inTurn } from '../src/turn.ts';
 import { at, draft, folder, newStore, refusal, run, task } from './help.ts';
@@ -125,6 +125,48 @@ test('when what was begun cannot be taken away either, the first reason is the o
   assert.equal((await verify(store)).ok, true);
 });
 
+test('what a checkpoint lacks is said, and the one thing does not take the other with it', async () => {
+  const record = [{ n: 1, time: at(1), kind: 'said', text: 'We begin.' }];
+  const first = draft('First', [task('a')], { recorded: at(2) });
+  const how = { record, seal: false };
+  const { id } = await save(await newStore(), first, how);
+  // Somebody saves the same draft in the same second: their record lies there, and the branch is moved here.
+  const same = async (): Promise<Store> => {
+    const store = await newStore();
+    mkdirSync(join(store.dir, 'records'));
+    writeFileSync(join(store.dir, 'records', `${id}.jsonl`), '');
+    return store;
+  };
+  const saved = `The checkpoint ${id} is saved, but `;
+  const noEvent = 'its event could not be written. `checkpoint events --rebuild` adds it.';
+  const store = await same();
+  assert.deepEqual(await refusal(failing('renameSync', /records/, [], () => save(store, first, how), 'EIO')), { code: 'STORE', message: `${saved}its record could not be kept.` });
+  assert.deepEqual(readEvents(store).map(({ type }) => type), ['checkpoint.saved']);
+  const other = await same();
+  assert.deepEqual(await refusal(failing('renameSync', /records/, ['appendFileSync'], () => save(other, first, how), 'EIO')), { code: 'STORE', message: `${saved}its record could not be kept. Also ${noEvent}` });
+  await rebuildEvents(other);
+  assert.deepEqual(readEvents(other).map(({ type }) => type), ['checkpoint.saved']);
+});
+
+test('a disk with a fault has its sentence in init, from the system and from git', async () => {
+  const wanted = { code: 'STORE', message: 'The store cannot be made here: the disk has a fault.' };
+  for (const [write, place] of [['mkdirSync', /init\.new/], ['writeFileSync', /rules\.json$/], ['mkdirSync', /refs.heads$/]] as const) {
+    const dir = folder();
+    assert.deepEqual(await refusal(failing(write, place, [], () => initStore(dir), 'EIO')), wanted);
+    await initStore(dir);
+  }
+  if (process.platform === 'win32') return;
+  const git = (await run('sh', ['-c', 'command -v git'])).out.trim();
+  const [bin, path, dir] = [folder(), process.env['PATH'], folder()];
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" init "*) echo 'fatal: cannot mkdir refs: Input/output error' >&2; exit 128;; esac\nexec '${git}' "$@"\n`, { mode: 0o755 });
+  process.env['PATH'] = `${bin}:${path}`;
+  try {
+    assert.deepEqual(await refusal(initStore(dir)), wanted);
+  } finally {
+    process.env['PATH'] = path;
+  }
+});
+
 test('the end of a line and a server that cannot be taken out have their sentence on such a disk too', async () => {
   const server = await smallServer(key);
   const writer = await storeAt(server);
@@ -171,7 +213,7 @@ test('what git had written of a file on a full disk is taken away, and with anot
       for (const [says, stays] of [['No space left on device', false], ['Disk quota exceeded', false], ['Input/output error', true]] as const) {
         mkdirSync(join(store.dir, 'objects', place), { recursive: true });
         writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" ${what} "*) cat >/dev/null; echo half > "$GIT_DIR/objects/${place}/tmp_$$"; echo 'fatal: write error: ${says}' >&2; exit 128;; esac\nexec '${git}' "$@"\n`, { mode: 0o755 });
-        assert.equal((await refusal(work())).message, `git ${what} failed: fatal: write error: ${says}`);
+        assert.equal((await refusal(work())).message, `git ${what} failed: fatal: write error: ${says}${what === 'hash-object' ? '. Nothing was saved.' : ''}`);
         assert.equal(left().length > 0, stays, `${what}: ${says}`);
       }
       for (const name of left()) rmSync(join(store.dir, 'objects', name));

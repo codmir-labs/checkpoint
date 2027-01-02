@@ -306,7 +306,7 @@ test('a save writes again what git could not write while the store was packed, a
     await save(store, draft('Second', [task('b')]), { changes: true });
     assert.deepEqual(readdirSync(bin).toSorted(), ['commit-tree', 'git', 'hash-object', 'mktree']);
     stand('commit-tree', always);
-    assert.equal((await refusal(save(store, draft('Third'), { changes: true }))).message, 'git commit-tree failed: error: No space left on device');
+    assert.equal((await refusal(save(store, draft('Third'), { changes: true }))).message, 'git commit-tree failed: error: No space left on device. Nothing was saved.');
     assert.equal(readFileSync(join(bin, 'calls'), 'utf8'), 'commit-tree\n'.repeat(5));
   } finally {
     process.env['PATH'] = path;

@@ -65,11 +65,7 @@ export function stageRecord(store: Store, rows: Row[], seal = true): Staged {
   };
   const moved = (id: string): void => {
     if (placed.has(id)) return;
-    try {
-      renameSync(part, fileOf(store, id));
-    } catch {
-      throw new CheckpointError('STORE', `The checkpoint ${id} is saved, but its record could not be kept.`);
-    }
+    renameSync(part, fileOf(store, id));
   };
   return { ...(made && { sealed: made.sealed }), before, missed, moved, drop };
 }

@@ -882,6 +882,18 @@ const rules = [
   { rule: 'verify says that there are rules.', file: 'src/cli.ts', old: '        if (rules > 0) out(print.writeRules(rules));\n', now: '', tests: ['given'] },
   { rule: 'A line of a server that leads to no checkpoint has a name.', file: 'src/events.ts', old: '(error instanceof NoCheckpoint && (await ofAServer(store, error.id))) || error', now: '(error instanceof NoCheckpoint && !ofAServer) || error', tests: ['given'] },
   { rule: 'But one in a branch is for verify.', file: 'src/events.ts', old: "['rev-list', '--stdin', '--not', '--branches']", now: "['rev-list', '--stdin']", tests: ['given'] },
+  { rule: 'A shape is passed over only when its own word is lacking.', file: 'src/filter/shapes.ts', old: '/pass|pw/iu', now: '/pass/iu', tests: ['filter'] },
+  { rule: 'And the word is asked in any case.', file: 'src/filter/shapes.ts', old: '/bearer/iu, /auth', now: '/bearer/u, /auth', tests: ['filter'] },
+  { rule: 'The name of a commit is known in any case too.', file: 'src/filter/shapes.ts', old: '/commit|request|sha(?:256|512)/iu', now: '/commit|request|sha(?:256|512)/u', tests: ['filter'] },
+  { rule: 'A picture as one long word can be saved, and a key as long as that is one.', file: 'src/filter/shapes.ts', old: "'$1{$2}$1*'", now: "'$&'", tests: ['filter'] },
+  { rule: 'A piece is not looked at twice.', file: 'src/filter/filter.ts', old: 'if (text === clean) return null;', now: '', tests: ['filter'] },
+  { rule: 'But one with a hit has it each time.', file: 'src/filter/filter.ts', old: 'if (!found) clean = text;', now: 'clean = text;', tests: ['filter'] },
+  { rule: 'When git cannot write, it is said that nothing was saved.', file: 'src/git/objects.ts', old: 'error instanceof CheckpointError ? nothingSaved(error) : error', now: 'error', tests: ['store', 'no-room'] },
+  { rule: 'Also when it cannot move the branch.', file: 'src/commit.ts', old: "fault.why === 'fault' ? nothingSaved(notMoved(fault)) : notMoved(fault)", now: 'notMoved(fault)', tests: ['lock'] },
+  { rule: 'A record that is lost does not take the event with it.', file: 'src/commit.ts', old: "lacking.push('its record could not be kept.');", now: 'throw new CheckpointError(\'STORE\', `The checkpoint ${id} is saved, but its record could not be kept.`);', tests: ['no-room'] },
+  { rule: 'And when both are, both are named.', file: 'src/commit.ts', old: "lacking.join(' Also ')", now: 'lacking[0]', tests: ['no-room'] },
+  { rule: 'A disk with a fault has its sentence in init.', file: 'src/git/init.ts', old: "code === 'EIO' || ", now: '', tests: ['no-room'] },
+  { rule: 'Also when only git meets it.', file: 'src/git/init.ts', old: String.raw`/: Input\/output error$/`, now: '/^$/', tests: ['no-room'] },
 ];
 
 /** Without its rule a test can wait for an answer that never comes. That is as good as red, but it has to end: with all that it started. */

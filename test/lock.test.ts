@@ -44,7 +44,7 @@ test('without the right to write, the message says that and names no lock', { sk
   chmodSync(heads, 0o500);
   try {
     const { code, message } = await refusal(save(store, draft('Second'), { changes: true }));
-    assert.deepEqual([code, message], ['STORE', 'The branch could not be moved. git says: Permission denied.']);
+    assert.deepEqual([code, message], ['STORE', 'The branch could not be moved. git says: Permission denied. Nothing was saved.']);
   } finally {
     chmodSync(heads, 0o700);
   }

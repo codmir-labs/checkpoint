@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { CheckpointError } from './errors.ts';
+import { CheckpointError, nothingSaved } from './errors.ts';
 import { appendEvents, commitEvents } from './events.ts';
 import { checkContent, formatOf } from './form/check.ts';
 import type { Content, Counts, Envelope, Item } from './form/types.ts';
@@ -24,6 +24,7 @@ export type Built = Omit<Content, 'envelope'> & { envelope: Omit<Envelope, 'form
 export interface Beside {
   before(id: string): void;
   missed(id: string): void;
+  /** Throws when it could not be put there. */
   moved(id: string): void;
 }
 
@@ -62,12 +63,19 @@ export async function commitOnTip(
       throw error;
     });
     if (found === null) {
-      beside?.moved(id);
+      // The branch stands on it, so each of the two is tried whatever becomes of the other one, and what is lacking is said.
+      const lacking: string[] = [];
+      try {
+        beside?.moved(id);
+      } catch {
+        lacking.push('its record could not be kept.');
+      }
       try {
         appendEvents(store, commitEvents(store, id, content.envelope, comparison));
       } catch {
-        throw new CheckpointError('STORE', `The checkpoint ${id} is saved, but its event could not be written. \`checkpoint events --rebuild\` adds it.`);
+        lacking.push('its event could not be written. `checkpoint events --rebuild` adds it.');
       }
+      if (lacking.length > 0) throw new CheckpointError('STORE', `The checkpoint ${id} is saved, but ${lacking.join(' Also ')}`);
       await packWhenMany(store);
       return { id, branch, title: content.envelope.title, counts };
     }
@@ -77,5 +85,5 @@ export async function commitOnTip(
     if (fault.why === 'fault') break;
     await wait(Math.random() * 40);
   }
-  throw notMoved(fault);
+  throw fault.why === 'fault' ? nothingSaved(notMoved(fault)) : notMoved(fault);
 }

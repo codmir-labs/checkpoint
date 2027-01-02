@@ -1,6 +1,6 @@
 import { isUtf8 } from 'node:buffer';
 import { setTimeout as wait } from 'node:timers/promises';
-import { CheckpointError } from '../errors.ts';
+import { CheckpointError, nothingSaved } from '../errors.ts';
 import type { Counts, Content, Checkpoint } from '../form/types.ts';
 import { writeFiles } from '../form/write.ts';
 import { writeMessage } from '../form/message.ts';
@@ -182,7 +182,7 @@ export async function writeCommit(store: Store, content: Content, counts: Counts
       return await gitText(store.dir, ['commit-tree', tree, ...parents], message, names);
     } catch (error) {
       if (isFull(error)) clearHalfFiles(store);
-      if (tries === TRIES) throw error;
+      if (tries === TRIES) throw error instanceof CheckpointError ? nothingSaved(error) : error;
       await wait(Math.random() * 20 * tries);
     }
   }
